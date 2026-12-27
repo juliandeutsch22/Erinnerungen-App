@@ -37,7 +37,8 @@ import type { Chat, ChatMessage, Task } from '@/data/types';
 import { applyAssistantActions } from '@/lib/applyActions';
 import { askAssistant, type AssistantAction, buildAppContext, buildNoteContext, buildTaskContext, type ChatLink, describeAenderung, describeExtras, describeSchritte, extractActions, generateChatTitle, terminUnter, promptChips, resolveTaskHandle, type ToolData } from '@/lib/assistant';
 import { runKeyForChat, useAssistantRuns } from '@/lib/assistantRun';
-import { addDays, formatDueDate, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
+import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { noteTitle } from '@/lib/noteLogic';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
@@ -46,6 +47,8 @@ import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { Dur } from '@/theme/motion.tokens';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useSettings } from '@/theme/settings.store';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 const URL_RE = /(https?:\/\/[^\s)\]}"']+)/g;
 
@@ -317,6 +320,14 @@ function RenameSheet({ chat, onClose, onRenamed }: { chat: Chat; onClose: () => 
 }
 
 export default function ChatScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const chats = useChats();
+  const fehlt = useFehlt((chats.data ?? []).some((c) => c.id === id), chats);
+  if (fehlt) return <NichtGefunden title="Diesen Chat gibt es nicht mehr" body="Vielleicht liegt er im Papierkorb — er steht unten bei den Chats." />;
+  return <ChatInhalt key={id} />;
+}
+
+function ChatInhalt() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -347,7 +358,7 @@ export default function ChatScreen() {
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
-  const today = todayStr();
+  const today = useToday();
   const { data: events } = useDeviceEvents(today, addDays(today, 35), calGranted && assistantContextEnabled);
   const linkedNote = chat?.noteId ? (notes ?? []).find((n) => n.id === chat.noteId) : undefined;
   const linkedTask = chat?.taskId ? (tasks ?? []).find((t) => t.id === chat.taskId) : undefined;
@@ -524,6 +535,11 @@ export default function ChatScreen() {
     }
   };
 
+  // Mitten in der Antwort geschlossen oder neu geladen: die Frage ist
+  // gespeichert, der Lauf dahin. Ohne Angebot bliebe sie für immer stehen.
+  const letzte = messages?.[messages.length - 1];
+  const unbeantwortet = !pending && apiKey.length > 0 && letzte?.role === 'user' && !isNewMessage(letzte.id);
+
   /** Erneut versuchen: der Verlauf endet bereits mit der Nutzer-Nachricht. */
   const retry = () => {
     if ((messages ?? []).length === 0 || pending) return;
@@ -594,7 +610,7 @@ export default function ChatScreen() {
       return;
     }
     if (id) updateChat.mutate({ id, patch: { deletedAt: new Date().toISOString() } });
-    router.back();
+    zurueck(router);
   };
 
   // Tages-Trenner nur, wenn der Chat über mehrere Tage geht.
@@ -620,7 +636,7 @@ export default function ChatScreen() {
             justifyContent: 'space-between',
           }}
         >
-          <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm }}>
+          <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm }}>
             <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
           </PressableScale>
           <View style={{ flex: 1, alignItems: 'center' }}>
@@ -808,9 +824,9 @@ export default function ChatScreen() {
             </Appear>
           )}
           {pending && (streamVisible === null || streamVisible.length === 0) && <ThinkingDots />}
-          {error && (
+          {(error || unbeantwortet) && (
             <View style={{ gap: Spacing.xs, paddingHorizontal: Spacing.sm }}>
-              <Type variant="caption" tone="indigo">{error}</Type>
+              <Type variant="caption" tone="indigo">{error ?? 'Diese Frage blieb ohne Antwort — Stoa wurde vorher geschlossen.'}</Type>
               <PressableScale accessibilityLabel="Erneut versuchen" onPress={retry} style={{ alignSelf: 'flex-start' }}>
                 <Type variant="label" tone="teal">Erneut versuchen</Type>
               </PressableScale>

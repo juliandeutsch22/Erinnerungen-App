@@ -13,6 +13,10 @@ import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { useJournal, useSaveJournal } from '@/data/journalQueries';
+import { getJournalRepository } from '@/data/index';
+import { rettungMerken } from '@/lib/rettung';
+import { useBeimVerlassen } from '@/lib/useBeimVerlassen';
+import { useFremdeAenderung } from '@/lib/useFremdeAenderung';
 import { hapticSelect } from '@/lib/haptics';
 import { journalStreak } from '@/lib/journalLogic';
 import { webNoOutline } from '@/theme/layout';
@@ -51,16 +55,27 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
   // Beim Verlassen sofort sichern, statt den letzten Gedanken zu verlieren.
   const latest = useRef({ text, save, today });
   latest.current = { text, save, today };
-  useEffect(
-    () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current);
-        const { text: t, save: s, today: d } = latest.current;
-        if (t !== null) s.mutate({ date: d, text: t });
-      }
-    },
-    [],
-  );
+  const sichern = () => {
+    if (!timer.current) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    const { text: t, save: s, today: d } = latest.current;
+    if (t === null) return;
+    rettungMerken('abend', d, t);
+    s.mutate({ date: d, text: t });
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => sichern(), []);
+  useBeimVerlassen(sichern);
+  // Im anderen Tab weitergeschrieben und hier liegt nichts Ungesichertes.
+  useFremdeAenderung(() => {
+    void getJournalRepository()
+      .getAll()
+      .then((alle) => {
+        const e = alle.find((x) => x.date === today && !x.deletedAt);
+        if (!timer.current && e) setText(e.text);
+      });
+  });
 
   // Nur bei aktivem Feld nachscrollen — sonst würde schon der Seitenaufbau
   // (initiale Größenmessung) die Heute-Seite ans Ende ziehen.

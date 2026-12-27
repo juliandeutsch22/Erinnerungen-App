@@ -62,8 +62,15 @@ const TYPEN: Record<string, string> = {
   heic: 'image/heic', pdf: 'application/pdf', txt: 'text/plain',
 };
 
-export function dateiAusBase64(ext: string, base64: string): Promise<string> {
-  const roh = atob(base64);
+/** null = unlesbare Daten. Ist dagegen der Speicher voll, WIRFT es — damit die
+ *  Wiederherstellung abbricht, bevor sie den alten Bestand geleert hat. */
+export async function dateiAusBase64(ext: string, base64: string): Promise<string | null> {
+  let roh: string;
+  try {
+    roh = atob(base64);
+  } catch {
+    return null;
+  }
   const bytes = new Uint8Array(roh.length);
   for (let i = 0; i < roh.length; i++) bytes[i] = roh.charCodeAt(i);
   return dateiAblegen(new Blob([bytes], { type: TYPEN[ext] ?? 'application/octet-stream' }), ext);

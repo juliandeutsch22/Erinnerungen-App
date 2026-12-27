@@ -27,12 +27,13 @@ import { buildEventContext } from '@/lib/assistant';
 import { useSettings } from '@/theme/settings.store';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { useCompleteTask, useCreateTask, useReopenTask, useTasks, useUpdateTask } from '@/data/queries';
-import { addDays, formatDueDate, parseDateStr, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate, parseDateStr, toDateStr } from '@/lib/dates';
 import type { DeviceCalendar, DeviceEvent } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 function hm(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -67,7 +68,7 @@ export function EventEditorSheet({
   onSaved?: () => void;
 }) {
   const colors = useColors();
-  const today = todayStr();
+  const today = useToday();
   const createEvent = useCreateEvent();
   const updateEvent = useUpdateEvent();
   const deleteEvent = useDeleteEvent();

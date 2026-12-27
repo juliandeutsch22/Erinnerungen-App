@@ -19,17 +19,18 @@ import { useChats, useUpdateChat } from '@/data/chatQueries';
 import { useNotes } from '@/data/noteQueries';
 import { useLists, useTasks } from '@/data/queries';
 import { buildEventContext } from '@/lib/assistant';
-import { addDays, formatDueDate, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate } from '@/lib/dates';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
 import { byTimeThenCreation, isOpen } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: () => void }) {
   const colors = useColors();
-  const today = todayStr();
+  const today = useToday();
   const { data: chats } = useChats();
   const { data: tasks } = useTasks();
   const { data: notes } = useNotes();

@@ -38,7 +38,7 @@ import {
 } from '@/data/queries';
 import type { List, Person, Task } from '@/data/types';
 import { applyFilter } from '@/lib/taskFilters';
-import { addDays, formatDueDate, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { usePeople, usePersonenLast } from '@/data/personQueries';
 import { ordnePersonen } from '@/lib/personen';
 import { isCurrent, isOpen, listProgress, projectDeadlineLabel, projectState, waitingTasks } from '@/lib/taskLogic';
@@ -47,6 +47,7 @@ import { useSettings } from '@/theme/settings.store';
 import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Shadow, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 /** So viele Personen stehen im Listen-Tab; der Rest liegt hinter „Alle Personen“. */
 const PERSONEN_KURZ = 3;
@@ -62,7 +63,7 @@ export default function ListenScreen() {
   // undefined = Sheet zu, null = neuer Person, Person = bearbeiten.
   const [editorPerson, setEditorPerson] = useState<Person | null | undefined>(undefined);
   const savedFilters = useSettings((s) => s.savedFilters);
-  const today = todayStr();
+  const today = useToday();
 
   const openByList = useMemo(() => {
     const map = new Map<string, number>();
@@ -362,7 +363,7 @@ function SmartCard({ title, count, icon, onPress }: { title: string; count: numb
  *  einer Liste gelöscht wurden, hängen an der Liste und erscheinen hier nicht. */
 function TrashSection() {
   const colors = useColors();
-  const today = todayStr();
+  const today = useToday();
   const { data: trashedTasks } = useTrashedTasks();
   const { data: trashedLists } = useTrashedLists();
   const restoreTask = useRestoreTask();

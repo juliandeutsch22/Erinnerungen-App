@@ -65,8 +65,9 @@ export function deleteStoredDocument(uri: string): void {
 }
 
 /** Backup: Datei als Base64 lesen — große Dateien (> 10 MB) werden als
- *  reine Verknüpfung gesichert, damit Backups handlich bleiben. */
-export const DOC_BACKUP_LIMIT = 10 * 1024 * 1024;
+ *  reine Verknüpfung gesichert, damit Backups handlich bleiben. Im Browser gibt
+ *  es keine Grenze: dort ist die Backup-Datei die einzige zweite Kopie. */
+export const DOC_BACKUP_LIMIT = web ? Infinity : 10 * 1024 * 1024;
 export async function readDocumentBase64(uri: string): Promise<string | null> {
   try {
     if (web) return await dateiBase64(uri, DOC_BACKUP_LIMIT);
@@ -80,8 +81,8 @@ export async function readDocumentBase64(uri: string): Promise<string | null> {
 }
 
 export async function writeDocumentFromBase64(ext: string, base64: string): Promise<string | null> {
+  if (web) return dateiAusBase64(ext, base64);
   try {
-    if (web) return await dateiAusBase64(ext, base64);
     const { File } = fs();
     const dest = new File(docsDir(), `${newId()}.${ext}`);
     dest.create({ overwrite: true });

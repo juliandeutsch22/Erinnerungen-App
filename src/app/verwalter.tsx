@@ -39,18 +39,20 @@ import {
   type AssistantAction,
   type ToolData,
 } from '@/lib/assistant';
-import { addDays, formatDueDate, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate } from '@/lib/dates';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { buildWeekPlanContext, weekWindow } from '@/lib/verwalter';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 export default function VerwalterScreen() {
   const colors = useColors();
   const router = useRouter();
-  const today = todayStr();
+  const today = useToday();
   const apiKey = useSettings((s) => s.geminiApiKey);
   const memory = useSettings((s) => s.assistantMemory);
 
@@ -223,7 +225,7 @@ export default function VerwalterScreen() {
     <Screen withTabBar={false}>
       <Backdrop columns={false} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.sm }}>
-        <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
+        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
         <CalendarDays size={20} color={colors.teal} strokeWidth={2} />

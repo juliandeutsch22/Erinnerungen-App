@@ -10,7 +10,7 @@ import { StoredImage } from '@/components/StoredImage';
 import { Type } from '@/components/Type';
 import { useAddPhotos, useEventPhotos, useRemovePhoto } from '@/data/photoQueries';
 import { hapticSuccess } from '@/lib/haptics';
-import { pickAndStorePhotos, photosAvailable } from '@/lib/photos';
+import { pickAndStorePhotos, photosAvailable, unlesbarText } from '@/lib/photos';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
 
@@ -39,18 +39,23 @@ export function PhotoStrip({
   const removePhoto = useRemovePhoto();
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
+  const [hinweis, setHinweis] = useState<string | null>(null);
 
   const list = photos ?? [];
 
   const onAdd = async () => {
     if (picking) return;
     setPicking(true);
+    setHinweis(null);
     try {
-      const uris = await pickAndStorePhotos();
+      const { uris, unlesbar } = await pickAndStorePhotos();
       if (uris.length > 0) {
         await addPhotos.mutateAsync({ eventId, uris });
         hapticSuccess();
       }
+      if (unlesbar > 0) setHinweis(unlesbarText(unlesbar));
+    } catch {
+      setHinweis('Das Foto konnte nicht gespeichert werden — vielleicht ist der Speicher voll.');
     } finally {
       setPicking(false);
     }
@@ -98,6 +103,8 @@ export function PhotoStrip({
           </PressableScale>
         ))}
       </ScrollView>
+
+      {hinweis && <Type variant="caption" tone="text2">{hinweis}</Type>}
 
       {viewerIndex !== null && (
         <PhotoViewer

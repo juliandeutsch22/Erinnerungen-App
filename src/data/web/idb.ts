@@ -8,7 +8,7 @@
 // Transaktion. Sonst überschriebe ein zweiter offener Tab mit seinem alten
 // Stand, was im ersten gerade entstanden ist.
 const DB_NAME = 'stoa';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // 2: `backups`
 
 export type Tabelle =
   | 'lists'
@@ -22,11 +22,13 @@ export type Tabelle =
   | 'eventPeople'
   | 'photos'
   | 'events'
-  | 'dateien';
+  | 'dateien'
+  | 'backups';
 
 const TABELLEN: Tabelle[] = [
   'lists', 'tasks', 'notes', 'chats', 'chatMessages', 'documents',
   'journal', 'people', 'eventPeople', 'photos', 'events', 'dateien',
+  'backups',
 ];
 
 export const idbVerfuegbar = (): boolean => typeof indexedDB !== 'undefined';
@@ -65,6 +67,43 @@ function oeffnen(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+// Andere offene Tabs erfahren von jeder Änderung. (Der eigene Tab hört sich
+// selbst nicht — BroadcastChannel stellt nie an den Absender zu.)
+let sender: BroadcastChannel | null = null;
+function kanal(): BroadcastChannel | null {
+  if (!sender && typeof document !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+    sender = new BroadcastChannel('stoa');
+  }
+  return sender;
+}
+
+export function beiFremderAenderung(tun: () => void): () => void {
+  const k = kanal();
+  if (!k) return () => {};
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  // Gebündelt: ein Import schreibt hunderte Male hintereinander.
+  const horchen = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tun, 120);
+  };
+  k.addEventListener('message', horchen);
+  return () => {
+    if (timer) clearTimeout(timer);
+    k.removeEventListener('message', horchen);
+  };
+}
+
+/** Ein geworfener Fehler bricht eine Transaktion NICHT von selbst ab — was
+ *  davor schon angefordert war, würde trotzdem festgeschrieben. */
+function abbrechenBeiFehler(t: IDBTransaction, reject: (e: unknown) => void, arbeit: () => void): void {
+  try {
+    arbeit();
+  } catch (e) {
+    reject(e);
+    t.abort();
+  }
+}
+
 /** Eine Transaktion auf EINER Tabelle. Fertig ist sie erst mit `oncomplete` —
  *  vorher ist nichts sicher geschrieben. */
 async function tx<R>(
@@ -76,12 +115,17 @@ async function tx<R>(
   return new Promise<R>((resolve, reject) => {
     const t = db.transaction(tabelle, modus);
     let r: R;
-    t.oncomplete = () => resolve(r);
+    t.oncomplete = () => {
+      if (modus === 'readwrite' && tabelle !== 'dateien' && tabelle !== 'backups') kanal()?.postMessage(1);
+      resolve(r);
+    };
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error);
-    arbeit(t.objectStore(tabelle), (x) => {
-      r = x;
-    });
+    abbrechenBeiFehler(t, reject, () =>
+      arbeit(t.objectStore(tabelle), (x) => {
+        r = x;
+      }),
+    );
   });
 }
 
@@ -145,4 +189,27 @@ export function ersetze<T extends { id: string }>(tabelle: Tabelle, werte: T[]):
     s.clear();
     for (const w of werte) s.put(w);
   });
+}
+
+/**
+ * Ersetzt mehrere Tabellen in EINER Transaktion: ganz oder gar nicht. Wird der
+ * Tab mittendrin geschlossen oder der Speicher voll, steht der alte Bestand noch.
+ */
+export async function ersetzeZusammen(neu: Partial<Record<Tabelle, { id: string }[]>>): Promise<void> {
+  const db = await oeffnen();
+  const tabellen = Object.keys(neu) as Tabelle[];
+  await new Promise<void>((resolve, reject) => {
+    const t = db.transaction(tabellen, 'readwrite');
+    t.oncomplete = () => resolve();
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+    abbrechenBeiFehler(t, reject, () => {
+      for (const name of tabellen) {
+        const s = t.objectStore(name);
+        s.clear();
+        for (const w of neu[name] ?? []) s.put(w);
+      }
+    });
+  });
+  kanal()?.postMessage(1);
 }

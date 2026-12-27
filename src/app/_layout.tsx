@@ -1,11 +1,11 @@
 import '@/global.css';
 
 import { CormorantGaramond_700Bold } from '@expo-google-fonts/cormorant-garamond/700Bold';
-import { useFonts } from '@expo-google-fonts/sora';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,7 +16,10 @@ import { setOnTasksChanged } from '@/data/queries';
 import { primeWorkingModel, setModelPersister } from '@/lib/assistant';
 import { isAutoBackupDue, runAutoBackup } from '@/lib/autoBackup';
 import { runOrphanDocumentSweep } from '@/lib/orphanDocuments';
-import { webStart } from '@/lib/webStart';
+import { rettungEinloesen, rettungOffen } from '@/lib/rettung';
+import { melde } from '@/lib/undo';
+import { useFremdeAenderung } from '@/lib/useFremdeAenderung';
+import { einstellungenAbgleichen, webStart } from '@/lib/webStart';
 import { getSecureKey, setSecureKey } from '@/lib/secureKey';
 import {
   ensureNotificationPermission,
@@ -43,6 +46,10 @@ function RootStack() {
     });
     return () => sub.remove();
   }, [qc]);
+
+  // Web: ein anderer Tab hat etwas gespeichert.
+  useFremdeAenderung(() => void qc.invalidateQueries());
+  useEffect(() => einstellungenAbgleichen(), []);
 
   // Erinnerungs-Engine: bei App-Start + nach jeder Datenänderung wird das
   // Planungsfenster neu aufgebaut (64er-Limit, Fahrplan §5). No-Op im Web.
@@ -91,6 +98,14 @@ function RootStack() {
     return () => setOnTasksChanged(null);
   }, [hydrated]);
 
+  // Erst nachtragen, was beim letzten Schließen offen blieb — sonst läse ein
+  // Bildschirm noch den alten Text und schriebe ihn später zurück.
+  const [nachgetragen, setNachgetragen] = useState(() => !rettungOffen());
+  useEffect(() => {
+    if (!nachgetragen) void rettungEinloesen().catch(() => {}).finally(() => setNachgetragen(true));
+  }, [nachgetragen]);
+  if (!nachgetragen) return null;
+
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -134,7 +149,20 @@ webStart();
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ CormorantGaramond_700Bold });
-  const queryClient = useMemo(() => new QueryClient(), []);
+  const queryClient = useMemo(
+    () =>
+      new QueryClient({
+        // Ein Speicherfehler darf nicht still bleiben: der Eintrag stünde sonst
+        // scheinbar da und wäre beim nächsten Öffnen weg.
+        mutationCache: new MutationCache({
+          onError: () => melde('Das konnte nicht gespeichert werden — vielleicht ist der Speicher voll.'),
+        }),
+        queryCache: new QueryCache({
+          onError: () => melde('Der Bestand lässt sich gerade nicht lesen. Lade Stoa neu.'),
+        }),
+      }),
+    [],
+  );
 
   // Fonts blockieren das erste Render nicht hart: bis sie da sind, fällt Type auf
   // System-Font zurück (Headings sehen kurz neutral aus). Verhindert einen leeren Screen.

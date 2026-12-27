@@ -29,7 +29,7 @@ import { TaskRow } from '@/components/TaskRow';
 import { Type } from '@/components/Type';
 import { useCompleteList, useCompleteTask, useLists, useReopenList, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { todayStr } from '@/lib/dates';
+import { } from '@/lib/dates';
 import { byTimeThenCreation, groupPlanned, isOpen, kuerzeErledigte, listProgress, listenGruppe, projectDeadlineLabel, projectState, recentlyCompleted } from '@/lib/taskLogic';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { shareText } from '@/lib/share';
@@ -37,6 +37,9 @@ import { listToShareText } from '@/lib/shareText';
 import { QUICK_ADD_CLEARANCE } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
+import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 
 // Das Listen-Symbol als eigene, MODULWEITE Komponente. Vorher stand
 // `const ListIcon = listIcon(list.icon)` im Rendern — ein Komponententyp, der
@@ -51,6 +54,15 @@ function ListenIcon({ icon, color }: { icon: string; color: string }) {
 }
 
 export default function ListeDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const lists = useLists();
+  const smart = id === 'geplant' || id === 'alle';
+  const fehlt = useFehlt(smart || (lists.data ?? []).some((l) => l.id === id), lists);
+  if (fehlt) return <NichtGefunden title="Diese Liste gibt es nicht mehr" body="Vielleicht liegt sie im Papierkorb — er steht unten bei den Listen." />;
+  return <ListenInhalt key={id} />;
+}
+
+function ListenInhalt() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const router = useRouter();
@@ -83,7 +95,7 @@ export default function ListeDetailScreen() {
   const [showExpired, setShowExpired] = useState(false);
   const [reordering, setReordering] = useState(false);
 
-  const today = todayStr();
+  const today = useToday();
   const isSmartView = id === 'geplant' || id === 'alle';
   const list = useMemo(() => (lists ?? []).find((l) => l.id === id) ?? null, [lists, id]);
   const listById = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l])), [lists]);
@@ -159,7 +171,7 @@ export default function ListeDetailScreen() {
     <Screen withTabBar={false} contentContainerStyle={{ paddingBottom: insets.bottom + QUICK_ADD_CLEARANCE }}>
       <Reveal>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
+          <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
             <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
           </PressableScale>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>

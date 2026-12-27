@@ -15,12 +15,13 @@ import { getListRepository, getTaskRepository } from '@/data';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { queryKeys, useCreateList, useDeleteList, useTasks, useUpdateList } from '@/data/queries';
 import type { List } from '@/data/types';
-import { deadlineLabel, todayStr } from '@/lib/dates';
+import { deadlineLabel } from '@/lib/dates';
 import { duplicateListWithTasks } from '@/lib/duplicateList';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 export function ListEditorSheet({ list, onClose }: { list: List | null; onClose: () => void }) {
   const colors = useColors();
@@ -50,7 +51,7 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
     onClose();
   };
 
-  const today = todayStr();
+  const today = useToday();
   const isEdit = list !== null;
   const canDelete = isEdit && list.id !== DEFAULT_LIST_ID;
   const canSave = name.trim().length > 0;

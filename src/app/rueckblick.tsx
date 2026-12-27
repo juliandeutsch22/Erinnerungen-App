@@ -18,6 +18,7 @@ import type { EventPhoto } from '@/data/PhotoRepository';
 import { useColors } from '@/theme/ThemeProvider';
 import { MAX_CONTENT_WIDTH } from '@/theme/layout';
 import { R, Spacing } from '@/theme/theme.tokens';
+import { zurueck } from '@/lib/zurueck';
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
@@ -58,7 +59,7 @@ export default function RueckblickScreen() {
   return (
     <Screen withTabBar={false}>
       <Reveal>
-        <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
+        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
         <Type variant="title" style={{ marginTop: Spacing.xs }}>Rückblick</Type>

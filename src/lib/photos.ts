@@ -27,20 +27,24 @@ function photosDir(): import('expo-file-system').Directory {
   return dir;
 }
 
-/** Öffnet die Fotomediathek, kopiert die Auswahl in den Container. Gibt die neuen URIs zurück. */
-export async function pickAndStorePhotos(): Promise<string[]> {
-  if (!photosAvailable) return [];
+/** Öffnet die Fotomediathek, kopiert die Auswahl in den Container. Gibt die neuen URIs zurück
+ *  und wie viele Bilder sich nicht lesen ließen. */
+export async function pickAndStorePhotos(): Promise<{ uris: string[]; unlesbar: number }> {
+  const nichts = { uris: [], unlesbar: 0 };
+  if (!photosAvailable) return nichts;
   if (web) {
     const uris: string[] = [];
-    for (const datei of (await dateienWaehlen('image/*', true)).slice(0, MAX_AUSWAHL)) {
+    let unlesbar = 0;
+    for (const datei of await dateienWaehlen('image/*', true)) {
       const bild = await bildVerkleinern(datei);
       if (bild) uris.push(await dateiAblegen(bild, 'jpg'));
+      else unlesbar += 1;
     }
-    return uris;
+    return { uris, unlesbar };
   }
   const ImagePicker = picker();
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!perm.granted) return [];
+  if (!perm.granted) return nichts;
 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
@@ -48,11 +52,12 @@ export async function pickAndStorePhotos(): Promise<string[]> {
     quality: 0.8,
     selectionLimit: MAX_AUSWAHL,
   });
-  if (result.canceled) return [];
+  if (result.canceled) return nichts;
 
   const { File } = fs();
   const dir = photosDir();
   const stored: string[] = [];
+  let unlesbar = 0;
   for (const asset of result.assets) {
     try {
       const ext = (asset.fileName?.split('.').pop() || asset.uri.split('.').pop() || 'jpg').toLowerCase();
@@ -60,11 +65,14 @@ export async function pickAndStorePhotos(): Promise<string[]> {
       await new File(asset.uri).copy(dest);
       stored.push(dest.uri);
     } catch {
-      /* einzelnes Bild überspringen, Rest weiter kopieren */
+      unlesbar += 1; // Rest weiter kopieren
     }
   }
-  return stored;
+  return { uris: stored, unlesbar };
 }
+
+export const unlesbarText = (n: number) =>
+  n === 1 ? 'Ein Bild ließ sich nicht lesen.' : `${n} Bilder ließen sich nicht lesen.`;
 
 /** Löscht die Container-Kopie (nicht das Original in der Mediathek). */
 export function deleteStoredPhoto(uri: string): void {

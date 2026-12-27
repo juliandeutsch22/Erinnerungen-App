@@ -23,7 +23,12 @@ import { useNotes, useUpdateNote } from '@/data/noteQueries';
 import { useSettings } from '@/theme/settings.store';
 import { usePeople } from '@/data/personQueries';
 import { useCreateTask, useLists, useTasks } from '@/data/queries';
-import { addDays, todayStr } from '@/lib/dates';
+import { addDays } from '@/lib/dates';
+import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
+import { getNoteRepository } from '@/data/index';
+import { rettungMerken } from '@/lib/rettung';
+import { useBeimVerlassen } from '@/lib/useBeimVerlassen';
+import { useFremdeAenderung } from '@/lib/useFremdeAenderung';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
@@ -32,6 +37,8 @@ import { noteShareTitle, noteToShareText } from '@/lib/shareText';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 const AUTOSAVE_MS = 600;
 const TITLE_FONT = 'CormorantGaramond_700Bold';
@@ -64,6 +71,14 @@ function composeBody(title: string, free: string, items: Item[]): string {
 }
 
 export default function NotizScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const notes = useNotes();
+  const fehlt = useFehlt((notes.data ?? []).some((n) => n.id === id), notes);
+  if (fehlt) return <NichtGefunden title="Diese Notiz gibt es nicht mehr" body="Vielleicht liegt sie im Papierkorb — er steht ganz unten bei den Notizen." />;
+  return <NotizEditor key={id} />;
+}
+
+function NotizEditor() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -104,6 +119,7 @@ export default function NotizScreen() {
     }
   };
   const schedule = (t: string, f: string, its: Item[]) => {
+    if (!loaded) return; // sonst überschriebe ein früher Tipp den Rest der Notiz mit Leere
     latest.current = composeBody(t, f, its);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, AUTOSAVE_MS);
@@ -114,8 +130,31 @@ export default function NotizScreen() {
   }, [note?.id]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => flush(), []);
+  useBeimVerlassen(() => {
+    if (latest.current !== null && latest.current !== saved.current) rettungMerken('notiz', String(id), latest.current);
+    flush();
+  });
+  // Dieselbe Notiz in einem zweiten Tab geändert: übernehmen, solange hier
+  // nichts Ungesichertes steht — sonst überschriebe der nächste Buchstabe sie.
+  useFremdeAenderung(() => {
+    void getNoteRepository()
+      .getAll()
+      .then((alle) => {
+        const n = alle.find((x) => x.id === id);
+        const offen = timer.current !== null || (latest.current !== null && latest.current !== saved.current);
+        if (!n || offen || n.body === saved.current) return;
+        const s = splitBody(n.body);
+        saved.current = n.body;
+        latest.current = null;
+        setTitle(s.title);
+        setFree(s.free);
+        setItems(s.items);
+        if (s.items.length > 0) setShowChecklist(true);
+      });
+  });
 
   const onChangeTitle = (text: string) => {
+    if (!loaded) return;
     // Zeilenumbrüche (Einfügen mehrzeiligen Texts) wandern in den Text.
     if (text.includes('\n')) {
       const idx = text.indexOf('\n');
@@ -132,6 +171,7 @@ export default function NotizScreen() {
     schedule(text, free, items);
   };
   const onChangeFree = (text: string) => {
+    if (!loaded) return;
     setFree(text);
     schedule(title ?? '', text, items);
   };
@@ -176,7 +216,7 @@ export default function NotizScreen() {
 
   const addDraft = () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text || !loaded) return;
     setItemsAnd([...items, { text, done: false }], true);
     setDraft('');
     // Fokus sicher im Feld halten (Web verliert ihn beim Re-Render) — zügig weiter tippen.
@@ -204,7 +244,7 @@ export default function NotizScreen() {
   // Zuweisung: Chips zeigen die verknüpfte Erinnerung / den Termin.
   const [linkSheet, setLinkSheet] = useState(false);
   const { data: tasks } = useTasks();
-  const today = todayStr();
+  const today = useToday();
   const [calGranted, setCalGranted] = useState(false);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
@@ -236,7 +276,7 @@ export default function NotizScreen() {
     hapticSelect();
     latest.current = null; // nichts mehr speichern
     if (id) updateNote.mutate({ id, patch: { deletedAt: new Date().toISOString() } });
-    router.back();
+    zurueck(router);
   };
 
   const togglePin = () => {
@@ -268,7 +308,7 @@ export default function NotizScreen() {
             accessibilityLabel="Zurück"
             onPress={() => {
               flush();
-              router.back();
+              zurueck(router);
             }}
             style={{ padding: Spacing.sm }}
           >

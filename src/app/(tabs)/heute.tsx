@@ -2,7 +2,7 @@
 // Bilanz; darunter überfällig (Indigo, ruhig) → heute mit Uhrzeit → heute ohne
 // Uhrzeit auf EINER Glass-Fläche mit Seams, plus dünne Fortschrittslinie und
 // einklappbare „Erledigt heute"-Sektion. Abhaken = Teal-Puls + Haptik.
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarCheck, CalendarDays, Mic, Settings, Sparkles, Sun } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
@@ -39,7 +39,7 @@ import { useAdoptOverdue, useCompleteTask, useLists, useReopenTask, useTasks } f
 import type { Task } from '@/data/types';
 import { bucketEventsByDay } from '@/lib/calendarLogic';
 import { buildDayTimeline, nowMarkerIndex } from '@/lib/dayTimeline';
-import { addDays, formatDayHeading, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDayHeading, toDateStr } from '@/lib/dates';
 import { anyRunning, useAssistantRuns } from '@/lib/assistantRun';
 import { weekReviewDue } from '@/lib/verwalter';
 import { type DeviceEvent, hasCalendarPermission } from '@/lib/deviceCalendar';
@@ -50,6 +50,7 @@ import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM, webNoOutline } from '@/theme/
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useNow, useToday } from '@/lib/useToday';
 
 export default function HeuteScreen() {
   const colors = useColors();
@@ -84,7 +85,17 @@ export default function HeuteScreen() {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
 
-  const today = todayStr();
+  // Web: Eine Mitteilungs-Aktion öffnet `/heute?mitteilung=…`. Ausgeführt ist
+  // sie da schon; bliebe die Adresse stehen, geschähe es bei jedem Neuladen neu.
+  const { mitteilung } = useLocalSearchParams<{ mitteilung?: string }>();
+  useEffect(() => {
+    if (!mitteilung) return undefined;
+    // Einen Takt warten: beim Kaltstart steht der Navigator hier noch nicht.
+    const t = setTimeout(() => router.setParams({ mitteilung: undefined, task: undefined }), 0);
+    return () => clearTimeout(t);
+  }, [mitteilung, router]);
+
+  const today = useToday();
   // Laeuft irgendwo eine Assistenten-Anfrage? (lib/assistantRun.ts)
   const laeuft = useAssistantRuns((s2) => anyRunning(s2.runs));
   // Ausrichtung des Tages (der Bogen) — ein Satz, im Settings-Store je Datum.
@@ -179,7 +190,7 @@ export default function HeuteScreen() {
     [journalEntries, today],
   );
 
-  const now = new Date();
+  const now = useNow();
   const hour = now.getHours();
   const greeting = hour < 5 ? 'Gute Nacht' : hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Guten Tag' : 'Guten Abend';
   const dateLine = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -625,6 +636,9 @@ export default function HeuteScreen() {
       {(hour >= 18 || hasTodayJournal) && (
         <Reveal delay={upcoming.length > 0 ? 230 : 160}>
           <JournalCard
+            // Neuer Tag, neue Karte — sonst schriebe man nach Mitternacht den
+            // Text von gestern in den Eintrag von heute.
+            key={today}
             today={today}
             onFocusInput={() => {
               // Erst wenn Tastatur + Insets stehen, ans Ende ziehen.

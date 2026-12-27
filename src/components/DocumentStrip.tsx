@@ -19,18 +19,22 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
   const addDocument = useAddDocument();
   const removeDocument = useRemoveDocument();
   const [picking, setPicking] = useState(false);
+  const [hinweis, setHinweis] = useState<string | null>(null);
 
   const list = (docs ?? []).filter((d) => d.eventId === eventId);
 
   const onAdd = async () => {
     if (picking) return;
     setPicking(true);
+    setHinweis(null);
     try {
       const stored = await pickAndStoreDocument();
       if (stored) {
         await addDocument.mutateAsync({ eventId, name: stored.name, uri: stored.uri });
         hapticSuccess();
       }
+    } catch {
+      setHinweis('Das Dokument konnte nicht gespeichert werden — vielleicht ist der Speicher voll.');
     } finally {
       setPicking(false);
     }
@@ -75,6 +79,7 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
           </PressableScale>
         </View>
       ))}
+      {hinweis && <Type variant="caption" tone="text2">{hinweis}</Type>}
       {documentsAvailable && (
         <PressableScale
           accessibilityLabel="Dokument anhängen"

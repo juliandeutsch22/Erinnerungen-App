@@ -32,16 +32,33 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       (async () => {
         const gespeichert = await caches.match('/');
-        try {
-          const antwort = await fetch(e.request, gespeichert ? { signal: AbortSignal.timeout(3000) } : undefined);
-          return antwort.ok || !gespeichert ? antwort : gespeichert;
-        } catch (fehler) {
-          if (gespeichert) return gespeichert;
-          throw fehler;
-        }
+        const netz = fetch(e.request);
+        if (!gespeichert) return netz;
+        return Promise.race([
+          netz.then((antwort) => (antwort.ok ? antwort : gespeichert)).catch(() => gespeichert),
+          new Promise((fertig) => setTimeout(() => fertig(gespeichert), 3000)),
+        ]);
       })(),
     );
     return;
   }
   e.respondWith(caches.match(e.request).then((treffer) => treffer ?? fetch(e.request)));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { url = '/heute', taskId } = e.notification.data ?? {};
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (fenster) => {
+      if (fenster.length > 0) {
+        const f = fenster.find((x) => x.focused) ?? fenster[0];
+        f.postMessage({ stoa: 'mitteilung', action: e.action, taskId, url });
+        // „Erledigt" und „+1 Std" holen nichts nach vorn — das ist ihr Sinn.
+        if (!e.action) await f.focus();
+        return;
+      }
+      const ziel = e.action ? `/heute?mitteilung=${e.action}&task=${encodeURIComponent(taskId ?? '')}` : url;
+      await self.clients.openWindow(ziel);
+    }),
+  );
 });

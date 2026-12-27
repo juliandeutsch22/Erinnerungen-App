@@ -33,20 +33,23 @@ import { useNotes } from '@/data/noteQueries';
 import { usePeople } from '@/data/personQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { addDays, formatDueDate, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
 import { isOpen, isWaiting, kuerzeErledigte, recentlyCompleted } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { oeffneMail } from '@/lib/mail';
+import { zurueck } from '@/lib/zurueck';
 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const today = todayStr();
+  const today = useToday();
 
   const { data: people } = usePeople();
   const { data: tasks } = useTasks();
@@ -103,8 +106,8 @@ export default function PersonScreen() {
     else reopen.mutate(task.id);
   };
 
-  const zurueck = (
-    <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
+  const zurueckKnopf = (
+    <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
       <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
     </PressableScale>
   );
@@ -113,7 +116,7 @@ export default function PersonScreen() {
     return (
       <Screen withTabBar={false} contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xl }}>
         <Reveal>
-          {zurueck}
+          {zurueckKnopf}
           <EmptyState title="Diese Person gibt es nicht mehr" body="Vielleicht wurde sie gelöscht — was an ihr hing, ist geblieben." />
         </Reveal>
       </Screen>
@@ -145,7 +148,7 @@ export default function PersonScreen() {
     <Screen withTabBar={false} contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xl }}>
       <Reveal>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          {zurueck}
+          {zurueckKnopf}
           {/* Bearbeiten läuft seit v1.75.0 über dasselbe Sheet wie das Anlegen
               (`PersonEditorSheet`) statt über einen zweiten Inline-Editor, den
               es nur hier gab — mit Telefon, E-Mail und dem Weg ins Adressbuch
@@ -191,7 +194,7 @@ export default function PersonScreen() {
                 accessibilityLabel={`${person.name} eine E-Mail schreiben`}
                 onPress={() => {
                   hapticSelect();
-                  void Linking.openURL(`mailto:${person.email}`);
+                  void oeffneMail(person.email!);
                 }}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: Spacing.md, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
               >

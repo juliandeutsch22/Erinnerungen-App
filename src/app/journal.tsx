@@ -29,12 +29,14 @@ import {
   useSaveJournal,
   useTrashJournal,
 } from '@/data/journalQueries';
-import { addDays, formatDueDate, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { groupJournal, journalStreak } from '@/lib/journalLogic';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 export default function JournalScreen() {
   const colors = useColors();
@@ -45,7 +47,7 @@ export default function JournalScreen() {
   const trash = useTrashJournal();
   const restore = useRestoreJournal();
   const remove = useRemoveJournal();
-  const today = todayStr();
+  const today = useToday();
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
@@ -130,7 +132,7 @@ export default function JournalScreen() {
   return (
     <Screen withTabBar={false} automaticallyAdjustKeyboardInsets>
       <Reveal>
-        <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
+        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>

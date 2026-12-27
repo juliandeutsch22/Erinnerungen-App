@@ -1,14 +1,13 @@
 // TimeField.tsx — Uhrzeit-Auswahl wie in den iOS-Apps: eine kompakte Pille mit
 // der aktuellen Zeit, die beim Antippen ein natives Spinner-Rad aufklappt.
-// Nativ über @react-native-community/datetimepicker; im Web ein Textfeld-
-// Fallback (Browser haben keinen nativen Zeit-Spinner in RN-Web).
+// Nativ über @react-native-community/datetimepicker; im Web das
+// Zeitfeld des Browsers.
 import React, { useState } from 'react';
-import { Platform, TextInput, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
-import { webNoOutline } from '@/theme/layout';
 import { useColors, useScheme } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 
@@ -68,31 +67,28 @@ export function TimeField({
   );
 
   if (!native) {
-    // Web: direktes Textfeld (HH:MM).
-    return (
-      <TextInput
-        value={value}
-        onChangeText={(v) => onChange(/^\d{1,2}:\d{2}$/.test(v) ? v.padStart(5, '0') : v)}
-        placeholder="09:00"
-        placeholderTextColor={colors.text3}
-        accessibilityLabel={accessibilityLabel}
-        style={[
-          {
-            fontSize: T.md,
-            color: colors.text,
-            paddingVertical: Spacing.sm,
-            paddingHorizontal: Spacing.md,
-            borderRadius: R.pill,
-            borderWidth: 1,
-            borderColor: colors.chipBorder,
-            backgroundColor: colors.chip,
-            minWidth: 84,
-            textAlign: 'center',
-          },
-          webNoOutline,
-        ]}
-      />
-    );
+    // Web: das Zeitfeld des Browsers — am Telefon mit dessen eigenem Rad. Der
+    // frühere freie Text ließ „9 Uhr" zu und speicherte dann still 09:00.
+    return React.createElement('input', {
+      type: 'time',
+      value: VALID.test(value) ? value.padStart(5, '0') : '',
+      'aria-label': accessibilityLabel,
+      onChange: (e: { target: { value: string } }) => {
+        if (VALID.test(e.target.value)) onChange(e.target.value);
+      },
+      style: {
+        font: 'inherit',
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: T.md,
+        color: colors.text,
+        colorScheme: scheme,
+        padding: `${Spacing.sm}px ${Spacing.md}px`,
+        borderRadius: R.pill,
+        border: `1px solid ${colors.chipBorder}`,
+        backgroundColor: colors.chip,
+        minWidth: 84,
+      },
+    });
   }
 
   // Lazy require, damit der Web-Bundle das native Modul nicht zieht.

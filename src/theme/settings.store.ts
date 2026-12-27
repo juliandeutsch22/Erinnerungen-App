@@ -35,6 +35,8 @@ type SettingsState = {
   geminiApiKey: string;
   /** Zeitpunkt des letzten automatischen Backups (ISO, '' = noch nie). */
   lastAutoBackupAt: string;
+  /** Letztes Sichern in eine DATEI (ISO, '' = noch nie). */
+  lastExportAt: string;
   /** Tägliche Erinnerung an die Abendbetrachtung (Uhrzeit: journalReminderTime). */
   journalReminderEnabled: boolean;
   journalReminderTime: string;
@@ -75,6 +77,7 @@ type SettingsState = {
   addImportedReminderIds: (ids: string[]) => void;
   setGeminiApiKey: (key: string) => void;
   setLastAutoBackupAt: (at: string) => void;
+  setLastExportAt: (at: string) => void;
   setJournalReminderEnabled: (v: boolean) => void;
   setJournalReminderTime: (t: string) => void;
   setJournalCardOpen: (open: boolean) => void;
@@ -105,6 +108,7 @@ export const useSettings = create<SettingsState>()(
       importedReminderIds: [],
       geminiApiKey: '',
       lastAutoBackupAt: '',
+      lastExportAt: '',
       journalReminderEnabled: false,
       journalReminderTime: '21:00',
       journalCardOpen: true,
@@ -137,6 +141,7 @@ export const useSettings = create<SettingsState>()(
         set((s) => ({ importedReminderIds: [...new Set([...s.importedReminderIds, ...ids])] })),
       setGeminiApiKey: (geminiApiKey) => set({ geminiApiKey: geminiApiKey.trim() }),
       setLastAutoBackupAt: (lastAutoBackupAt) => set({ lastAutoBackupAt }),
+      setLastExportAt: (lastExportAt) => set({ lastExportAt }),
       setJournalReminderEnabled: (journalReminderEnabled) => set({ journalReminderEnabled }),
       setJournalReminderTime: (journalReminderTime) => set({ journalReminderTime }),
       setJournalCardOpen: (journalCardOpen) => set({ journalCardOpen }),
@@ -178,6 +183,7 @@ export const useSettings = create<SettingsState>()(
         appLockEnabled: s.appLockEnabled,
         importedReminderIds: s.importedReminderIds,
         lastAutoBackupAt: s.lastAutoBackupAt,
+        lastExportAt: s.lastExportAt,
         journalReminderEnabled: s.journalReminderEnabled,
         journalReminderTime: s.journalReminderTime,
         journalCardOpen: s.journalCardOpen,

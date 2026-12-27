@@ -2,6 +2,8 @@
 // Teilen-Blatt des Browsers, wo es eines gibt — sonst die Zwischenablage.
 import { Platform, Share } from 'react-native';
 
+import { melde } from '@/lib/undo';
+
 export async function shareText(text: string, title?: string): Promise<void> {
   if (Platform.OS === 'web') {
     if (typeof navigator.share === 'function') {
@@ -13,9 +15,10 @@ export async function shareText(text: string, title?: string): Promise<void> {
       return;
     }
     try {
-      await navigator.clipboard?.writeText(text);
+      await navigator.clipboard.writeText(text);
+      melde('In die Zwischenablage kopiert.');
     } catch {
-      /* Web-Vorschau ohne Clipboard — nichts weiter zu tun */
+      melde('Teilen ist in diesem Browser nicht möglich.');
     }
     return;
   }

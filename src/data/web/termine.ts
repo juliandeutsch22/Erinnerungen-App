@@ -21,6 +21,9 @@ export type WebTermin = {
   allDay: boolean;
   start: string;
   end: string;
+  /** Kennung der Serie im iPhone-Kalender. An ihr hängen Fotos, Notizen und
+   *  Personen; die Instanz selbst braucht eine eigene `id`. */
+  serie?: string;
 };
 
 export const alleTermine = (): Promise<WebTermin[]> => alle<WebTermin>('events');
@@ -51,8 +54,12 @@ export const terminAendern = (id: string, patch: Partial<Omit<WebTermin, 'id'>>)
  * wartet dafür eine Schonfrist (EventKit-IDs flackern beim Sync); hier ist das
  * Löschen eindeutig gewollt. Fotos bleiben — sie gehören dem Rückblick.
  */
-export async function terminLoeschen(id: string): Promise<void> {
-  await loesche('events', id);
+export async function terminLoeschen(zeile: string): Promise<void> {
+  const alle = await alleTermine();
+  const id = alle.find((t) => t.id === zeile)?.serie ?? zeile;
+  await loesche('events', zeile);
+  // Andere Termine derselben Serie teilen sich die Anhänge — dann bleiben sie.
+  if (alle.some((t) => t.id !== zeile && t.serie === id)) return;
   await aendere<EventPerson>('eventPeople', (da) => ({
     loeschen: da.filter((l) => l.eventId === id).map((l) => l.id),
   }));

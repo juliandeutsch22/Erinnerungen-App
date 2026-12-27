@@ -104,7 +104,7 @@ describe('Backup', () => {
     __setChatRepositoryForTests(new InMemoryChatRepository());
 
     const result = await importBackup(json);
-    expect(result).toEqual({ lists: 2, tasks: 3, notes: 1, filters: 0, photos: 0, chats: 1, documents: 0, journal: 0 }); // Standardliste + Einkauf
+    expect(result).toEqual({ lists: 2, tasks: 3, notes: 1, filters: 0, photos: 0, chats: 1, documents: 0, journal: 0, termine: 0, ohneInhalt: 0 }); // Standardliste + Einkauf
 
     // Chat samt Verlauf und Kontext überlebt den Roundtrip.
     const restoredChats = await getChatRepository().getAll();
@@ -254,7 +254,7 @@ describe('Backup', () => {
       tasks: [{ id: 'x', listId: 'default', title: 'Alt' }],
     });
     const result = await importBackup(json);
-    expect(result).toEqual({ lists: 0, tasks: 1, notes: 0, filters: 0, photos: 0, chats: 0, documents: 0, journal: 0 });
+    expect(result).toEqual({ lists: 0, tasks: 1, notes: 0, filters: 0, photos: 0, chats: 0, documents: 0, journal: 0, termine: 0, ohneInhalt: 0 });
   });
 
   it('Aufgaben mit unbekannter Liste fallen in die Standardliste', async () => {

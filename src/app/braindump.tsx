@@ -32,12 +32,14 @@ import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
 import { applyAssistantActions } from '@/lib/applyActions';
 import { RUN_BRAINDUMP, useAssistantRuns } from '@/lib/assistantRun';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
-import { formatDueDate, parseDateStr, todayStr } from '@/lib/dates';
+import { formatDueDate, parseDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 export default function BraindumpScreen() {
   const colors = useColors();
@@ -56,7 +58,7 @@ export default function BraindumpScreen() {
   const { data: people } = usePeople();
   const createPerson = useCreatePerson();
   const linkEventPerson = useToggleEventPerson();
-  const today = todayStr();
+  const today = useToday();
 
   // Geteilter Text (iOS-Kurzbefehl → stille://braindump?text=…) füllt das Feld
   // einmalig vor — der Nutzer prüft und lässt sortieren.
@@ -256,7 +258,7 @@ export default function BraindumpScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={{ paddingTop: insets.top + Spacing.sm, paddingHorizontal: Spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm }}>
+            <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm }}>
               <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
             </PressableScale>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>

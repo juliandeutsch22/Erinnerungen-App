@@ -1,5 +1,5 @@
 // notifications.ts — lokale, geplante Erinnerungen (kein Backend, kein Push).
-// Nur nativ; im Web No-Op.
+// Im Web meldet sich die App selbst, solange sie offen ist (webMitteilungen.ts).
 //
 // Erinnerungs-Engine (Fahrplan §5): iOS erlaubt max. 64 geplante lokale
 // Notifications. Strategie: nach jeder Änderung + bei jedem App-Start werden
@@ -19,9 +19,11 @@ import type { Task } from '@/data/types';
 import { todayStr } from '@/lib/dates';
 import { countUntimedDue, selectNotificationWindow } from '@/lib/scheduling';
 import { resolveCompletion } from '@/lib/taskLogic';
+import { mitteilungenStarten, mitteilungsAntworten, mitteilungsStand, schlummern } from '@/lib/webMitteilungen';
 import { useSettings } from '@/theme/settings.store';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
+const web = Platform.OS === 'web';
 
 export const CATEGORY_TASK = 'task';
 export const ACTION_DONE = 'done';
@@ -53,7 +55,8 @@ export async function registerNotificationCategories(): Promise<void> {
 
 /** Fragt die Notification-Permission an. Gibt zurück, ob gewährt. */
 export async function ensureNotificationPermission(): Promise<boolean> {
-  if (!native) return false;
+  // Im Browser fragt nur der Knopf in den Einstellungen — nie der Start.
+  if (!native) return web && mitteilungsStand() === 'erlaubt';
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return true;
   if (!current.canAskAgain) return false;
@@ -208,6 +211,10 @@ async function snoozeTask(taskId: string): Promise<void> {
   const repo = getTaskRepository();
   const task = (await repo.getAll()).find((t) => t.id === taskId);
   if (!task || task.completedAt !== null || task.deletedAt) return;
+  if (web) {
+    schlummern(taskId, Date.now() + 60 * 60 * 1000);
+    return;
+  }
   const id = await Notifications.scheduleNotificationAsync({
     content: {
       title: task.title,
@@ -237,18 +244,7 @@ export function useNotificationResponses(): void {
   const qc = useQueryClient();
 
   useEffect(() => {
-    if (!native) return;
-    const handled = new Set<string>();
-
-    const handle = (response: Notifications.NotificationResponse) => {
-      // Ein und dieselbe Antwort kann von getLast… UND dem Listener kommen.
-      const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
-      if (handled.has(key)) return;
-      handled.add(key);
-
-      const data = response.notification.request.content.data as { taskId?: string; url?: string } | undefined;
-      const action = response.actionIdentifier;
-
+    const ausfuehren = (action: string, data: { taskId?: string; url?: string } | undefined) => {
       void (async () => {
         if (action === ACTION_DONE && data?.taskId) {
           const repo = getTaskRepository();
@@ -267,7 +263,26 @@ export function useNotificationResponses(): void {
         }
         // Default-Aktion: Tap öffnet die Aufgabe.
         if (typeof data?.url === 'string') router.push(data.url as never);
-      })();
+      })().catch(() => {});
+    };
+
+    if (web) {
+      const antworten = mitteilungsAntworten((a) => ausfuehren(a.action, a));
+      const uhr = mitteilungenStarten(async () => ({ tasks: await getTaskRepository().getAll(), wahl: useSettings.getState() }));
+      return () => {
+        antworten();
+        uhr();
+      };
+    }
+    if (!native) return;
+
+    const handled = new Set<string>();
+    const handle = (response: Notifications.NotificationResponse) => {
+      // Ein und dieselbe Antwort kann von getLast… UND dem Listener kommen.
+      const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+      if (handled.has(key)) return;
+      handled.add(key);
+      ausfuehren(response.actionIdentifier, response.notification.request.content.data as { taskId?: string; url?: string } | undefined);
     };
 
     const sub = Notifications.addNotificationResponseReceivedListener(handle);

@@ -20,12 +20,13 @@ import { Type } from '@/components/Type';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useUpdateTask } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { addDays, nextWeekend, todayStr } from '@/lib/dates';
+import { addDays, nextWeekend } from '@/lib/dates';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { findFreeSlots } from '@/lib/timeboxing';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 // Eine Zeile des Bogens. Liegt bewusst AUSSERHALB der Komponente: innen waere
 // sie bei jedem Rendern ein neuer Komponententyp — React baut sie dann jedes
@@ -63,7 +64,7 @@ function Row({
 export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => void }) {
   const colors = useColors();
   const updateTask = useUpdateTask();
-  const today = todayStr();
+  const today = useToday();
   const tomorrow = addDays(today, 1);
   const [showCalendar, setShowCalendar] = useState(false);
   const [showSlots, setShowSlots] = useState(false);

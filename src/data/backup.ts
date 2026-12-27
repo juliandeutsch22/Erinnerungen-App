@@ -4,7 +4,8 @@
 // Enthalten sind Listen, Aufgaben (inkl. Tags/Unteraufgaben), gespeicherte
 // Smart-Filter und die Termin-Fotos (als eingebettetes Base64, damit der
 // Rückblick portabel ist). Kalendertermine selbst gehören dem Gerätekalender
-// (EventKit) und synchronisieren über iCloud/Google — sie liegen nicht im Backup.
+// (EventKit) und synchronisieren über iCloud/Google. Das Backup von Hand trägt
+// eine Abschrift für die Web-App; aufs iPhone zurückgeschrieben wird sie nie.
 //
 // Reine Logik: Datei-/Store-Zugriff wird als Quellen/Senken hereingereicht
 // (siehe backupFile.ts, settings.store.ts), damit dieses Modul testbar bleibt.
@@ -17,9 +18,10 @@ import type { EventDocument } from './DocumentRepository';
 import type { EventPerson } from './EventPersonRepository';
 import { getChatRepository, getDocumentRepository, getEventPersonRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
 import type { JournalEntry } from './JournalRepository';
-import { DEFAULT_LIST_ID } from './ListRepository';
+import { DEFAULT_LIST_ID, defaultList } from './ListRepository';
 import type { EventPhoto } from './PhotoRepository';
-import { alleTermine, termineErsetzen, type WebTermin } from './web/termine';
+import { ersetzeZusammen } from './web/idb';
+import { alleTermine, type WebTermin } from './web/termine';
 import type { Chat, ChatMessage, List, Note, Person, Task } from './types';
 import { newId, normalizePersonName } from './types';
 
@@ -66,8 +68,9 @@ export type BackupBundle = {
   journal: JournalEntry[];
   dayIntentions: BackupDayIntentions;
   assistantMemory: string;
-  /** Termine der Web-App (v1.79.0). Fehlt in Backups vom iPhone — dort
-   *  gehören Termine dem Gerätekalender. */
+  /** Termine, wie die Web-App sie führt (v1.79.0). Vom iPhone als Abschrift
+   *  des Gerätekalenders (v1.80.0) — zurück aufs iPhone werden sie nie
+   *  geschrieben: der Kalender dort gehört dem System und oft auch anderen. */
   webEvents?: WebTermin[];
 };
 
@@ -89,6 +92,8 @@ export type BackupStoreSlice = {
 export type BackupSources = BackupStoreSlice & {
   /** Liest eine Foto-Datei als Base64 (nativ). Fehlt/liefert null → Foto als reine Verknüpfung. */
   readPhotoBase64?: (uri: string) => Promise<string | null>;
+  /** Abschrift des Gerätekalenders — nur beim Sichern von Hand. */
+  termine?: WebTermin[];
   extFromUri?: (uri: string) => string;
   /** Liest ein Dokument als Base64 (nativ); null bei Übergröße/Fehler. */
   readDocumentBase64?: (uri: string) => Promise<string | null>;
@@ -121,6 +126,8 @@ export async function buildBackup(sources: BackupSources, now: Date = new Date()
     documents.push({ id: d.id, eventId: d.eventId, name: d.name, addedAt: d.addedAt, ext: extOf(d.uri), data });
   }
 
+  const webEvents = Platform.OS === 'web' ? await alleTermine() : sources.termine;
+
   return {
     app: 'stille',
     schemaVersion: 3,
@@ -138,7 +145,7 @@ export async function buildBackup(sources: BackupSources, now: Date = new Date()
     journal,
     dayIntentions: sources.dayIntentions,
     assistantMemory: sources.assistantMemory,
-    ...(Platform.OS === 'web' ? { webEvents: await alleTermine() } : {}),
+    ...(webEvents ? { webEvents } : {}),
   };
 }
 
@@ -196,15 +203,15 @@ export function describeSummary(s: BackupSummary): string {
   if (s.skippedDocuments.length > 0) {
     const names = s.skippedDocuments.slice(0, 3).join(', ');
     const more = s.skippedDocuments.length > 3 ? ` und ${s.skippedDocuments.length - 3} weitere` : '';
-    text += ` Ohne Dateiinhalt (größer als 10 MB oder nicht lesbar): ${names}${more}.`;
+    text += ` Ohne Dateiinhalt (${Platform.OS === 'web' ? 'nicht lesbar' : 'größer als 10 MB oder nicht lesbar'}): ${names}${more}.`;
   }
   return text;
 }
 
 /** Web-Fallback: Datei-Download über einen Blob (nativ nutzt saveAndShareBackup). */
-export async function shareBackup(json: string, filename = 'erinnerungen-backup.json'): Promise<void> {
+export async function shareBackup(json: string, filename = 'erinnerungen-backup.json', type = 'application/json'): Promise<void> {
   if (Platform.OS === 'web') {
-    const blob = new Blob([json], { type: 'application/json' });
+    const blob = new Blob([json], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -212,7 +219,8 @@ export async function shareBackup(json: string, filename = 'erinnerungen-backup.
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    // Nicht sofort: Safari holt die Daten erst nach dem Klick ab.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
     return;
   }
   await Share.share({ message: json });
@@ -276,6 +284,7 @@ export function parseWebEvents(raw: unknown[]): WebTermin[] {
       allDay: e.allDay === true,
       start: e.start,
       end: e.end,
+      ...(str(e.serie) ? { serie: e.serie } : {}),
     });
   }
   return out;
@@ -292,7 +301,7 @@ export type ImportSinks = {
   writeDocumentFromBase64?: (ext: string, base64: string) => Promise<string | null>;
 };
 
-export type ImportResult = { lists: number; tasks: number; notes: number; filters: number; photos: number; chats: number; documents: number; journal: number };
+export type ImportResult = { lists: number; tasks: number; notes: number; filters: number; photos: number; chats: number; documents: number; journal: number; termine: number; /** Fotos und Dokumente, deren Datei im Backup fehlte. */ ohneInhalt: number };
 
 /**
  * Validiert + importiert ein Backup. Ersetzt den kompletten Bestand
@@ -533,39 +542,55 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
   // iPhone hat das Feld nicht, und dann sollen die Termine hier stehen bleiben.
   const webEvents = Platform.OS === 'web' && Array.isArray(parsed.webEvents) ? parseWebEvents(parsed.webEvents) : null;
 
-  const listRepo = getListRepository();
-  const taskRepo = getTaskRepository();
-  const photoRepo = getPhotoRepository();
-  const noteRepo = getNoteRepository();
-  const chatRepo = getChatRepository();
-  const docRepo = getDocumentRepository();
-  const journalRepo = getJournalRepository();
-  const personRepo = getPersonRepository();
-  const eventPersonRepo = getEventPersonRepository();
-  await taskRepo.clearAll();
-  await listRepo.clearAll();
-  await photoRepo.clearAll();
-  await noteRepo.clearAll();
-  await chatRepo.clearAll();
-  await docRepo.clearAll();
-  await journalRepo.clearAll();
-  await personRepo.clearAll();
-  await eventPersonRepo.clearAll();
-  // Personen vor allem anderen: danach zeigen die Zuordnungen ins Leere nicht.
-  for (const p of people) await personRepo.create(p);
-  await eventPersonRepo.restore(eventPeople);
-  for (const l of lists) await listRepo.create(l);
-  for (const t of tasks) await taskRepo.create(t);
-  for (const n of notes) await noteRepo.create(n);
-  for (const c of chats) await chatRepo.create(c);
-  for (const m of chatMessages) await chatRepo.addMessage(m);
-  await photoRepo.restore(photos);
-  await docRepo.restore(documents);
-  for (const j of journal) await journalRepo.upsert(j);
-  if (webEvents) await termineErsetzen(webEvents);
+  if (Platform.OS === 'web') {
+    await ersetzeZusammen({
+      lists: lists.some((l) => l.id === DEFAULT_LIST_ID) ? lists : [defaultList(), ...lists],
+      tasks,
+      notes,
+      chats,
+      chatMessages,
+      documents,
+      journal,
+      people,
+      eventPeople,
+      photos,
+      ...(webEvents ? { events: webEvents } : {}),
+    });
+  } else {
+    const listRepo = getListRepository();
+    const taskRepo = getTaskRepository();
+    const photoRepo = getPhotoRepository();
+    const noteRepo = getNoteRepository();
+    const chatRepo = getChatRepository();
+    const docRepo = getDocumentRepository();
+    const journalRepo = getJournalRepository();
+    const personRepo = getPersonRepository();
+    const eventPersonRepo = getEventPersonRepository();
+    await taskRepo.clearAll();
+    await listRepo.clearAll();
+    await photoRepo.clearAll();
+    await noteRepo.clearAll();
+    await chatRepo.clearAll();
+    await docRepo.clearAll();
+    await journalRepo.clearAll();
+    await personRepo.clearAll();
+    await eventPersonRepo.clearAll();
+    // Personen vor allem anderen: danach zeigen die Zuordnungen ins Leere nicht.
+    for (const p of people) await personRepo.create(p);
+    await eventPersonRepo.restore(eventPeople);
+    for (const l of lists) await listRepo.create(l);
+    for (const t of tasks) await taskRepo.create(t);
+    for (const n of notes) await noteRepo.create(n);
+    for (const c of chats) await chatRepo.create(c);
+    for (const m of chatMessages) await chatRepo.addMessage(m);
+    await photoRepo.restore(photos);
+    await docRepo.restore(documents);
+    for (const j of journal) await journalRepo.upsert(j);
+  }
   sinks.setSavedFilters?.(filters);
   sinks.setDayIntentions?.(parseDayIntentions(parsed.dayIntentions));
   sinks.setAssistantMemory?.(str(parsed.assistantMemory) ? parsed.assistantMemory.trim() : '');
 
-  return { lists: lists.length, tasks: tasks.length, notes: notes.length, filters: filters.length, photos: photos.length, chats: chats.length, documents: documents.length, journal: journal.length };
+  const anhaenge = rawPhotos.length + rawDocuments.length;
+  return { termine: webEvents?.length ?? 0, ohneInhalt: anhaenge - photos.length - documents.length, lists: lists.length, tasks: tasks.length, notes: notes.length, filters: filters.length, photos: photos.length, chats: chats.length, documents: documents.length, journal: journal.length };
 }

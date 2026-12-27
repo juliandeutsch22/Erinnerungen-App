@@ -11,10 +11,11 @@ import { MonthGrid } from '@/components/calendar/MonthGrid';
 import { MONTHS, type MonthAnchor, monthGridRange } from '@/components/calendar/monthMatrix';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
-import { parseDateStr, todayStr } from '@/lib/dates';
+import { parseDateStr } from '@/lib/dates';
 import { hapticSelect } from '@/lib/haptics';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 // Wisch-Schwellen für den Monatswechsel.
 const SWIPE_DISTANCE = 48;
@@ -42,7 +43,7 @@ export function CalendarMonth({
   onDayLongPress?: (date: string) => void;
 }) {
   const colors = useColors();
-  const today = todayStr();
+  const today = useToday();
 
   // Richtung des letzten Wechsels (für die Slide-Richtung der Animation).
   const dir = useRef(0);

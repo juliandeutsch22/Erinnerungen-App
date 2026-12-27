@@ -44,7 +44,7 @@ import { applyAssistantActions, undoAppliedActions } from '@/lib/applyActions';
 import { type AssistantAction, type AssistantImage, askAssistant, buildAppContext, extractActions, IMAGE_LIMIT, type ToolData } from '@/lib/assistant';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
 import { RUN_ZEILE, useAssistantRuns } from '@/lib/assistantRun';
-import { addDays, formatDueDate, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate } from '@/lib/dates';
 import { useSheetOffen } from '@/lib/sheetPresence';
 import { NOTHING_REMOVED, type Removed, useZeileDraft } from '@/lib/zeileDraft';
 import { verlaufAntwort, verlaufErweitern, verlaufNachrichten, type Wechsel } from '@/lib/zeileVerlauf';
@@ -57,6 +57,7 @@ import { useSettings } from '@/theme/settings.store';
 import { MAX_CONTENT_WIDTH, TAB_BAR_HEIGHT, webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Shadow, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 const RRULE_LABEL: Record<string, string> = {
   daily: 'Täglich',
@@ -193,7 +194,7 @@ export function QuickAdd({
     quittungTimer.current = setTimeout(beendeQuittung, zurueck ? QUITTUNG_UNDO_MS : QUITTUNG_MS);
   };
 
-  const today = todayStr();
+  const today = useToday();
 
   // Die Termine holt die Zeile SELBST — früher reichte „Heute" sie herein, und
   // §8.42 mahnte schon an, dass jeder weitere Bildschirm das nachziehen müsse.

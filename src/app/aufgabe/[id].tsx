@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { Backdrop } from '@/components/Backdrop';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { useTasks } from '@/data/queries';
+import { zurueck } from '@/lib/zurueck';
 
 export default function AufgabeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -14,10 +15,7 @@ export default function AufgabeScreen() {
   const { data: tasks, isLoading } = useTasks();
   const task = useMemo(() => (tasks ?? []).find((t) => t.id === id) ?? null, [tasks, id]);
 
-  const close = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/heute');
-  };
+  const close = () => zurueck(router);
 
   // Aufgabe existiert nicht (mehr) → zurück zur Übersicht.
   const missing = !isLoading && !task;

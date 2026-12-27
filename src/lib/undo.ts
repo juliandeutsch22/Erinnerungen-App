@@ -26,7 +26,7 @@ export const UNDO_MS = 6000;
 export type UndoEntry = {
   /** Was rückgängig gemacht würde — im Perfekt, so wie es passiert ist. */
   label: string;
-  run: () => Promise<void> | void;
+  run: (() => Promise<void> | void) | null;
   /** Zeitstempel; die Leiste blendet sich danach selbst aus. */
   at: number;
 };
@@ -52,10 +52,16 @@ export function rememberUndo(label: string, run: () => Promise<void> | void): vo
   useUndo.getState().remember(label, run);
 }
 
+/** Eine ruhige Meldung am selben Ort, ohne Weg zurück — für das, was sonst
+ *  still verschwände (Speichern fehlgeschlagen, Text kopiert). */
+export function melde(label: string): void {
+  useUndo.setState({ entry: { label, run: null, at: Date.now() } });
+}
+
 /** Nach dem Ausführen ist das Angebot verbraucht — auch wenn es schiefging,
  *  denn ein zweiter Versuch träfe auf einen anderen Stand. */
 export async function runUndo(): Promise<void> {
   const { entry, clear } = useUndo.getState();
   clear();
-  await entry?.run();
+  await entry?.run?.();
 }

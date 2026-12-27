@@ -37,13 +37,14 @@ import type { ChatMessage } from '@/data/types';
 import { type AssistantAction, askAssistant, buildBraindumpContext, describeExtras, describeSchritte, extractActions, hasCapturableActions, terminUnter } from '@/lib/assistant';
 import { applyAssistantActions } from '@/lib/applyActions';
 import { RUN_QUICKVOICE, useAssistantRuns } from '@/lib/assistantRun';
-import { formatDueDate, parseDateStr, todayStr } from '@/lib/dates';
+import { formatDueDate, parseDateStr } from '@/lib/dates';
 import { useDictation } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { LIST_COLORS } from '@/components/listMeta';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 export type QuickVoicePhase = 'listening' | 'thinking' | 'result' | 'error' | 'done';
 
@@ -349,7 +350,7 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
   const { data: people } = usePeople();
   const createPerson = useCreatePerson();
   const linkEventPerson = useToggleEventPerson();
-  const today = todayStr();
+  const today = useToday();
 
   const [phase, setPhase] = useState<QuickVoicePhase>('listening');
   const [interim, setInterim] = useState('');

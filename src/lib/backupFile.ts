@@ -52,7 +52,7 @@ export async function readPhotoBase64(uri: string): Promise<string | null> {
 
 /** Schreibt Base64-Bilddaten als neue Container-Datei; gibt deren URI zurück. */
 export async function writePhotoFromBase64(ext: string, base64: string): Promise<string | null> {
-  if (web) return dateiAusBase64(ext, base64).catch(() => null);
+  if (web) return dateiAusBase64(ext, base64);
   if (!fileBackupAvailable) return null;
   try {
     const { File } = fs();

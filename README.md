@@ -34,7 +34,10 @@ Unterordner.
 
 Der Bestand liegt in IndexedDB des jeweiligen Browsers — kein Konto, kein
 Abgleich zwischen Geräten. Umzug geht über Backup → Wiederherstellen. Nicht im
-Browser: Mitteilungen, Gerätekalender (stattdessen ein eigener), Diktat, Face ID.
+Browser: Gerätekalender (stattdessen ein eigener), Diktat, Face ID. Mitteilungen
+kommen nur, solange Stoa offen ist. „Sichern" am iPhone legt dem Backup eine
+Abschrift der Kalendertermine bei; aus dem Browser heraus gehen Termine als
+Kalender-Datei (`.ics`).
 
 ## Aufs iPhone (ohne Developer-Account, Fahrplan §6)
 

@@ -29,7 +29,7 @@ import { useJournal } from '@/data/journalQueries';
 import { useNotes } from '@/data/noteQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { formatDueDate, toDateStr, todayStr } from '@/lib/dates';
+import { formatDueDate, toDateStr } from '@/lib/dates';
 import { openDocument } from '@/lib/documents';
 import { hapticSelect } from '@/lib/haptics';
 import { noteMatchLine, noteTitle } from '@/lib/noteLogic';
@@ -38,6 +38,7 @@ import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { Shadow, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 /** Bereichs-Filter: „Alle" oder genau ein Bereich. */
 type Scope = 'alle' | 'aufgaben' | 'listen' | 'personen' | 'notizen' | 'dokumente' | 'chats' | 'abend';
@@ -74,7 +75,7 @@ export default function SucheScreen() {
   /** Beim Öffnen eines Treffers den Begriff still in „Zuletzt gesucht" merken. */
   const remember = () => addRecentSearch(query);
 
-  const today = todayStr();
+  const today = useToday();
   const listById = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l])), [lists]);
   const q = query.trim().toLowerCase();
   const inScope = (s: Scope) => scope === 'alle' || scope === s;

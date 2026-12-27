@@ -22,13 +22,15 @@ import { Type } from '@/components/Type';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { newId } from '@/data/types';
-import { todayStr } from '@/lib/dates';
+import { } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { filterGrund, applyFilter, type FilterRange, tagCounts } from '@/lib/taskFilters';
 import { webNoOutline } from '@/theme/layout';
 import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 const RANGES: { value: FilterRange; label: string }[] = [
   { value: 'all', label: 'Alle' },
@@ -61,7 +63,7 @@ export default function FilterScreen() {
   const { id, tag } = useLocalSearchParams<{ id?: string; tag?: string }>();
   const colors = useColors();
   const router = useRouter();
-  const today = todayStr();
+  const today = useToday();
 
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
@@ -111,7 +113,7 @@ export default function FilterScreen() {
     <Screen withTabBar={false} automaticallyAdjustKeyboardInsets>
       <Reveal>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
+          <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
             <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
           </PressableScale>
           {saved && (
@@ -119,7 +121,7 @@ export default function FilterScreen() {
               accessibilityLabel="Filter löschen"
               onPress={() => {
                 removeSavedFilter(saved.id);
-                router.back();
+                zurueck(router);
               }}
               style={{ padding: Spacing.sm }}
             >

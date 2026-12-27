@@ -27,13 +27,14 @@ import { usePeople } from '@/data/personQueries';
 import { useCreateTask, useDeleteTask, useLists, useTasks, useUpdateTask } from '@/data/queries';
 import type { Rrule, RruleUnit, Subtask, Task } from '@/data/types';
 import { newId, normalizeTag } from '@/data/types';
-import { addMonths, anchorWeekdayRrule, buildRrule, buildWeekdayRrule, formatDueDate, isWeekdayRule, rruleLabel, rruleParts, todayStr, weekdaysOf, WEEKDAY_ORDER, WEEKDAY_SHORT } from '@/lib/dates';
+import { addMonths, anchorWeekdayRrule, buildRrule, buildWeekdayRrule, formatDueDate, isWeekdayRule, rruleLabel, rruleParts, weekdaysOf, WEEKDAY_ORDER, WEEKDAY_SHORT } from '@/lib/dates';
 import { tagCounts } from '@/lib/taskFilters';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 const UNITS: { value: RruleUnit; label: string }[] = [
   { value: 'd', label: 'Tage' },
@@ -76,7 +77,7 @@ export function TaskEditorSheet({
   onSaved?: () => void;
 }) {
   const colors = useColors();
-  const today = todayStr();
+  const today = useToday();
   const { data: lists } = useLists();
   const createTask = useCreateTask();
   const updateTask = useUpdateTask();

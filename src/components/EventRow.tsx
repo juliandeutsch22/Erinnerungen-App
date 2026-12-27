@@ -16,7 +16,8 @@ import { useAddPhotos } from '@/data/photoQueries';
 import { eventTimeLabel } from '@/lib/calendarLogic';
 import type { DeviceCalendar, DeviceEvent } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
-import { photosAvailable, pickAndStorePhotos } from '@/lib/photos';
+import { photosAvailable, pickAndStorePhotos, unlesbarText } from '@/lib/photos';
+import { melde } from '@/lib/undo';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 
@@ -46,8 +47,13 @@ export function EventRow({
   const swipeRef = useRef<SwipeableMethods>(null);
 
   const onPhotos = async () => {
-    const uris = await pickAndStorePhotos();
-    if (uris.length) addPhotos.mutate({ eventId: event.id, uris });
+    try {
+      const { uris, unlesbar } = await pickAndStorePhotos();
+      if (uris.length) addPhotos.mutate({ eventId: event.id, uris });
+      if (unlesbar > 0) melde(unlesbarText(unlesbar));
+    } catch {
+      melde('Das Foto konnte nicht gespeichert werden.');
+    }
   };
 
   const row = (

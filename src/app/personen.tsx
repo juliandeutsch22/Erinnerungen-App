@@ -30,6 +30,7 @@ import { filterPersonen } from '@/lib/personen';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { zurueck } from '@/lib/zurueck';
 
 export default function PersonenScreen() {
   const colors = useColors();
@@ -48,7 +49,7 @@ export default function PersonenScreen() {
   return (
     <Screen withTabBar={false} contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xl }}>
       <Reveal>
-        <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
+        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>

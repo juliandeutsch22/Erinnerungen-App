@@ -9,11 +9,6 @@ AddType font/ttf .ttf
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Immer https — ohne das gibt es weder Offline-Betrieb noch Installation.
-  RewriteCond %{HTTPS} !=on
-  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
-
   # Fehlende Bausteine bleiben ein ehrliches 404. Bekäme der Browser dafür die
   # index.html, legte er sie als „Skript" in seinen Speicher.
   RewriteRule ^(_expo|assets|icons)/ - [L]
@@ -36,6 +31,8 @@ AddType font/ttf .ttf
   </FilesMatch>
 
   Header set X-Content-Type-Options "nosniff"
+  # Einmal über https geöffnet, bleibt es dabei (über http ohne Wirkung).
+  Header set Strict-Transport-Security "max-age=31536000"
   Header set Referrer-Policy "no-referrer"
   # Die einzige fremde Adresse ist die des Assistenten — und auch die nur,
   # wenn ein eigener Schlüssel hinterlegt ist.

@@ -26,12 +26,13 @@ import { Type } from '@/components/Type';
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
 import { useLists } from '@/data/queries';
 import type { Note } from '@/data/types';
-import { formatDueDate, toDateStr, todayStr } from '@/lib/dates';
+import { formatDueDate, toDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { activeNotes, checklistProgress, expiredTrash, groupNotes, notePreview, noteTitle, trashedNotes } from '@/lib/noteLogic';
 import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 export default function NotizenScreen() {
   const colors = useColors();
@@ -39,7 +40,7 @@ export default function NotizenScreen() {
   const { data: notes, isLoading } = useNotes();
   const createNote = useCreateNote();
   const deleteNote = useDeleteNote();
-  const today = todayStr();
+  const today = useToday();
 
   // Nur die FARBE je Liste — mehr braucht die Zeile nicht, und eine gelöschte
   // Liste steht nicht in `lists`, also verschwindet ihr Punkt von selbst.

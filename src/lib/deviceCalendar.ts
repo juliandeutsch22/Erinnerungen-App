@@ -102,7 +102,7 @@ type NativePatch = Parameters<DeviceEvent['native']['update']>[0];
 function vonWebTermin(t: WebTermin): DeviceEvent {
   return {
     key: t.id,
-    id: t.id,
+    id: t.serie ?? t.id,
     calendarId: WEB_KALENDER_ID,
     title: t.title || 'Ohne Titel',
     notes: t.notes,
@@ -153,6 +153,34 @@ export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEven
       native: e,
     };
   });
+}
+
+/**
+ * Die Termine des iPhone-Kalenders für ein Backup, das im Browser geöffnet
+ * werden soll: ein Jahr zurück, zwei voraus. Rein lesend und ohne nachzufragen
+ * — kein Zugriff heißt `undefined`, dann steht im Backup eben nichts davon.
+ */
+export async function termineFuersBackup(now: Date = new Date()): Promise<WebTermin[] | undefined> {
+  if (web) return undefined; // liest `buildBackup` selbst aus dem Browser
+  try {
+    if (!(await hasCalendarPermission())) return undefined;
+    const jahr = now.getFullYear();
+    const von = new Date(jahr - 1, now.getMonth(), now.getDate());
+    const bis = new Date(jahr + 2, now.getMonth(), now.getDate());
+    const events = new Map((await listDeviceEvents(von, bis)).map((e) => [e.key, e]));
+    return [...events.values()].map((e) => ({
+      id: e.recurring ? e.key : e.id,
+      title: e.title,
+      notes: e.notes,
+      location: e.location,
+      allDay: e.allDay,
+      start: e.start.toISOString(),
+      end: e.end.toISOString(),
+      ...(e.recurring ? { serie: e.id } : {}),
+    }));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Standard-Kalender fürs Anlegen (iOS); sonst erster beschreibbarer. */

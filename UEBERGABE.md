@@ -2146,6 +2146,33 @@ MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck.
     · Geprüft in Chromium gegen einen echten Apache (Neuladen, Fotos, Backup in
       leeren Browser, offline, CSP). Offen: Safari auf dem iPhone.
 
+85. **Web-App durchgesehen und vervollständigt** (v1.80.0). Jeder Fehler wurde
+    erst am ausgelieferten Stand nachgewiesen, dann behoben.
+    · **Betrifft auch das iPhone:** `const today = todayStr()` im Render blieb
+      nach Mitternacht auf gestern. Datum und Uhr kommen jetzt aus
+      `useToday()`/`useNow()` — im Render nie wieder `todayStr()` direkt.
+      Zurück-Knöpfe gehen über `zurueck(router)` (sonst tot nach Deep-Link),
+      Speicherfehler meldet der `MutationCache` in der `UndoBar` (`melde`).
+    · **Schließen des Tabs:** IndexedDB wird dabei nicht mehr fertig. Offene
+      Entwürfe stehen synchron in localStorage (`rettung.ts`) und werden beim
+      Start nachgetragen, bevor irgendetwas gezeichnet wird.
+    · **Mehrere Tabs:** `BroadcastChannel` für Daten, `storage`-Ereignis für die
+      Einstellungen (der Block wurde sonst vom zweiten Tab überschrieben).
+    · **Wiederherstellen im Web ist EINE Transaktion** (`ersetzeZusammen`). Ein
+      geworfener Fehler bricht eine IndexedDB-Transaktion nicht ab — deshalb
+      `abbrechenBeiFehler`.
+    · **Mitteilungen im Web** (`webMitteilungen.ts`) nur, solange die App offen
+      ist; sonst bräuchte es einen Push-Server.
+    · **Termine:** „Sichern" am iPhone legt eine Abschrift des Kalenders bei (ein
+      Jahr zurück, zwei voraus). Serien: jede Instanz hat eine eigene `id`, die
+      Anhänge hängen an `serie`. Aufs iPhone zurück schreibt Stoa nie; aus dem
+      Web führt der Weg über die Kalender-Datei (`ics.ts`).
+    · `overflow: hidden` ist im Browser verschiebbar; `Screen` nutzt `clip`.
+    · Die https-Umleitung steht in `webStart.ts`, nicht in der `.htaccess`
+      (Schleifengefahr hinter einem Verteiler). `assets/node_modules/` heißt im
+      Bau `assets/pakete/`, weil manche FTP-Programme den Namen auslassen.
+    · Offen: Safari/iPhone als Web-App; am iPhone die Kalender-Abschrift.
+
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 
 **So Ideen entwickeln:**

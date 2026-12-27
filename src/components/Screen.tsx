@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop } from '@/components/Backdrop';
 import { useColors } from '@/theme/ThemeProvider';
-import { MAX_CONTENT_WIDTH, TAB_BAR_SAFE_BOTTOM } from '@/theme/layout';
+import { MAX_CONTENT_WIDTH, TAB_BAR_SAFE_BOTTOM, webAbschneiden } from '@/theme/layout';
 import { Spacing } from '@/theme/theme.tokens';
 
 export type ScreenProps = ScrollViewProps & {
@@ -49,7 +49,7 @@ export function Screen({ children, withTabBar = true, scroll = true, refreshing,
 
   if (!scroll) {
     return (
-      <View style={[{ flex: 1, paddingTop: insets.top + Spacing.lg, paddingBottom: bottomPad, paddingHorizontal: Spacing.lg }, style as any]}>
+      <View style={[{ flex: 1, paddingTop: insets.top + Spacing.lg, paddingBottom: bottomPad, paddingHorizontal: Spacing.lg }, webAbschneiden, style as any]}>
         <Backdrop columns={withTabBar} />
         {inner}
       </View>
@@ -57,7 +57,7 @@ export function Screen({ children, withTabBar = true, scroll = true, refreshing,
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={[{ flex: 1 }, webAbschneiden]}>
       {/* Tab-Screens tragen den vollen Tempel; aufgeschobene Screens
           (withTabBar={false}) nur den Marmor → beim Zurück-Wischen wandert
           keine zweite Säule über das Bild. */}

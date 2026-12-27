@@ -18,4 +18,9 @@ export const QUICK_ADD_CLEARANCE = 84;
 export const MAX_CONTENT_WIDTH = 720;
 
 // Web-Focus-Ring auf TextInput unterdrücken (RN-Web rendert Browser-Default-Outline).
+/** Web: Die Säulen des Hintergrunds ragen über den Rand. Mit `hidden` ließe sich
+ *  der Bildschirm trotzdem seitlich verschieben, sobald der Browser ein Feld in
+ *  den Blick rückt; `clip` schließt das aus. */
+export const webAbschneiden = Platform.OS === 'web' ? ({ overflow: 'clip' } as any) : null;
+
 export const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null;

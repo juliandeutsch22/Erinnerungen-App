@@ -24,13 +24,15 @@ import { useChats, useCreateChat, useDeleteChat, useUpdateChat } from '@/data/ch
 import { usePeople } from '@/data/personQueries';
 import { useLists, useTasks } from '@/data/queries';
 import type { Chat } from '@/data/types';
-import { addDays, formatDueDate, parseDateStr, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate, parseDateStr, toDateStr } from '@/lib/dates';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { isOpen } from '@/lib/taskLogic';
 import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing, T } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 export default function ChatsScreen() {
   const colors = useColors();
@@ -39,7 +41,7 @@ export default function ChatsScreen() {
   const createChat = useCreateChat();
   const deleteChat = useDeleteChat();
   const apiKey = useSettings((s) => s.geminiApiKey);
-  const today = todayStr();
+  const today = useToday();
 
   // Papierkorb (30 Tage, wie bei Notizen): aktiv / kürzlich gelöscht / abgelaufen.
   const cutoff = addDays(today, -30);
@@ -130,7 +132,7 @@ export default function ChatsScreen() {
             früher daneben — eine Zeile HÖHER als auf allen anderen Tabs, sodass
             es beim Wechsel sprang. Es gehört auf Titelhöhe (§8.62). */}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
+          <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
             <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
           </PressableScale>
         </View>

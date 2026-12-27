@@ -9,10 +9,11 @@ import { MonthGrid } from '@/components/calendar/MonthGrid';
 import { MONTHS } from '@/components/calendar/monthMatrix';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
-import { parseDateStr, todayStr } from '@/lib/dates';
+import { parseDateStr } from '@/lib/dates';
 import { hapticSelect } from '@/lib/haptics';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 export function MiniCalendar({
   selected,
@@ -25,7 +26,7 @@ export function MiniCalendar({
   minDate?: string;
 }) {
   const colors = useColors();
-  const today = todayStr();
+  const today = useToday();
   const anchorDate = selected ? parseDateStr(selected) : parseDateStr(today);
   const [year, setYear] = useState(anchorDate.getFullYear());
   const [month, setMonth] = useState(anchorDate.getMonth());

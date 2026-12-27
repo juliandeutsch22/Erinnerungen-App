@@ -4,7 +4,7 @@
 // nicht zieht.
 import { Platform } from 'react-native';
 
-const KEY = 'stoa.gemini-key';
+export const SCHLUESSEL_KEY = 'stoa.gemini-key';
 
 function store(): typeof import('expo-secure-store') {
   return require('expo-secure-store') as typeof import('expo-secure-store');
@@ -13,9 +13,9 @@ function store(): typeof import('expo-secure-store') {
 export async function getSecureKey(): Promise<string> {
   try {
     if (Platform.OS === 'web') {
-      return globalThis.localStorage?.getItem(KEY) ?? '';
+      return globalThis.localStorage?.getItem(SCHLUESSEL_KEY) ?? '';
     }
-    return (await store().getItemAsync(KEY)) ?? '';
+    return (await store().getItemAsync(SCHLUESSEL_KEY)) ?? '';
   } catch {
     return '';
   }
@@ -24,12 +24,12 @@ export async function getSecureKey(): Promise<string> {
 export async function setSecureKey(value: string): Promise<void> {
   try {
     if (Platform.OS === 'web') {
-      if (value) globalThis.localStorage?.setItem(KEY, value);
-      else globalThis.localStorage?.removeItem(KEY);
+      if (value) globalThis.localStorage?.setItem(SCHLUESSEL_KEY, value);
+      else globalThis.localStorage?.removeItem(SCHLUESSEL_KEY);
       return;
     }
-    if (value) await store().setItemAsync(KEY, value);
-    else await store().deleteItemAsync(KEY);
+    if (value) await store().setItemAsync(SCHLUESSEL_KEY, value);
+    else await store().deleteItemAsync(SCHLUESSEL_KEY);
   } catch {
     /* Keychain nicht verfügbar — Schlüssel bleibt dann nur im Speicher. */
   }

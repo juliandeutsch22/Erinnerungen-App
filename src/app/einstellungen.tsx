@@ -34,8 +34,12 @@ import {
   saveAndShareBackup,
   writePhotoFromBase64,
 } from '@/lib/backupFile';
+import { baueIcs } from '@/lib/ics';
+import { termineFuersBackup } from '@/lib/deviceCalendar';
+import { alleTermine } from '@/data/web/termine';
+import { mitteilungenErlauben, mitteilungsStand } from '@/lib/webMitteilungen';
 import { requestReschedule, rescheduleJournalReminder } from '@/lib/notifications';
-import { listBackups, readBackup, runAutoBackup } from '@/lib/autoBackup';
+import { type BackupEntry, listBackups, readBackup, runAutoBackup } from '@/lib/autoBackup';
 import { readDocumentBase64, writeDocumentFromBase64 } from '@/lib/documents';
 import { deviceRemindersAvailable } from '@/lib/deviceReminders';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
@@ -44,6 +48,7 @@ import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { backupSlice, MotionPref, ThemePref, useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { zurueck } from '@/lib/zurueck';
 
 const web = Platform.OS === 'web';
 
@@ -108,6 +113,7 @@ export default function EinstellungenScreen() {
   // Das rohe JSON-Feld bleibt eingeklappt — es ist der Notausgang, nicht der Weg.
   const [showJsonImport, setShowJsonImport] = useState(false);
   const [confirmImport, setConfirmImport] = useState(false);
+  const [mitteilungen, setMitteilungen] = useState(mitteilungsStand);
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showReminderImport, setShowReminderImport] = useState(false);
@@ -115,6 +121,8 @@ export default function EinstellungenScreen() {
   const geminiApiKey = useSettings((s) => s.geminiApiKey);
   const setGeminiApiKey = useSettings((s) => s.setGeminiApiKey);
   const lastAutoBackupAt = useSettings((s) => s.lastAutoBackupAt);
+  const lastExportAt = useSettings((s) => s.lastExportAt);
+  const setLastExportAt = useSettings((s) => s.setLastExportAt);
   const setLastAutoBackupAt = useSettings((s) => s.setLastAutoBackupAt);
 
   // Schlüssel: In-Memory-Kopie + Keychain als Quelle.
@@ -123,34 +131,46 @@ export default function EinstellungenScreen() {
     void setSecureKey(v.trim());
   };
 
-  const autoBackupLabel = (() => {
-    if (!fileBackupAvailable) return null;
-    if (!lastAutoBackupAt) return 'Automatisches Backup: noch keins — läuft beim nächsten Start.';
-    const days = Math.floor((Date.now() - Date.parse(lastAutoBackupAt)) / 86400000);
-    const when = days <= 0 ? 'heute' : days === 1 ? 'gestern' : `vor ${days} Tagen`;
-    return `Automatisches Backup: ${when} · wöchentlich in Dateien → Stoa → Backups.`;
-  })();
+  const vorTagen = (iso: string) => {
+    const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+    return days <= 0 ? 'heute' : days === 1 ? 'gestern' : `vor ${days} Tagen`;
+  };
+  const ablage = web ? 'in diesem Browser' : 'in Dateien → Stoa → Backups';
+  const autoBackupLabel = !lastAutoBackupAt
+    ? 'Automatisches Backup: noch keins — läuft beim nächsten Start.'
+    : `Automatisches Backup: ${vorTagen(lastAutoBackupAt)} · wöchentlich ${ablage}.`;
 
   const doAutoBackupNow = async () => {
     const name = await runAutoBackup(backupSlice());
     if (name) {
       setLastAutoBackupAt(new Date().toISOString());
       hapticSuccess();
-      setFeedback(`Backup „${name}" gespeichert (Dateien → Stoa → Backups).`);
+      void ladeStaende();
+      setFeedback(`Backup „${name}" gespeichert (${ablage}).`);
     } else {
       setFeedback('Backup fehlgeschlagen — bitte manuell sichern.');
     }
   };
 
   const doExport = async () => {
+    try {
+      await exportieren();
+    } catch {
+      setFeedback('Das Sichern ist fehlgeschlagen — es wurde keine Datei erstellt.');
+    }
+  };
+
+  const exportieren = async () => {
     const json = await exportToJsonString({
       ...backupSlice(),
       readPhotoBase64,
       extFromUri,
       readDocumentBase64,
+      termine: await termineFuersBackup(),
     });
     if (fileBackupAvailable) await saveAndShareBackup(json);
     else await shareBackup(json);
+    setLastExportAt(new Date().toISOString());
     // Ehrlicher Bericht: was drin ist — und welche Dokumente ohne Inhalt blieben.
     try {
       setFeedback(describeSummary(summarizeBundle(JSON.parse(json) as BackupBundle)));
@@ -163,22 +183,27 @@ export default function EinstellungenScreen() {
   // Vorher wird der AKTUELLE Bestand als Schutz-Backup weggeschrieben:
   // ein Restore ist damit selbst risikofrei rückgängig machbar.
   const runImport = async (json: string) => {
+    const neueDateien: string[] = [];
+    const merken = async (uri: Promise<string | null>) => {
+      const u = await uri;
+      if (u) neueDateien.push(u);
+      return u;
+    };
     try {
-      if (fileBackupAvailable) {
-        const name = await runAutoBackup(backupSlice());
-        if (name) setLastAutoBackupAt(new Date().toISOString());
-      }
+      const name = await runAutoBackup(backupSlice());
+      if (name) setLastAutoBackupAt(new Date().toISOString());
+      void ladeStaende();
       // Im Browser belegten die alten Fotos und Dokumente sonst weiter Platz,
       // ohne dass noch etwas auf sie zeigt.
       const alteDateien = web
         ? [...(await getPhotoRepository().getAll()), ...(await getDocumentRepository().getAll())].map((x) => x.uri)
         : [];
-      const { lists, tasks, filters, photos, documents } = await importBackup(json, {
+      const { lists, tasks, filters, photos, documents, termine, ohneInhalt } = await importBackup(json, {
         setSavedFilters,
         setDayIntentions,
         setAssistantMemory,
-        writePhotoFromBase64,
-        writeDocumentFromBase64,
+        writePhotoFromBase64: (ext, daten) => merken(writePhotoFromBase64(ext, daten)),
+        writeDocumentFromBase64: (ext, daten) => merken(writeDocumentFromBase64(ext, daten)),
       });
       for (const uri of alteDateien) await dateiLoeschen(uri);
       await qc.invalidateQueries();
@@ -186,9 +211,16 @@ export default function EinstellungenScreen() {
       hapticSuccess();
       setImportText('');
       setConfirmImport(false);
-      const extras = [filters ? `${filters} Filter` : '', photos ? `${photos} Fotos` : '', documents ? `${documents} Dokumente` : ''].filter(Boolean);
-      setFeedback(`Wiederhergestellt: ${lists} Listen, ${tasks} Aufgaben${extras.length ? ', ' + extras.join(', ') : ''}.`);
+      const extras = [filters ? `${filters} Filter` : '', photos ? `${photos} Fotos` : '', documents ? `${documents} Dokumente` : '', termine ? `${termine} Termine` : ''].filter(Boolean);
+      setFeedback(`Wiederhergestellt: ${lists} Listen, ${tasks} Aufgaben${extras.length ? ', ' + extras.join(', ') : ''}.${ohneInhalt ? ` ${ohneInhalt} Anhänge fehlen — ihre Dateien waren nicht im Backup.` : ''}`);
     } catch (e) {
+      // Abgebrochen, bevor der alte Bestand angefasst wurde: die schon
+      // abgelegten Dateien gehören niemandem.
+      if (web) for (const uri of neueDateien) await dateiLoeschen(uri).catch(() => {});
+      if (e instanceof DOMException && e.name === 'QuotaExceededError') {
+        setFeedback('Der Speicher dieses Browsers reicht für dieses Backup nicht. Dein Bestand ist unverändert.');
+        return;
+      }
       setFeedback(e instanceof Error ? e.message : 'Import fehlgeschlagen.');
     }
   };
@@ -202,8 +234,8 @@ export default function EinstellungenScreen() {
         return;
       }
       const json = await pickBackupFile();
-      // Auf dem iPhone sichert runImport vorher den alten Stand; im Browser
-      // gibt es dieses Netz nicht — also dort erst nachfragen.
+      // runImport sichert vorher den alten Stand. Im Browser kann das am
+      // Speicherplatz scheitern — deshalb dort zusätzlich eine Rückfrage.
       if (json && web) setPendingFile(json);
       else if (json) await runImport(json);
     } catch (e) {
@@ -220,7 +252,11 @@ export default function EinstellungenScreen() {
   };
 
   // Wiederherstellen direkt aus einem Auto-Backup-Stand (zweistufig).
-  const backupEntries = fileBackupAvailable ? listBackups() : [];
+  const [backupEntries, setBackupEntries] = useState<BackupEntry[]>([]);
+  const ladeStaende = () => listBackups().then(setBackupEntries);
+  useEffect(() => {
+    void listBackups().then(setBackupEntries);
+  }, []);
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
   const restoreFromBackup = async (name: string) => {
     if (confirmRestore !== name) {
@@ -245,7 +281,7 @@ export default function EinstellungenScreen() {
     // Tippen sichtbar bleibt (scrollt automatisch über die Tastatur).
     <Screen withTabBar={false} automaticallyAdjustKeyboardInsets>
       <Reveal>
-        <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
+        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
         <Type variant="title" style={{ marginTop: Spacing.xs }}>Einstellungen</Type>
@@ -313,17 +349,31 @@ export default function EinstellungenScreen() {
 
           <Seam />
 
-          {web ? (
+          {web && (
             <>
-              {/* Schalter für Mitteilungen, die im Browser nie kämen, wären ein
-                  leeres Versprechen — hier steht stattdessen, wie es ist. */}
               <Type variant="heading" style={sectionStyle}>Mitteilungen</Type>
               <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
-                Im Browser erinnert Stoa nicht von selbst — was ansteht, siehst du beim Öffnen auf
-                „Heute". Mitteilungen zur Uhrzeit gibt es in der App auf dem iPhone.
+                {mitteilungen === 'fehlt'
+                  ? 'Dieser Browser zeigt keine Mitteilungen. Am iPhone geht es, sobald Stoa auf dem Home-Bildschirm liegt.'
+                  : mitteilungen === 'gesperrt'
+                    ? 'Mitteilungen sind für diese Seite gesperrt — das lässt sich in den Einstellungen des Browsers ändern.'
+                    : 'Im Browser meldet sich Stoa nur, solange es offen ist, auch in einem Tab im Hintergrund. Ist es zu oder schläft das Telefon, kommt nichts.'}
               </Type>
+              {mitteilungen === 'offen' && (
+                <GlassButton
+                  size="sm"
+                  variant="secondary"
+                  accessibilityLabel="Mitteilungen erlauben"
+                  onPress={() => void mitteilungenErlauben().then(setMitteilungen)}
+                  style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
+                >
+                  <Bell size={15} color={colors.teal} strokeWidth={2.2} />
+                  <Type variant="label" tone="teal">Mitteilungen erlauben</Type>
+                </GlassButton>
+              )}
+              <Seam />
             </>
-          ) : (<>
+          )}
           <Type variant="heading" style={sectionStyle}>Sammel-Erinnerung</Type>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Eine Mitteilung „X Dinge für heute" für Aufgaben ohne Uhrzeit.
@@ -396,7 +446,6 @@ export default function EinstellungenScreen() {
               </>
             )}
           </View>
-          </>)}
         </GlassPanel>
       </Reveal>
 
@@ -409,14 +458,17 @@ export default function EinstellungenScreen() {
             {web
               ? 'auch die Termine. Alles liegt nur in diesem Browser: Löschst du dessen Website-Daten, ist es weg. Sichere deshalb ab und zu.'
               : 'wichtig vor dem Nachsignieren (7-Tage-Zyklus) oder einer Neuinstallation.'}{' '}
-            Dokumente über 10 MB liegen nur als Verknüpfung im Backup.
+            {!web && 'Dokumente über 10 MB liegen nur als Verknüpfung im Backup.'}
           </Type>
-          {autoBackupLabel && (
-            <PressableScale accessibilityLabel="Backup jetzt ausführen" onPress={() => void doAutoBackupNow()}>
+          <PressableScale accessibilityLabel="Backup jetzt ausführen" onPress={() => void doAutoBackupNow()}>
               <Type variant="caption" tone="teal" style={{ marginTop: Spacing.sm }}>
                 {autoBackupLabel} Tippen sichert sofort.
               </Type>
             </PressableScale>
+          {web && (
+            <Type variant="caption" tone="text3" style={{ marginTop: Spacing.xs }}>
+              {lastExportAt ? `Zuletzt als Datei gesichert: ${vorTagen(lastExportAt)}.` : 'Noch nie als Datei gesichert.'}
+            </Type>
           )}
           <GlassButton
             size="sm"
@@ -428,12 +480,24 @@ export default function EinstellungenScreen() {
             <Type variant="label" style={{ color: '#FFFFFF' }}>Sichern</Type>
           </GlassButton>
 
+          {web && (
+            <PressableScale
+              accessibilityLabel="Termine als Kalender-Datei sichern"
+              onPress={() => void alleTermine().then((t) => shareBackup(baueIcs(t), 'stoa-termine.ics', 'text/calendar'))}
+              style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
+            >
+              <Type variant="caption" tone="teal">Nur die Termine als Kalender-Datei — für Apple, Google oder Outlook</Type>
+            </PressableScale>
+          )}
+
           <Seam />
 
           <Type variant="heading" style={sectionStyle}>Wiederherstellen</Type>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Ersetzt den kompletten Bestand durch ein Backup.
-            {web && ' Auch eines vom iPhone: Termine aus dem Gerätekalender sind darin nicht enthalten, die hiesigen bleiben dann stehen.'}
+            {web
+              ? ' Auch eines vom iPhone: wer dort „Sichern“ tippt, nimmt seine Kalendertermine als Abschrift mit.'
+              : ' Termine aus einem Backup der Web-App legt Stoa hier nicht an — der iPhone-Kalender bleibt unberührt.'}
           </Type>
           {(fileBackupAvailable || web) && (
             <GlassButton

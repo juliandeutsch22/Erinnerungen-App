@@ -34,19 +34,20 @@ import type { Task , List } from '@/data/types';
 import { bucketEventsByDay, deadlinesByDay } from '@/lib/calendarLogic';
 import { listProgress, projectShowsDeadline , byTimeThenCreation, isOpen } from '@/lib/taskLogic';
 import { buildDayTimeline } from '@/lib/dayTimeline';
-import { deadlineLabel, formatDayHeading, parseDateStr, todayStr } from '@/lib/dates';
+import { deadlineLabel, formatDayHeading, parseDateStr } from '@/lib/dates';
 import { deviceCalendarAvailable, type DeviceEvent, ensureCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 type Permission = 'unknown' | 'granted' | 'denied';
 
 export default function KalenderScreen() {
   const colors = useColors();
   const router = useRouter();
-  const today = todayStr();
+  const today = useToday();
   const t = parseDateStr(today);
   const photoCounts = usePhotoCounts();
 
@@ -62,6 +63,12 @@ export default function KalenderScreen() {
     const d = parseDateStr(day);
     setAnchor({ year: d.getFullYear(), month: d.getMonth() });
   };
+  // Steht die Auswahl auf heute, wandert sie um Mitternacht mit.
+  const [letzterTag, setLetzterTag] = useState(today);
+  if (letzterTag !== today) {
+    setLetzterTag(today);
+    if (selected === letzterTag) selectDay(today);
+  }
   const [editorEvent, setEditorEvent] = useState<DeviceEvent | null | undefined>(undefined);
 
   // „+" erbt, was in der EINEN Zeile steht (siehe „Heute"). Geleert wird sie

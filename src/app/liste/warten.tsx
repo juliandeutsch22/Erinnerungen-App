@@ -26,10 +26,12 @@ import { Type } from '@/components/Type';
 import { usePeople } from '@/data/personQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { todayStr } from '@/lib/dates';
+import { } from '@/lib/dates';
 import { waitingTasks } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
+import { zurueck } from '@/lib/zurueck';
 
 /** Ohne Person bleibt eine Gruppe übrig: „Sonst". */
 const OHNE = '__ohne__';
@@ -38,7 +40,7 @@ export default function WartenScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const today = todayStr();
+  const today = useToday();
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const { data: people } = usePeople();
@@ -73,7 +75,7 @@ export default function WartenScreen() {
   return (
     <Screen withTabBar={false} contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xl }}>
       <Reveal>
-        <PressableScale accessibilityLabel="Zurück" onPress={() => router.back()} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
+        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm, alignSelf: 'flex-start' }}>
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>

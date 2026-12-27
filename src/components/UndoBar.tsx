@@ -48,7 +48,7 @@ export function UndoBar() {
   return (
     <View
       pointerEvents="box-none"
-      style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center', paddingBottom: insets.bottom + BOTTOM_CLEARANCE }]}
+      style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingBottom: insets.bottom + BOTTOM_CLEARANCE }]}
     >
       <PopIn key={tick}>
         <Glass
@@ -57,8 +57,8 @@ export function UndoBar() {
           style={[Shadow.md, { maxWidth: MAX_CONTENT_WIDTH }]}
           contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md }}
         >
-          <Type variant="caption" tone="text2" numberOfLines={1}>{entry.label}</Type>
-          <PressableScale
+          <Type variant="caption" tone="text2" numberOfLines={entry.run ? 1 : 3} style={{ flexShrink: 1 }}>{entry.label}</Type>
+          {entry.run && <PressableScale
             accessibilityLabel={`Rückgängig: ${entry.label}`}
             onPress={() => {
               hapticSelect();
@@ -68,7 +68,7 @@ export function UndoBar() {
           >
             <Undo2 size={14} color={colors.teal} strokeWidth={2.2} />
             <Type variant="label" tone="teal">Rückgängig</Type>
-          </PressableScale>
+          </PressableScale>}
         </Glass>
       </PopIn>
     </View>

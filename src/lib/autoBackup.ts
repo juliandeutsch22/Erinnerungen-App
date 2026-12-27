@@ -6,6 +6,7 @@
 import { Platform } from 'react-native';
 
 import { type BackupStoreSlice, exportToJsonString } from '@/data/backup';
+import { alle, hole, loesche, schreibe } from '@/data/web/idb';
 import { extFromUri, readPhotoBase64 } from '@/lib/backupFile';
 import { readDocumentBase64 } from '@/lib/documents';
 
@@ -27,9 +28,37 @@ export function isAutoBackupDue(lastAt: string, now: Date = new Date()): boolean
 
 export type BackupEntry = { name: string; date: string };
 
-/** Vorhandene Auto-Backup-Stände, neueste zuerst (nur nativ). */
-export function listBackups(): BackupEntry[] {
-  if (Platform.OS === 'web') return [];
+const web = Platform.OS === 'web';
+// Im Browser liegen die Stände neben dem Bestand. Sie helfen gegen den eigenen
+// Fehlgriff, nicht gegen gelöschte Website-Daten — dafür ist die Datei da.
+// Zwei statt vier: Fotos stecken in jedem Stand noch einmal.
+const KEEP_WEB = 2;
+type WebBackup = { id: string; blob: Blob };
+
+function eintrag(name: string): BackupEntry {
+  return { name, date: name.replace('stoa-backup-', '').replace('.json', '') };
+}
+
+async function runWebBackup(store: BackupStoreSlice, now: Date): Promise<string | null> {
+  try {
+    const json = await exportToJsonString({ ...store, readPhotoBase64, extFromUri, readDocumentBase64 }, now);
+    const id = `stoa-backup-${now.toISOString().slice(0, 10)}.json`;
+    await schreibe<WebBackup>('backups', [{ id, blob: new Blob([json], { type: 'application/json' }) }]);
+    const namen = (await alle<WebBackup>('backups')).map((b) => b.id).sort();
+    for (const alt of namen.slice(0, -KEEP_WEB)) await loesche('backups', alt);
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/** Vorhandene Auto-Backup-Stände, neueste zuerst. */
+export async function listBackups(): Promise<BackupEntry[]> {
+  if (web) {
+    return (await alle<WebBackup>('backups').catch(() => []))
+      .map((b) => eintrag(b.id))
+      .sort((a, b) => (a.name < b.name ? 1 : -1));
+  }
   try {
     const { Directory, File, Paths } = fs();
     const dir = new Directory(Paths.document, BACKUP_DIR);
@@ -37,16 +66,16 @@ export function listBackups(): BackupEntry[] {
     return dir
       .list()
       .filter((e) => e instanceof File && e.name.startsWith('stoa-backup-') && e.name.endsWith('.json'))
-      .map((e) => ({ name: e.name, date: e.name.replace('stoa-backup-', '').replace('.json', '') }))
+      .map((e) => eintrag(e.name))
       .sort((a, b) => (a.name < b.name ? 1 : -1));
   } catch {
     return [];
   }
 }
 
-/** Inhalt eines Backup-Stands lesen (nur nativ). */
+/** Inhalt eines Backup-Stands lesen. */
 export async function readBackup(name: string): Promise<string | null> {
-  if (Platform.OS === 'web') return null;
+  if (web) return (await hole<WebBackup>('backups', name).catch(() => null))?.blob.text() ?? null;
   try {
     const { Directory, File, Paths } = fs();
     return await new File(new Directory(Paths.document, BACKUP_DIR), name).text();
@@ -55,9 +84,9 @@ export async function readBackup(name: string): Promise<string | null> {
   }
 }
 
-/** Führt das Backup aus (nur nativ). Liefert den Dateinamen oder null. */
+/** Führt das Backup aus. Liefert den Dateinamen oder null. */
 export async function runAutoBackup(store: BackupStoreSlice, now: Date = new Date()): Promise<string | null> {
-  if (Platform.OS === 'web') return null;
+  if (web) return runWebBackup(store, now);
   try {
     const { Directory, File, Paths } = fs();
     const dir = new Directory(Paths.document, BACKUP_DIR);

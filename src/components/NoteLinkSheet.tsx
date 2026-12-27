@@ -17,16 +17,17 @@ import { useNotes, useUpdateNote } from '@/data/noteQueries';
 import type { Note } from '@/data/types';
 import { PersonWahl } from '@/components/PersonWahl';
 import { useLists, useTasks } from '@/data/queries';
-import { addDays, formatDueDate, toDateStr, todayStr } from '@/lib/dates';
+import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { byTimeThenCreation, isOpen } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
+import { useToday } from '@/lib/useToday';
 
 export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: () => void }) {
   const colors = useColors();
-  const today = todayStr();
+  const today = useToday();
   const { data: notes } = useNotes();
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();

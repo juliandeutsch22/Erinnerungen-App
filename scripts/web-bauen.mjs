@@ -5,7 +5,7 @@
 //  3. stoa-web.zip — der INHALT gehört in den Hauptordner der Subdomain
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +14,17 @@ const dist = join(wurzel, 'dist');
 const zip = join(wurzel, 'stoa-web.zip');
 
 execFileSync('npx', ['expo', 'export', '--platform', 'web', '--clear'], { cwd: wurzel, stdio: 'inherit', shell: process.platform === 'win32' });
+
+// Expo legt Schriften und Symbole unter assets/node_modules/ ab. Manche
+// FTP-Programme lassen Ordner dieses Namens beim Hochladen stillschweigend aus.
+if (existsSync(join(dist, 'assets', 'node_modules'))) {
+  renameSync(join(dist, 'assets', 'node_modules'), join(dist, 'assets', 'pakete'));
+  const js = join(dist, '_expo', 'static', 'js', 'web');
+  for (const f of readdirSync(js).filter((n) => n.endsWith('.js'))) {
+    const code = readFileSync(join(js, f), 'utf8');
+    writeFileSync(join(js, f), code.replaceAll('/assets/node_modules/', '/assets/pakete/'));
+  }
+}
 
 const dateien = readdirSync(dist, { recursive: true, withFileTypes: true })
   .filter((e) => e.isFile())
