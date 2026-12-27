@@ -23,7 +23,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  // Nur die eigenen Dateien. Anfragen an den Assistenten gehen unberührt durch.
+  // Nur die eigenen Dateien. Supabase und der Assistent gehen unberührt durch.
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   if (e.request.mode === 'navigate') {
@@ -43,6 +43,22 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   e.respondWith(caches.match(e.request).then((treffer) => treffer ?? fetch(e.request)));
+});
+
+// Der Server meldet sich — auch wenn Stoa zu ist.
+self.addEventListener('push', (e) => {
+  const m = e.data?.json() ?? {};
+  const actions = m.taskId ? [{ action: 'done', title: 'Erledigt' }, { action: 'snooze', title: '+1 Std' }] : [];
+  e.waitUntil(
+    self.registration.showNotification(m.title ?? 'Stoa', {
+      body: m.body,
+      tag: m.tag,
+      icon: '/icons/icon-192.png',
+      lang: 'de',
+      data: { url: m.url, taskId: m.taskId },
+      actions,
+    }),
+  );
 });
 
 self.addEventListener('notificationclick', (e) => {

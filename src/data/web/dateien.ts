@@ -1,8 +1,11 @@
 // dateien.ts — Fotos und Dokumente der Web-App: Blobs in IndexedDB statt
-// Dateien im App-Container. Nach außen zählt nur die URI `stoa-datei:<id>.<ext>`;
+// Dateien im App-Container. Das Original liegt im Konto (Supabase Storage);
+// abgleich.ts lädt Neues hoch, Fremdes kommt beim ersten Ansehen herunter. Nach außen zählt nur die URI `stoa-datei:<id>.<ext>`;
 // sie steht in denselben Feldern wie auf dem iPhone der Dateipfad.
 import { newId } from '../types';
-import { hole, loesche, schreibe } from './idb';
+import { dateiVomServer } from './abgleich';
+import { dateiSchreiben, hole } from './idb';
+import { server } from './server';
 
 const SCHEMA = 'stoa-datei:';
 
@@ -14,15 +17,24 @@ function idVon(uri: string): string {
   return uri.slice(SCHEMA.length).split('.')[0];
 }
 
+/** Mehr nimmt der Speicher des Kontos je Datei nicht an (siehe Migration). */
+const MAX_BYTES = 50 * 1024 * 1024;
+export class DateiZuGross extends Error {
+  constructor() {
+    super('Diese Datei ist größer als 50 MB — so große Dateien kann Stoa nicht aufbewahren.');
+  }
+}
+
 export async function dateiAblegen(blob: Blob, ext: string): Promise<string> {
+  if (blob.size > MAX_BYTES) throw new DateiZuGross();
   const id = newId();
-  await schreibe<Datei>('dateien', [{ id, blob }]);
+  await dateiSchreiben(id, blob);
   return `${SCHEMA}${id}.${ext}`;
 }
 
 export async function dateiLesen(uri: string): Promise<Blob | null> {
   if (!istWebDatei(uri)) return null;
-  return (await hole<Datei>('dateien', idVon(uri)))?.blob ?? null;
+  return (await hole<Datei>('dateien', idVon(uri)))?.blob ?? (await dateiVomServer(server, idVon(uri)));
 }
 
 // Anzeige-Adressen leben bis zum Neuladen: ein Blob-Verweis kostet fast nichts
@@ -32,7 +44,11 @@ const urls = new Map<string, Promise<string | null>>();
 export function anzeigeUrl(uri: string): Promise<string | null> {
   let url = urls.get(uri);
   if (!url) {
-    url = dateiLesen(uri).then((b) => (b ? URL.createObjectURL(b) : null));
+    url = dateiLesen(uri).then((b) => {
+      // Gerade nicht zu bekommen (offline)? Beim nächsten Ansehen neu versuchen.
+      if (!b) urls.delete(uri);
+      return b ? URL.createObjectURL(b) : null;
+    });
     urls.set(uri, url);
   }
   return url;
@@ -40,7 +56,7 @@ export function anzeigeUrl(uri: string): Promise<string | null> {
 
 export async function dateiLoeschen(uri: string): Promise<void> {
   if (!istWebDatei(uri)) return;
-  await loesche('dateien', idVon(uri));
+  await dateiSchreiben(idVon(uri), null);
   const url = await urls.get(uri);
   urls.delete(uri);
   if (url) URL.revokeObjectURL(url);

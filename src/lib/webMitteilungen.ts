@@ -1,15 +1,17 @@
-// webMitteilungen.ts — Mitteilungen der Web-App, solange sie offen ist.
+// webMitteilungen.ts — was die Web-App wann zu melden hat, und das Zeigen.
 //
-// Ein Browser kennt keine vorausgeplanten Mitteilungen. Bei geschlossener App
-// ginge es nur über einen Push-Server — den hat Stoa nicht, und er müsste
-// wissen, was ansteht. Offen (Tab im Hintergrund, installiertes Fenster) kann
-// die App dagegen selbst auf die Uhr sehen, und genau das tut sie hier.
+// Der Plan geht an den Server (pushPlan.ts), der auch bei geschlossener App
+// klingelt. Kann der Browser das nicht oder fehlt das Netz, sieht die offene
+// App selbst auf die Uhr.
 import type { Task } from '@/data/types';
 import { todayStr } from '@/lib/dates';
 import { countUntimedDue, selectNotificationWindow } from '@/lib/scheduling';
+import { isExpired } from '@/lib/taskLogic';
+import { aendere, alle } from '@/data/web/idb';
 
 export type Mitteilung = { tag: string; title: string; body?: string; url: string; taskId?: string };
-export type Schlummer = { taskId: string; at: number };
+/** „+1 Std“ — je Aufgabe einer (id = Aufgabe), auf allen Geräten derselbe. */
+export type Schlummer = { id: string; at: number };
 
 export type Mitteilungswahl = {
   summaryEnabled: boolean;
@@ -18,40 +20,53 @@ export type Mitteilungswahl = {
   journalReminderTime: string;
 };
 
+export type Geplant = Mitteilung & { at: number };
+
+/** So weit reicht der Plan voraus. Jedes Öffnen der App verlängert ihn. */
+const PLAN_TAGE = 60;
+
+/** Alles, was ab `von` (exklusiv) ansteht — zeitlich geordnet. */
+export function planBauen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilungswahl, von: Date, tage = PLAN_TAGE): Geplant[] {
+  const aktive = tasks.filter((t) => !t.deletedAt);
+  const out: Geplant[] = [];
+  const ausAufgabe = (t: Task, at: number) =>
+    out.push({ at, tag: `aufgabe-${t.id}-${at}`, title: t.title, body: t.note ?? undefined, url: `/aufgabe/${t.id}`, taskId: t.id });
+
+  for (const { task, fire } of selectNotificationWindow(aktive, von, Infinity)) {
+    // Bis es so weit wäre, ist der Anlass vorbei.
+    if (!isExpired(task, todayStr(fire))) ausAufgabe(task, fire.getTime());
+  }
+  for (const s of schlummer) {
+    const t = aktive.find((x) => x.id === s.id && x.completedAt === null);
+    if (t && s.at > von.getTime()) ausAufgabe(t, s.at);
+  }
+  for (let i = 0; i <= tage; i += 1) {
+    const uhr = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number);
+      const d = new Date(von);
+      d.setDate(d.getDate() + i);
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    const sammel = uhr(wahl.summaryTime);
+    if (wahl.summaryEnabled && sammel > von) {
+      const tag = todayStr(sammel);
+      const n = countUntimedDue(aktive, tag);
+      if (n > 0) out.push({ at: sammel.getTime(), tag: `heute-${tag}`, title: 'Erinnerungen', body: n === 1 ? '1 Ding für heute.' : `${n} Dinge für heute.`, url: '/heute' });
+    }
+    const abend = uhr(wahl.journalReminderTime);
+    if (wahl.journalReminderEnabled && abend > von) {
+      out.push({ at: abend.getTime(), tag: `abend-${todayStr(abend)}`, title: 'Abendbetrachtung', body: 'Was lief heute gut? Was hast du gelernt?', url: '/heute' });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 /** Was zwischen `von` (exklusiv) und `bis` (einschließlich) fällig wurde. */
 export function faelligeMitteilungen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilungswahl, von: Date, bis: Date): Mitteilung[] {
-  const aktive = tasks.filter((t) => !t.deletedAt);
-  const faellt = (ms: number) => ms > von.getTime() && ms <= bis.getTime();
-  const uhr = (hhmm: string) => {
-    const [h, m] = hhmm.split(':').map(Number);
-    const d = new Date(bis);
-    d.setHours(h, m, 0, 0);
-    return d.getTime();
-  };
-  const ausAufgabe = (t: Task, wann: number): Mitteilung => ({
-    tag: `aufgabe-${t.id}-${wann}`,
-    title: t.title,
-    body: t.note ?? undefined,
-    url: `/aufgabe/${t.id}`,
-    taskId: t.id,
-  });
-
-  const out = selectNotificationWindow(aktive, von, Infinity)
-    .filter((x) => faellt(x.fire.getTime()))
-    .map((x) => ausAufgabe(x.task, x.fire.getTime()));
-  for (const s of schlummer) {
-    const t = aktive.find((x) => x.id === s.taskId && x.completedAt === null);
-    if (t && faellt(s.at)) out.push(ausAufgabe(t, s.at));
-  }
-  const heute = todayStr(bis);
-  if (wahl.summaryEnabled && faellt(uhr(wahl.summaryTime))) {
-    const n = countUntimedDue(aktive, heute);
-    if (n > 0) out.push({ tag: `heute-${heute}`, title: 'Erinnerungen', body: n === 1 ? '1 Ding für heute.' : `${n} Dinge für heute.`, url: '/heute' });
-  }
-  if (wahl.journalReminderEnabled && faellt(uhr(wahl.journalReminderTime))) {
-    out.push({ tag: `abend-${heute}`, title: 'Abendbetrachtung', body: 'Was lief heute gut? Was hast du gelernt?', url: '/heute' });
-  }
-  return out;
+  return planBauen(tasks, schlummer, wahl, von, 1)
+    .filter((m) => m.at <= bis.getTime())
+    .map(({ at: _at, ...m }) => m);
 }
 
 export type MitteilungsStand = 'erlaubt' | 'offen' | 'gesperrt' | 'fehlt';
@@ -68,24 +83,24 @@ export async function mitteilungenErlauben(): Promise<MitteilungsStand> {
 }
 
 const STAND_KEY = 'stoa.mitteilungen.bis';
-const SCHLUMMER_KEY = 'stoa.mitteilungen.schlummer';
 const TAKT_MS = 15_000;
 /** So weit greift ein START zurück: ein Neuladen im falschen Moment darf nichts
  *  verschlucken, aber morgens soll nicht die ganze Nacht nachklingeln. */
 const RUECKGRIFF_MS = 2 * 60_000;
 
-function leseSchlummer(): Schlummer[] {
-  try {
-    return JSON.parse(localStorage.getItem(SCHLUMMER_KEY) ?? '[]') as Schlummer[];
-  } catch {
-    return [];
-  }
+export function schlummern(taskId: string, at: number): Promise<void> {
+  return aendere<Schlummer>('schlummer', (da) => ({
+    loeschen: da.filter((s) => s.at <= Date.now()).map((s) => s.id),
+    schreiben: [{ id: taskId, at }],
+  }));
 }
 
-export function schlummern(taskId: string, at: number): void {
-  const rest = leseSchlummer().filter((s) => s.taskId !== taskId && s.at > Date.now());
-  localStorage.setItem(SCHLUMMER_KEY, JSON.stringify([...rest, { taskId, at }]));
-}
+/** Meldet sich der Server bei diesem Browser? Dann schweigt die eigene Uhr,
+ *  solange Netz da ist — sonst käme alles doppelt. */
+let ueberServer = false;
+export const setzeUeberServer = (an: boolean): void => {
+  ueberServer = an;
+};
 
 async function zeigen(m: Mitteilung): Promise<void> {
   const optionen = { body: m.body, tag: m.tag, icon: '/icons/icon-192.png', lang: 'de', data: { url: m.url, taskId: m.taskId } };
@@ -116,10 +131,15 @@ export function mitteilungenStarten(lesen: () => Promise<{ tasks: Task[]; wahl: 
     // Sind mehrere Tabs offen, rückt genau einer die Marke vor und meldet.
     const von = Math.max(frueheste, Number(localStorage.getItem(STAND_KEY)) || 0);
     if (von >= bis) return;
+    if (ueberServer && navigator.onLine) {
+      localStorage.setItem(STAND_KEY, String(bis));
+      frueheste = bis;
+      return;
+    }
     const { tasks, wahl } = await lesen();
     localStorage.setItem(STAND_KEY, String(bis));
     frueheste = bis;
-    for (const m of faelligeMitteilungen(tasks, leseSchlummer(), wahl, new Date(von), new Date(bis))) await zeigen(m);
+    for (const m of faelligeMitteilungen(tasks, await alle<Schlummer>('schlummer'), wahl, new Date(von), new Date(bis))) await zeigen(m);
   };
   const sicher = () =>
     void (navigator.locks ? navigator.locks.request('stoa-mitteilungen', runde) : runde()).catch(() => {});

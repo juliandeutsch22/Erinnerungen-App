@@ -10,7 +10,7 @@ import type { NoteRepository } from '../NoteRepository';
 import type { PersonRepository } from '../PersonRepository';
 import { type EventPhoto, makePhotos, type PhotoRepository } from '../PhotoRepository';
 import type { TaskRepository } from '../TaskRepository';
-import { type Chat, type ChatMessage, type List, newId, type Note, type Person, type Task } from '../types';
+import { type Chat, type ChatMessage, type List, type Note, type Person, type Task } from '../types';
 import { aendere, alle, ersetze, flicke, loesche, schreibe } from './idb';
 
 export class IdbListRepository implements ListRepository {
@@ -141,7 +141,8 @@ export class IdbJournalRepository implements JournalRepository {
         schreiben: [
           vorhanden
             ? { ...entry, id: vorhanden.id, createdAt: vorhanden.createdAt, deletedAt: null }
-            : { ...entry, deletedAt: null },
+            : // Der Tag als Kennung: beginnen zwei Geräte denselben Abend, ist es ein Eintrag.
+              { ...entry, id: `abend-${entry.date}`, deletedAt: null },
         ],
       };
     });
@@ -184,7 +185,7 @@ export class IdbEventPersonRepository implements EventPersonRepository {
     return (await alle<EventPerson>('eventPeople')).sort((a, b) => (a.addedAt < b.addedAt ? -1 : 1));
   }
   async link(eventId: string, personId: string): Promise<EventPerson | null> {
-    const neu: EventPerson = { id: newId(), eventId, personId, addedAt: new Date().toISOString() };
+    const neu: EventPerson = { id: `${eventId}:${personId}`.slice(0, 300), eventId, personId, addedAt: new Date().toISOString() };
     let doppelt = false;
     await aendere<EventPerson>('eventPeople', (da) => {
       doppelt = da.some((l) => l.eventId === eventId && l.personId === personId);

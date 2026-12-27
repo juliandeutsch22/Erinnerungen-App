@@ -26,6 +26,7 @@ import { useCreateTask, useLists, useTasks } from '@/data/queries';
 import { addDays } from '@/lib/dates';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { getNoteRepository } from '@/data/index';
+import { beideTexte } from '@/data/web/zusammenfuehren';
 import { rettungMerken } from '@/lib/rettung';
 import { useBeimVerlassen } from '@/lib/useBeimVerlassen';
 import { useFremdeAenderung } from '@/lib/useFremdeAenderung';
@@ -134,18 +135,20 @@ function NotizEditor() {
     if (latest.current !== null && latest.current !== saved.current) rettungMerken('notiz', String(id), latest.current);
     flush();
   });
-  // Dieselbe Notiz in einem zweiten Tab geändert: übernehmen, solange hier
-  // nichts Ungesichertes steht — sonst überschriebe der nächste Buchstabe sie.
+  // Dieselbe Notiz woanders geändert: übernehmen. Steht hier gerade etwas
+  // Ungesichertes, kommen beide Fassungen zusammen — sonst überschriebe der
+  // nächste Buchstabe die andere.
   useFremdeAenderung(() => {
     void getNoteRepository()
       .getAll()
       .then((alle) => {
         const n = alle.find((x) => x.id === id);
         const offen = timer.current !== null || (latest.current !== null && latest.current !== saved.current);
-        if (!n || offen || n.body === saved.current) return;
-        const s = splitBody(n.body);
+        if (!n || n.body === saved.current) return;
+        const text = offen && latest.current !== null ? beideTexte(latest.current, n.body) : n.body;
+        const s = splitBody(text);
         saved.current = n.body;
-        latest.current = null;
+        latest.current = offen ? text : null;
         setTitle(s.title);
         setFree(s.free);
         setItems(s.items);

@@ -1,0 +1,47 @@
+# Supabase für die Web-App. Die Datei gilt für den örtlichen Stapel
+# (`npx supabase@2.119.0 start`); vom echten Projekt liest sie nur `functions
+# deploy` den Abschnitt ganz unten. Anmelde-Einstellungen des Projekts setzt der
+# Ablauf `.github/workflows/web.yml` (scripts/anmeldung-einstellen.mjs).
+project_id = "stoa"
+
+[api]
+port = 54321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[studio]
+enabled = false
+
+[local_smtp]
+enabled = true
+port = 54324
+
+[storage]
+file_size_limit = "50MiB"
+
+[analytics]
+enabled = false
+
+[auth]
+site_url = "http://localhost:8901"
+additional_redirect_urls = ["http://localhost:8901/**"]
+# Niemand registriert sich selbst: Konten legt nur der Betreiber an.
+enable_signup = false
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = true
+max_frequency = "1s"
+
+[functions.mitteilungen]
+# Zwei Aufrufer: die Datenbank weist sich mit einem eigenen Geheimnis aus, die
+# App mit ihrer Anmeldung. Beides prüft die Funktion selbst.
+verify_jwt = false

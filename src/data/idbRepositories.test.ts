@@ -90,12 +90,12 @@ it('Chats: Löschen nimmt genau die eigenen Nachrichten mit', async () => {
 it('Abendbetrachtung: ein Eintrag pro Tag, erneutes Schreiben holt ihn zurück', async () => {
   const e = (id: string, text: string): JournalEntry => ({ id, date: '2026-01-01', text, deletedAt: null, createdAt: zeit(1), updatedAt: zeit(1) });
   const [einer] = await beide(new idb.IdbJournalRepository(), new InMemoryJournalRepository(), async (r) => {
-    await r.upsert(e('j1', 'erst'));
-    await r.setDeletedAt('j1', zeit(5));
+    await r.upsert(e('abend-2026-01-01', 'erst'));
+    await r.setDeletedAt('abend-2026-01-01', zeit(5));
     await r.upsert(e('j2', 'dann'));
     return r.getAll();
   });
-  expect(einer).toMatchObject({ id: 'j1', text: 'dann', deletedAt: null });
+  expect(einer).toMatchObject({ id: 'abend-2026-01-01', text: 'dann', deletedAt: null });
 });
 
 it('Personen am Termin: doppelt verknüpfen tut nichts', async () => {

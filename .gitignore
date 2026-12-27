@@ -7,6 +7,8 @@ node_modules/
 .expo/
 dist/
 stoa-web.zip
+firebase.auslieferung.json
+.firebase/
 web-build/
 expo-env.d.ts
 

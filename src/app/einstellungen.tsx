@@ -12,6 +12,7 @@ import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { authenticateAppLock, canUseAppLock } from '@/lib/appLock';
 import { GlassButton } from '@/components/GlassButton';
 import { ImportRemindersSheet } from '@/components/ImportRemindersSheet';
+import { KontoKarte } from '@/components/KontoKarte';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { PasteNoteSheet } from '@/components/PasteNoteSheet';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -38,6 +39,7 @@ import { baueIcs } from '@/lib/ics';
 import { termineFuersBackup } from '@/lib/deviceCalendar';
 import { alleTermine } from '@/data/web/termine';
 import { mitteilungenErlauben, mitteilungsStand } from '@/lib/webMitteilungen';
+import { pushEinrichten, type PushStand } from '@/lib/push';
 import { requestReschedule, rescheduleJournalReminder } from '@/lib/notifications';
 import { type BackupEntry, listBackups, readBackup, runAutoBackup } from '@/lib/autoBackup';
 import { readDocumentBase64, writeDocumentFromBase64 } from '@/lib/documents';
@@ -114,6 +116,10 @@ export default function EinstellungenScreen() {
   const [showJsonImport, setShowJsonImport] = useState(false);
   const [confirmImport, setConfirmImport] = useState(false);
   const [mitteilungen, setMitteilungen] = useState(mitteilungsStand);
+  const [push, setPush] = useState<PushStand>('an');
+  useEffect(() => {
+    if (web && mitteilungsStand() === 'erlaubt') void pushEinrichten().then(setPush);
+  }, []);
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showReminderImport, setShowReminderImport] = useState(false);
@@ -135,7 +141,7 @@ export default function EinstellungenScreen() {
     const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
     return days <= 0 ? 'heute' : days === 1 ? 'gestern' : `vor ${days} Tagen`;
   };
-  const ablage = web ? 'in diesem Browser' : 'in Dateien → Stoa → Backups';
+  const ablage = web ? 'in deinem Konto' : 'in Dateien → Stoa → Backups';
   const autoBackupLabel = !lastAutoBackupAt
     ? 'Automatisches Backup: noch keins — läuft beim nächsten Start.'
     : `Automatisches Backup: ${vorTagen(lastAutoBackupAt)} · wöchentlich ${ablage}.`;
@@ -287,6 +293,10 @@ export default function EinstellungenScreen() {
         <Type variant="title" style={{ marginTop: Spacing.xs }}>Einstellungen</Type>
       </Reveal>
 
+      <Reveal delay={60}>
+        <KontoKarte />
+      </Reveal>
+
       <Reveal delay={80}>
         <GlassPanel>
           <Type variant="heading" style={sectionStyle}>Erscheinungsbild</Type>
@@ -357,14 +367,20 @@ export default function EinstellungenScreen() {
                   ? 'Dieser Browser zeigt keine Mitteilungen. Am iPhone geht es, sobald Stoa auf dem Home-Bildschirm liegt.'
                   : mitteilungen === 'gesperrt'
                     ? 'Mitteilungen sind für diese Seite gesperrt — das lässt sich in den Einstellungen des Browsers ändern.'
-                    : 'Im Browser meldet sich Stoa nur, solange es offen ist, auch in einem Tab im Hintergrund. Ist es zu oder schläft das Telefon, kommt nichts.'}
+                    : mitteilungen === 'offen' || push === 'an'
+                        ? 'Erinnerungen kommen auf dieses Gerät, auch wenn Stoa geschlossen ist.'
+                      : 'Dieser Browser ließ sich nicht für Mitteilungen anmelden. Stoa meldet sich hier nur, solange es offen ist — beim nächsten Öffnen versucht es das erneut.'}
               </Type>
               {mitteilungen === 'offen' && (
                 <GlassButton
                   size="sm"
                   variant="secondary"
                   accessibilityLabel="Mitteilungen erlauben"
-                  onPress={() => void mitteilungenErlauben().then(setMitteilungen)}
+                  onPress={() => void mitteilungenErlauben().then(async (stand) => {
+                    setPush(await pushEinrichten());
+                    setMitteilungen(stand);
+                    requestReschedule();
+                  })}
                   style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
                 >
                   <Bell size={15} color={colors.teal} strokeWidth={2.2} />
@@ -456,7 +472,7 @@ export default function EinstellungenScreen() {
             Sichert Listen, Aufgaben, Notizen, Chats, Filter, Termin-Fotos, Dokumente und
             Abendbetrachtungen in einer Datei —{' '}
             {web
-              ? 'auch die Termine. Alles liegt nur in diesem Browser: Löschst du dessen Website-Daten, ist es weg. Sichere deshalb ab und zu.'
+              ? 'auch die Termine. Dein Bestand liegt ohnehin in deinem Konto; die Datei ist deine eigene Kopie daneben.'
               : 'wichtig vor dem Nachsignieren (7-Tage-Zyklus) oder einer Neuinstallation.'}{' '}
             {!web && 'Dokumente über 10 MB liegen nur als Verknüpfung im Backup.'}
           </Type>
@@ -640,8 +656,9 @@ export default function EinstellungenScreen() {
           <Type variant="heading" style={sectionStyle}>Assistent</Type>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Nutzt deinen eigenen Google-Gemini-Schlüssel (dauerhaft kostenloses Kontingent) — Anfragen
-            gehen direkt vom Gerät an Google, ohne Mittelsmann. Ohne Schlüssel bleibt die App
-            vollständig offline.{web && ' Der Schlüssel wird in diesem Browser gespeichert — trage ihn nur auf deinem eigenen Gerät ein.'}
+            gehen direkt vom Gerät an Google, ohne Mittelsmann. {web
+              ? 'Ohne Schlüssel geht nichts an Google. Er bleibt in diesem Browser und wandert nicht ins Konto — trage ihn auf jedem Gerät einmal ein.'
+              : 'Ohne Schlüssel bleibt die App vollständig offline.'}
           </Type>
           {/* Kein zweiter Knopf: wir stehen bereits in den Einstellungen. */}
           <SchluesselWeg einstellungen={false} />

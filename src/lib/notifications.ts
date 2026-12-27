@@ -1,5 +1,5 @@
-// notifications.ts — lokale, geplante Erinnerungen (kein Backend, kein Push).
-// Im Web meldet sich die App selbst, solange sie offen ist (webMitteilungen.ts).
+// notifications.ts — geplante Erinnerungen. Auf dem iPhone lokal, ohne Server.
+// Im Web geht der Plan an den Server des Kontos (pushPlan.ts).
 //
 // Erinnerungs-Engine (Fahrplan §5): iOS erlaubt max. 64 geplante lokale
 // Notifications. Strategie: nach jeder Änderung + bei jedem App-Start werden
@@ -18,6 +18,7 @@ import { queryKeys } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { todayStr } from '@/lib/dates';
 import { countUntimedDue, selectNotificationWindow } from '@/lib/scheduling';
+import { planVormerken } from '@/lib/pushPlan';
 import { resolveCompletion } from '@/lib/taskLogic';
 import { mitteilungenStarten, mitteilungsAntworten, mitteilungsStand, schlummern } from '@/lib/webMitteilungen';
 import { useSettings } from '@/theme/settings.store';
@@ -74,6 +75,7 @@ let pending: ReturnType<typeof setTimeout> | null = null;
 let running: Promise<void> = Promise.resolve();
 
 export function requestReschedule(): void {
+  if (web) planVormerken();
   if (!native) return;
   if (pending) clearTimeout(pending);
   pending = setTimeout(() => {
@@ -179,6 +181,7 @@ async function rescheduleSummary(tasks: Task[]): Promise<void> {
  *  (7-Tage-Sideload!) nicht, die Einstellung schon. Beim Start fragt sie
  *  NICHT nach der Berechtigung (requestPermission=false), nur im Settings-Tap. */
 export async function rescheduleJournalReminder(enabled: boolean, time: string, requestPermission = true): Promise<void> {
+  if (web) planVormerken();
   if (!native) return;
   const oldId = await kvStorage.getItem(JOURNAL_ID_KEY);
   if (oldId) {
@@ -212,7 +215,8 @@ async function snoozeTask(taskId: string): Promise<void> {
   const task = (await repo.getAll()).find((t) => t.id === taskId);
   if (!task || task.completedAt !== null || task.deletedAt) return;
   if (web) {
-    schlummern(taskId, Date.now() + 60 * 60 * 1000);
+    planVormerken();
+    await schlummern(taskId, Date.now() + 60 * 60 * 1000);
     return;
   }
   const id = await Notifications.scheduleNotificationAsync({

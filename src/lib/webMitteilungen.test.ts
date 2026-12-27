@@ -21,7 +21,7 @@ describe('faelligeMitteilungen', () => {
   });
 
   it('Schlummern klingelt später erneut — aber nicht für Erledigtes', () => {
-    const s = [{ taskId: 'a', at: um(13).getTime() }];
+    const s = [{ id: 'a', at: um(13).getTime() }];
     expect(faelligeMitteilungen([task({})], s, aus, um(12, 59), um(13))).toHaveLength(1);
     expect(faelligeMitteilungen([task({ completedAt: 'x' })], s, aus, um(12, 59), um(13))).toEqual([]);
   });

@@ -8,6 +8,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { useAddDocument, useDocuments, useRemoveDocument } from '@/data/documentQueries';
+import { DateiZuGross } from '@/data/web/dateien';
 import { deleteStoredDocument, documentsAvailable, openDocument, pickAndStoreDocument } from '@/lib/documents';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useColors } from '@/theme/ThemeProvider';
@@ -33,8 +34,8 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
         await addDocument.mutateAsync({ eventId, name: stored.name, uri: stored.uri });
         hapticSuccess();
       }
-    } catch {
-      setHinweis('Das Dokument konnte nicht gespeichert werden — vielleicht ist der Speicher voll.');
+    } catch (e) {
+      setHinweis(e instanceof DateiZuGross ? e.message : 'Das Dokument konnte nicht gespeichert werden — vielleicht ist der Speicher voll.');
     } finally {
       setPicking(false);
     }

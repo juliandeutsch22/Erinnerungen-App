@@ -1,7 +1,8 @@
 # Erinnerungen
 
 Persönliche Erinnerungen-App im Cairn-Design (Liquid Glass, Teal/Indigo) —
-ein Nutzer, ein Gerät, alles lokal, kein Backend.
+am iPhone alles lokal ohne Konto; als Web-App hinter einer Anmeldung, mit
+Supabase als Speicher.
 
 Fahrplan: [FAHRPLAN_ERINNERUNGEN_APP.md](./FAHRPLAN_ERINNERUNGEN_APP.md)
 
@@ -18,26 +19,20 @@ npm test           # Jest (Parser, Wiederholungs-Logik)
 ## Stack
 
 Expo SDK 56 · TypeScript strict · expo-router · expo-sqlite (Repository-Pattern,
-IndexedDB im Web) · TanStack Query · zustand · expo-notifications (lokal, kein Push).
+im Web IndexedDB als Arbeitskopie von Supabase) · TanStack Query · zustand ·
+expo-notifications (iPhone, lokal) · Web Push (Browser).
 
 ## Als Web-App
 
-```bash
-npm run build:web  # → stoa-web.zip
-```
+Ausgeliefert wird über GitHub: jeder Push auf `main` startet den Ablauf
+**Web-App**. Einrichten, Nutzer anlegen, örtlich entwickeln:
+[docs/WEB-AUSLIEFERUNG.md](./docs/WEB-AUSLIEFERUNG.md).
 
-Den **Inhalt** der ZIP-Datei (samt der versteckten `.htaccess`) in den
-Hauptordner der Subdomain hochladen, https muss für sie aktiv sein. Bei einer
-neuen Version alles überschreiben; die Daten der Nutzer liegen in ihrem Browser
-und bleiben dabei unberührt. Der Build erwartet eine eigene (Sub-)Domain, keinen
-Unterordner.
-
-Der Bestand liegt in IndexedDB des jeweiligen Browsers — kein Konto, kein
-Abgleich zwischen Geräten. Umzug geht über Backup → Wiederherstellen. Nicht im
-Browser: Gerätekalender (stattdessen ein eigener), Diktat, Face ID. Mitteilungen
-kommen nur, solange Stoa offen ist. „Sichern" am iPhone legt dem Backup eine
-Abschrift der Kalendertermine bei; aus dem Browser heraus gehen Termine als
-Kalender-Datei (`.ics`).
+Der Bestand liegt im Konto; der Browser hält eine Arbeitskopie und trägt damit
+auch ohne Internet. Registrieren kann man sich nicht. Die iPhone-App gleicht
+nicht mit dem Konto ab — Umzug über Backup → Wiederherstellen. Nicht im Browser:
+fremde Kalender (stattdessen ein eigener, mit Export als `.ics`), Diktat, Face
+ID, Adressbuch.
 
 ## Aufs iPhone (ohne Developer-Account, Fahrplan §6)
 

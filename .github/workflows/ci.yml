@@ -1,37 +1,56 @@
-# CI — Typen, Tests, Web-Build. Läuft auf main + Pull Requests (nicht auf jedem
-# Branch-Push — spart Actions-Minuten; Feature-Branches werden ohnehin per
-# Fast-Forward auf main gemergt und dort geprüft).
+# CI — Typen, Lint, Tests, Web-Bau und die Serverseite gegen eine echte
+# Datenbank. Läuft bei Pull Requests von selbst; auf main ruft sie der Ablauf
+# „Web-App" auf (web.yml), der danach ausliefert. Nicht auf jedem Branch-Push —
+# das spart Actions-Minuten.
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
 
-# Überholte Läufe desselben Refs abbrechen (spart Minuten bei schnellen Pushes).
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
+# Fremde Actions stehen auf der Commit-Kennung: eine Marke wie `v4` lässt sich
+# verschieben, und im selben Ablauf liegen die Zugangsdaten.
 jobs:
   verify:
+    name: Typen, Lint, Tests, Bau
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
-
-      - name: Install
-        run: npm ci
-
-      - name: Typecheck
+      - run: npm ci
+      - name: Typen
         run: npx tsc --noEmit
-
+      - name: Lint
+        run: npm run lint
       - name: Unit-Tests
         run: npx jest --ci
+      - name: Web-Bau
+        run: npm run build:web
 
-      - name: Web-Export
-        run: npx expo export --platform web
+  server:
+    name: Datenbank von null an, mit allen Prüfungen
+    runs-on: ubuntu-latest
+    steps:
+      # Die Ports liegen in dem Bereich, aus dem Linux ausgehende Verbindungen
+      # bedient; beim Laden der Images kann eine davon sie besetzen.
+      - name: Ports des Stapels freihalten
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 2.119.0
+      - name: Stapel starten (spielt alle Migrationen ein)
+        run: supabase start
+      - name: Zugriff, Zusammenführen, Mitteilungen
+        run: npm run pruefen:supabase

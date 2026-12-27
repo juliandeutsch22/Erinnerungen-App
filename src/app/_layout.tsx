@@ -6,11 +6,12 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppState, Pressable, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppLockGate } from '@/components/AppLockGate';
+import { KontoTor } from '@/components/KontoTor';
 import { UndoBar } from '@/components/UndoBar';
 import { setOnTasksChanged } from '@/data/queries';
 import { primeWorkingModel, setModelPersister } from '@/lib/assistant';
@@ -47,12 +48,13 @@ function RootStack() {
     return () => sub.remove();
   }, [qc]);
 
-  // Web: ein anderer Tab hat etwas gespeichert.
+  // Web: ein anderer Tab oder ein anderes Gerät hat etwas gespeichert.
   useFremdeAenderung(() => void qc.invalidateQueries());
   useEffect(() => einstellungenAbgleichen(), []);
 
   // Erinnerungs-Engine: bei App-Start + nach jeder Datenänderung wird das
-  // Planungsfenster neu aufgebaut (64er-Limit, Fahrplan §5). No-Op im Web.
+  // Planungsfenster neu aufgebaut (64er-Limit, Fahrplan §5). Im Web wird der
+  // Plan für den Server vorgemerkt (pushPlan.ts).
   const hydrated = useSettings((s) => s._hasHydrated);
 
   // Tempo-Merkzettel des Assistenten: das zuletzt funktionierende Modell wird
@@ -85,7 +87,7 @@ function RootStack() {
       if (secure && !state.geminiApiKey) state.setGeminiApiKey(secure);
       else if (!secure && state.geminiApiKey) await setSecureKey(state.geminiApiKey);
 
-      // Stilles Wochen-Backup in den Dateien-Ordner (nur nativ).
+      // Stilles Wochen-Backup: in den Dateien-Ordner bzw. ins Konto.
       if (isAutoBackupDue(state.lastAutoBackupAt)) {
         const name = await runAutoBackup(backupSlice());
         if (name) useSettings.getState().setLastAutoBackupAt(new Date().toISOString());
@@ -127,7 +129,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: '#0E1413' }}>
         <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '700' }}>Etwas ist schiefgelaufen.</Text>
         <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 15, textAlign: 'center' }}>
-          Deine Erinnerungen sind sicher — sie liegen lokal auf deinem Gerät.
+          Deine Erinnerungen sind sicher — {Platform.OS === 'web' ? 'sie liegen in deinem Konto' : 'sie liegen lokal auf deinem Gerät'}.
         </Text>
         {__DEV__ && (
           <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, textAlign: 'center' }}>{error.message}</Text>
@@ -152,6 +154,9 @@ export default function RootLayout() {
   const queryClient = useMemo(
     () =>
       new QueryClient({
+        // Gelesen und geschrieben wird immer hier im Gerät. Die Vorgabe hielte ohne
+        // Netz jede Änderung zurück — sie stünde nicht einmal auf dem Bildschirm.
+        defaultOptions: { queries: { networkMode: 'always' }, mutations: { networkMode: 'always' } },
         // Ein Speicherfehler darf nicht still bleiben: der Eintrag stünde sonst
         // scheinbar da und wäre beim nächsten Öffnen weg.
         mutationCache: new MutationCache({
@@ -173,7 +178,10 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>
-            <RootStack />
+            {/* Web: erst anmelden. Darunter läuft nichts an, was Daten liest. */}
+            <KontoTor>
+              <RootStack />
+            </KontoTor>
           </ThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>

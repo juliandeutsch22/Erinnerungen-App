@@ -1,0 +1,122 @@
+# Web-App — prüfen, Datenbank einspielen, App ausliefern. In dieser Reihenfolge:
+# scheitert etwas, geht danach nichts mehr live, und die Oberfläche trifft nie
+# auf ein Schema, das es noch nicht gibt.
+#
+# Die Gegenrichtung bleibt: eine schon geöffnete ALTE App spricht noch eine
+# Weile mit dem NEUEN Schema. Migrationen dürfen ihr nichts wegnehmen.
+#
+# Einrichten: docs/WEB-AUSLIEFERUNG.md. Auch von Hand: Actions → Web-App → Run.
+name: Web-App
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nie zwei zugleich gegen dasselbe Projekt, und keinen mittendrin abbrechen.
+concurrency:
+  group: web-app
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    name: Prüfen
+    uses: ./.github/workflows/ci.yml
+
+  einspielen:
+    name: Datenbank und Funktionen
+    needs: pruefen
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: supabase-produktion
+    env:
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      STOA_ADRESSE: ${{ vars.STOA_ADRESSE || 'https://stoa.senklot.at' }}
+    # Kein `npm ci`: hier liegen die stärksten Zugangsdaten, und fremde
+    # Installationsskripte haben neben ihnen nichts verloren.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Zugangsdaten vollständig?
+        run: |
+          fehlt=""
+          for n in SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_ANON_KEY; do
+            [ -n "${!n}" ] || fehlt="$fehlt $n"
+          done
+          if [ -n "$fehlt" ]; then
+            echo "::error::Diese Secrets fehlen:$fehlt — siehe docs/WEB-AUSLIEFERUNG.md"
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: 2.119.0
+      # Zuerst: danach kann es Konten geben, aber keine selbst angelegten.
+      - name: Registrierung schließen und nachprüfen
+        run: node scripts/anmeldung-einstellen.mjs
+      - name: Mit dem Projekt verbinden
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Migrationen einspielen
+        run: supabase db push
+      - name: Edge Functions ausliefern
+        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+
+  app:
+    name: App ausliefern
+    needs: einspielen
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Zugangsdaten vollständig?
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          fehlt=""
+          for n in FIREBASE_SERVICE_ACCOUNT SUPABASE_PROJECT_REF SUPABASE_ANON_KEY; do
+            [ -n "${!n}" ] || fehlt="$fehlt $n"
+          done
+          if [ -n "$fehlt" ]; then
+            echo "::error::Diese Secrets fehlen:$fehlt — siehe docs/WEB-AUSLIEFERUNG.md"
+            exit 1
+          fi
+      - run: npm ci
+      - name: Bauen
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: npm run build:web
+      # Außerhalb des Arbeitsverzeichnisses, damit er nie in den Bau gerät.
+      - name: Ausliefern
+        id: ausliefern
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/dienstkonto.json
+        run: |
+          (umask 077; printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS")
+          projekt=$(jq -er .project_id "$GOOGLE_APPLICATION_CREDENTIALS") || { echo "::error::FIREBASE_SERVICE_ACCOUNT ist nicht die JSON-Datei des Dienstkontos"; exit 1; }
+          echo "projekt=$projekt" >> "$GITHUB_OUTPUT"
+          npx --yes firebase-tools@15.37.0 deploy --config firebase.auslieferung.json --only hosting \
+            --project "$projekt" --non-interactive --message "${GITHUB_SHA::7}"
+      - name: Schlüssel entfernen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dienstkonto.json"
+      - name: Ist sie live?
+        env:
+          PROJEKT: ${{ steps.ausliefern.outputs.projekt }}
+          SUPABASE_URL: https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co
+        run: node scripts/live-pruefen.mjs "https://$PROJEKT.web.app" "$GITHUB_SHA" "$SUPABASE_URL"

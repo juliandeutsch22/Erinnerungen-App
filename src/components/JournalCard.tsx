@@ -14,6 +14,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { useJournal, useSaveJournal } from '@/data/journalQueries';
 import { getJournalRepository } from '@/data/index';
+import { beideTexte } from '@/data/web/zusammenfuehren';
 import { rettungMerken } from '@/lib/rettung';
 import { useBeimVerlassen } from '@/lib/useBeimVerlassen';
 import { useFremdeAenderung } from '@/lib/useFremdeAenderung';
@@ -43,13 +44,19 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
     if (entries !== undefined) setText((cur) => (cur === null ? (todayEntry?.text ?? '') : cur));
   }, [entries, todayEntry]);
 
+  const gesichert = useRef<string | null>(null);
+  const sichereText = (t: string) => {
+    gesichert.current = t;
+    save.mutate({ date: today, text: t });
+  };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onChange = (t: string) => {
     setText(t);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
-      save.mutate({ date: today, text: t });
+      // Nicht `t`: inzwischen kann Text vom anderen Gerät dazugekommen sein.
+      sichereText(latest.current.text ?? t);
     }, 600);
   };
   // Beim Verlassen sofort sichern, statt den letzten Gedanken zu verlieren.
@@ -62,18 +69,22 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
     const { text: t, save: s, today: d } = latest.current;
     if (t === null) return;
     rettungMerken('abend', d, t);
+    gesichert.current = t;
     s.mutate({ date: d, text: t });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => sichern(), []);
   useBeimVerlassen(sichern);
-  // Im anderen Tab weitergeschrieben und hier liegt nichts Ungesichertes.
+  // Woanders weitergeschrieben. Liegt hier Ungesichertes, bleibt beides.
   useFremdeAenderung(() => {
     void getJournalRepository()
       .getAll()
       .then((alle) => {
         const e = alle.find((x) => x.date === today && !x.deletedAt);
-        if (!timer.current && e) setText(e.text);
+        const basis = gesichert.current ?? todayEntry?.text;
+        if (!e || e.text === basis) return;
+        gesichert.current = e.text;
+        setText((da) => (timer.current && da ? beideTexte(da, e.text) : e.text));
       });
   });
 

@@ -21,9 +21,8 @@ export function einstellungenAbgleichen(): () => void {
 export function webStart(): void {
   if (Platform.OS !== 'web' || typeof navigator === 'undefined') return;
 
-  // Immer https — sonst gibt es weder Offline-Betrieb noch Installation. Hier
-  // statt in der .htaccess: hinter einem Verteiler sieht Apache jede Anfrage als
-  // http, und eine Umleitung dort liefe im Kreis.
+  // Immer https — sonst gibt es weder Offline-Betrieb noch Installation. Das
+  // Hosting leitet selbst um; das hier fängt jede andere Aufstellung auf.
   const { protocol, hostname, href } = window.location;
   if (!__DEV__ && protocol === 'http:' && hostname !== 'localhost' && hostname !== '127.0.0.1') {
     window.location.replace(href.replace(/^http:/, 'https:'));
