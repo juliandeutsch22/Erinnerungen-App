@@ -1,5 +1,6 @@
 // data/index.ts — Repository-Factory. Wählt Persistenz nach Plattform:
-// nativ → expo-sqlite (offline-first), Web → In-Memory (Web = reine Dev-Preview).
+// nativ → expo-sqlite (offline-first), Web → IndexedDB (die Web-App; ohne
+// IndexedDB bleibt der Bestand nur im Arbeitsspeicher).
 import { Platform } from 'react-native';
 
 import { ChatRepository, InMemoryChatRepository } from './ChatRepository';
@@ -11,6 +12,8 @@ import { EventPersonRepository, InMemoryEventPersonRepository } from './EventPer
 import { InMemoryPersonRepository, PersonRepository } from './PersonRepository';
 import { InMemoryPhotoRepository, PhotoRepository } from './PhotoRepository';
 import { InMemoryTaskRepository, TaskRepository } from './TaskRepository';
+import { idbVerfuegbar } from './web/idb';
+import * as web from './web/IdbRepositories';
 
 let listSingleton: ListRepository | null = null;
 let taskSingleton: TaskRepository | null = null;
@@ -25,7 +28,7 @@ let eventPersonSingleton: EventPersonRepository | null = null;
 export function getListRepository(): ListRepository {
   if (listSingleton) return listSingleton;
   if (Platform.OS === 'web') {
-    listSingleton = new InMemoryListRepository();
+    listSingleton = idbVerfuegbar() ? new web.IdbListRepository() : new InMemoryListRepository();
   } else {
     // Lazy require, damit der Web-Bundle expo-sqlite nicht zieht.
     const { SqliteListRepository } = require('./SqliteListRepository') as typeof import('./SqliteListRepository');
@@ -37,7 +40,7 @@ export function getListRepository(): ListRepository {
 export function getTaskRepository(): TaskRepository {
   if (taskSingleton) return taskSingleton;
   if (Platform.OS === 'web') {
-    taskSingleton = new InMemoryTaskRepository();
+    taskSingleton = idbVerfuegbar() ? new web.IdbTaskRepository() : new InMemoryTaskRepository();
   } else {
     const { SqliteTaskRepository } = require('./SqliteTaskRepository') as typeof import('./SqliteTaskRepository');
     taskSingleton = new SqliteTaskRepository();
@@ -48,7 +51,7 @@ export function getTaskRepository(): TaskRepository {
 export function getPhotoRepository(): PhotoRepository {
   if (photoSingleton) return photoSingleton;
   if (Platform.OS === 'web') {
-    photoSingleton = new InMemoryPhotoRepository();
+    photoSingleton = idbVerfuegbar() ? new web.IdbPhotoRepository() : new InMemoryPhotoRepository();
   } else {
     const { SqlitePhotoRepository } = require('./SqlitePhotoRepository') as typeof import('./SqlitePhotoRepository');
     photoSingleton = new SqlitePhotoRepository();
@@ -59,7 +62,7 @@ export function getPhotoRepository(): PhotoRepository {
 export function getNoteRepository(): NoteRepository {
   if (noteSingleton) return noteSingleton;
   if (Platform.OS === 'web') {
-    noteSingleton = new InMemoryNoteRepository();
+    noteSingleton = idbVerfuegbar() ? new web.IdbNoteRepository() : new InMemoryNoteRepository();
   } else {
     const { SqliteNoteRepository } = require('./SqliteNoteRepository') as typeof import('./SqliteNoteRepository');
     noteSingleton = new SqliteNoteRepository();
@@ -70,7 +73,7 @@ export function getNoteRepository(): NoteRepository {
 export function getChatRepository(): ChatRepository {
   if (chatSingleton) return chatSingleton;
   if (Platform.OS === 'web') {
-    chatSingleton = new InMemoryChatRepository();
+    chatSingleton = idbVerfuegbar() ? new web.IdbChatRepository() : new InMemoryChatRepository();
   } else {
     const { SqliteChatRepository } = require('./SqliteChatRepository') as typeof import('./SqliteChatRepository');
     chatSingleton = new SqliteChatRepository();
@@ -81,7 +84,7 @@ export function getChatRepository(): ChatRepository {
 export function getDocumentRepository(): DocumentRepository {
   if (documentSingleton) return documentSingleton;
   if (Platform.OS === 'web') {
-    documentSingleton = new InMemoryDocumentRepository();
+    documentSingleton = idbVerfuegbar() ? new web.IdbDocumentRepository() : new InMemoryDocumentRepository();
   } else {
     const { SqliteDocumentRepository } = require('./SqliteDocumentRepository') as typeof import('./SqliteDocumentRepository');
     documentSingleton = new SqliteDocumentRepository();
@@ -92,7 +95,7 @@ export function getDocumentRepository(): DocumentRepository {
 export function getJournalRepository(): JournalRepository {
   if (journalSingleton) return journalSingleton;
   if (Platform.OS === 'web') {
-    journalSingleton = new InMemoryJournalRepository();
+    journalSingleton = idbVerfuegbar() ? new web.IdbJournalRepository() : new InMemoryJournalRepository();
   } else {
     const { SqliteJournalRepository } = require('./SqliteJournalRepository') as typeof import('./SqliteJournalRepository');
     journalSingleton = new SqliteJournalRepository();
@@ -103,7 +106,7 @@ export function getJournalRepository(): JournalRepository {
 export function getPersonRepository(): PersonRepository {
   if (personSingleton) return personSingleton;
   if (Platform.OS === 'web') {
-    personSingleton = new InMemoryPersonRepository();
+    personSingleton = idbVerfuegbar() ? new web.IdbPersonRepository() : new InMemoryPersonRepository();
   } else {
     const { SqlitePersonRepository } = require('./SqlitePersonRepository') as typeof import('./SqlitePersonRepository');
     personSingleton = new SqlitePersonRepository();
@@ -114,7 +117,7 @@ export function getPersonRepository(): PersonRepository {
 export function getEventPersonRepository(): EventPersonRepository {
   if (eventPersonSingleton) return eventPersonSingleton;
   if (Platform.OS === 'web') {
-    eventPersonSingleton = new InMemoryEventPersonRepository();
+    eventPersonSingleton = idbVerfuegbar() ? new web.IdbEventPersonRepository() : new InMemoryEventPersonRepository();
   } else {
     const { SqliteEventPersonRepository } = require('./SqliteEventPersonRepository') as typeof import('./SqliteEventPersonRepository');
     eventPersonSingleton = new SqliteEventPersonRepository();

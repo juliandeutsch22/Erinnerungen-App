@@ -19,6 +19,7 @@ import { getChatRepository, getDocumentRepository, getEventPersonRepository, get
 import type { JournalEntry } from './JournalRepository';
 import { DEFAULT_LIST_ID } from './ListRepository';
 import type { EventPhoto } from './PhotoRepository';
+import { alleTermine, termineErsetzen, type WebTermin } from './web/termine';
 import type { Chat, ChatMessage, List, Note, Person, Task } from './types';
 import { newId, normalizePersonName } from './types';
 
@@ -65,6 +66,9 @@ export type BackupBundle = {
   journal: JournalEntry[];
   dayIntentions: BackupDayIntentions;
   assistantMemory: string;
+  /** Termine der Web-App (v1.79.0). Fehlt in Backups vom iPhone — dort
+   *  gehören Termine dem Gerätekalender. */
+  webEvents?: WebTermin[];
 };
 
 /**
@@ -134,6 +138,7 @@ export async function buildBackup(sources: BackupSources, now: Date = new Date()
     journal,
     dayIntentions: sources.dayIntentions,
     assistantMemory: sources.assistantMemory,
+    ...(Platform.OS === 'web' ? { webEvents: await alleTermine() } : {}),
   };
 }
 
@@ -152,6 +157,8 @@ export type BackupSummary = {
   journal: number;
   photos: number;
   documents: number;
+  /** Termine der Web-App — auf dem iPhone fehlt die Zahl. */
+  webEvents?: number;
   /** Dokumente OHNE eingebettete Datei (zu groß > 10 MB oder nicht lesbar) — nur die Verknüpfung ist gesichert. */
   skippedDocuments: string[];
 };
@@ -167,6 +174,7 @@ export function summarizeBundle(bundle: BackupBundle): BackupSummary {
     journal: bundle.journal.length,
     photos: bundle.photos.length,
     documents: bundle.documents.length,
+    webEvents: bundle.webEvents?.length,
     skippedDocuments: bundle.documents.filter((d) => d.data === null).map((d) => d.name),
   };
 }
@@ -182,6 +190,7 @@ export function describeSummary(s: BackupSummary): string {
     `${s.journal} Betrachtungen`,
     `${s.photos} Fotos`,
     `${s.documents} Dokumente`,
+    ...(s.webEvents === undefined ? [] : [`${s.webEvents} Termine`]),
   ];
   let text = `Gesichert: ${parts.join(', ')}.`;
   if (s.skippedDocuments.length > 0) {
@@ -251,6 +260,25 @@ function parseDayIntentions(raw: unknown): BackupDayIntentions {
   // Wie im Store: nur die letzten 30 Tage — ein Tagesgedanke, kein Archiv.
   const keys = Object.keys(out).sort().slice(-30);
   return Object.fromEntries(keys.map((k) => [k, out[k]]));
+}
+
+/** Termine der Web-App — Einträge ohne lesbare Zeiten fallen weg. */
+export function parseWebEvents(raw: unknown[]): WebTermin[] {
+  const out: WebTermin[] = [];
+  for (const e of raw) {
+    if (!isRecord(e) || !str(e.id) || !str(e.title) || !str(e.start) || !str(e.end)) continue;
+    if (Number.isNaN(Date.parse(e.start)) || Number.isNaN(Date.parse(e.end))) continue;
+    out.push({
+      id: e.id,
+      title: e.title,
+      notes: str(e.notes) ? e.notes : null,
+      location: str(e.location) ? e.location : null,
+      allDay: e.allDay === true,
+      start: e.start,
+      end: e.end,
+    });
+  }
+  return out;
 }
 
 /** Senken für nur zur Laufzeit verfügbare Ziele (Store, Datei-IO). */
@@ -501,6 +529,10 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
     });
   }
 
+  // Termine nur im Web und nur, wenn das Backup welche kennt: ein Backup vom
+  // iPhone hat das Feld nicht, und dann sollen die Termine hier stehen bleiben.
+  const webEvents = Platform.OS === 'web' && Array.isArray(parsed.webEvents) ? parseWebEvents(parsed.webEvents) : null;
+
   const listRepo = getListRepository();
   const taskRepo = getTaskRepository();
   const photoRepo = getPhotoRepository();
@@ -530,6 +562,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
   await photoRepo.restore(photos);
   await docRepo.restore(documents);
   for (const j of journal) await journalRepo.upsert(j);
+  if (webEvents) await termineErsetzen(webEvents);
   sinks.setSavedFilters?.(filters);
   sinks.setDayIntentions?.(parseDayIntentions(parsed.dayIntentions));
   sinks.setAssistantMemory?.(str(parsed.assistantMemory) ? parsed.assistantMemory.trim() : '');

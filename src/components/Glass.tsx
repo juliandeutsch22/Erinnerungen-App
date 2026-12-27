@@ -20,7 +20,7 @@
 // bleiben glatt, damit Handlung heraussticht. Die Glas-Props (intensity,
 // sheenTop, …) bleiben aus Kompatibilität erhalten, sind aber ohne Wirkung.
 import React from 'react';
-import { Image, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { Image, Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 
 import { useColors, useScheme } from '@/theme/ThemeProvider';
 import { R } from '@/theme/theme.tokens';
@@ -32,6 +32,10 @@ const DEFAULT_RADIUS: Record<GlassVariant, number> = { card: R.xl, pill: R.pill,
 
 const MARBLE_LIGHT = require('../../assets/images/marble-light.jpg');
 const MARBLE_DARK = require('../../assets/images/marble-dark.jpg');
+
+// react-native-web gibt einem Bild aus `require` seine eigene Größe mit; ohne
+// dieses Maß endete der Marmor auf jeder größeren Platte sichtbar bei 400x300.
+const VOLLE_FLAECHE = Platform.OS === 'web' ? ({ width: '100%', height: '100%' } as const) : null;
 
 export type GlassProps = {
   variant?: GlassVariant;
@@ -78,7 +82,7 @@ export function Glass({ variant = 'card', radius, tint, style, contentStyle, chi
     >
       {showTexture && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Image source={isDark ? MARBLE_DARK : MARBLE_LIGHT} resizeMode="cover" style={StyleSheet.absoluteFill} />
+          <Image source={isDark ? MARBLE_DARK : MARBLE_LIGHT} resizeMode="cover" style={[StyleSheet.absoluteFill, VOLLE_FLAECHE]} />
         </View>
       )}
       {showChisel && (

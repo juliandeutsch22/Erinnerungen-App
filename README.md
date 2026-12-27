@@ -9,7 +9,7 @@ Fahrplan: [FAHRPLAN_ERINNERUNGEN_APP.md](./FAHRPLAN_ERINNERUNGEN_APP.md)
 
 ```bash
 npm install
-npm run web        # Web-Preview
+npm run web        # Web-App im Entwicklungsmodus
 npm start          # Expo Go (QR-Code)
 npm run typecheck  # TypeScript
 npm test           # Jest (Parser, Wiederholungs-Logik)
@@ -18,7 +18,23 @@ npm test           # Jest (Parser, Wiederholungs-Logik)
 ## Stack
 
 Expo SDK 56 · TypeScript strict · expo-router · expo-sqlite (Repository-Pattern,
-InMemory im Web) · TanStack Query · zustand · expo-notifications (lokal, kein Push).
+IndexedDB im Web) · TanStack Query · zustand · expo-notifications (lokal, kein Push).
+
+## Als Web-App
+
+```bash
+npm run build:web  # → stoa-web.zip
+```
+
+Den **Inhalt** der ZIP-Datei (samt der versteckten `.htaccess`) in den
+Hauptordner der Subdomain hochladen, https muss für sie aktiv sein. Bei einer
+neuen Version alles überschreiben; die Daten der Nutzer liegen in ihrem Browser
+und bleiben dabei unberührt. Der Build erwartet eine eigene (Sub-)Domain, keinen
+Unterordner.
+
+Der Bestand liegt in IndexedDB des jeweiligen Browsers — kein Konto, kein
+Abgleich zwischen Geräten. Umzug geht über Backup → Wiederherstellen. Nicht im
+Browser: Mitteilungen, Gerätekalender (stattdessen ein eigener), Diktat, Face ID.
 
 ## Aufs iPhone (ohne Developer-Account, Fahrplan §6)
 

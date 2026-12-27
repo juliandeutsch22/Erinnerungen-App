@@ -5,7 +5,7 @@
 import { useRouter } from 'expo-router';
 import { Images, Sun, Target } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { CalendarMonth, type MonthAnchor, monthGridRange } from '@/components/CalendarMonth';
 import { Chip } from '@/components/Chip';
@@ -353,8 +353,9 @@ export default function KalenderScreen() {
       {granted && (
         <Reveal delay={200}>
           <Type variant="caption" tone="text3" style={{ textAlign: 'center' }}>
-            Google-, Outlook- oder andere Kalender? In den iOS-Einstellungen unter Apps → Kalender →
-            Accounts hinzufügen — sie erscheinen hier automatisch.
+            {Platform.OS === 'web'
+              ? 'Hier führt Stoa einen eigenen Kalender. Google-, Outlook- oder Apple-Kalender erscheinen nur in der App auf dem iPhone.'
+              : 'Google-, Outlook- oder andere Kalender? In den iOS-Einstellungen unter Apps → Kalender → Accounts hinzufügen — sie erscheinen hier automatisch.'}
           </Type>
         </Reveal>
       )}

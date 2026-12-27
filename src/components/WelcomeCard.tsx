@@ -5,7 +5,7 @@
 // Einmal weggetippt („Los geht's"), erscheint sie nie wieder.
 import { CalendarDays, Plus, Sparkles } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { GlassButton } from '@/components/GlassButton';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -49,7 +49,7 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
         <Type variant="heading" style={{ marginTop: Spacing.xs }}>Schön, dass du hier bist</Type>
         <Type variant="body" tone="text2" style={{ marginTop: Spacing.xs, lineHeight: T.md * 1.5 }}>
           Stoa ist dein ruhiger Ort für Erinnerungen, Termine und Notizen.
-          Alles bleibt auf diesem iPhone — kein Konto, kein Server, keine Auswertung.
+          Alles bleibt {Platform.OS === 'web' ? 'in diesem Browser' : 'auf diesem iPhone'} — kein Konto, kein Server, keine Auswertung.
         </Type>
 
         <Seam marginVertical={Spacing.md} />

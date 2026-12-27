@@ -435,7 +435,7 @@ export default function SucheScreen() {
                           accessibilityLabel={`Dokument ${d.name} öffnen`}
                           onPress={() => {
                             remember();
-                            void openDocument(d.uri);
+                            void openDocument(d.uri, d.name);
                           }}
                           style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
                         >

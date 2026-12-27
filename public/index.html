@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <meta name="description" content="Stoa — ein ruhiger Ort für Erinnerungen, Termine und Notizen." />
+    <!-- Eine persönliche App, keine Webseite: nichts für Suchmaschinen. -->
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#F4F1E8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Stoa" />
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      /* Gescrollt wird in den ScrollViews, nie die Seite selbst. */
+      body {
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #f4f1e8;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0b0e13;
+        }
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>Stoa braucht JavaScript.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

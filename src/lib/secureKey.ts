@@ -1,6 +1,6 @@
 // secureKey.ts — der Gemini-API-Schlüssel gehört in die iOS-Keychain
-// (expo-secure-store), nicht in den normalen App-Speicher. Web (Dev-Preview):
-// localStorage-Fallback. Lazy require, damit der Web-Bundle das native Modul
+// (expo-secure-store), nicht in den normalen App-Speicher. Web-App:
+// localStorage dieses Browsers (die Einstellungen sagen das dazu). Lazy require, damit der Web-Bundle das native Modul
 // nicht zieht.
 import { Platform } from 'react-native';
 

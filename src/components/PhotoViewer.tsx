@@ -8,6 +8,7 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressableScale } from '@/components/PressableScale';
+import { useStoredUri } from '@/components/StoredImage';
 import { Type } from '@/components/Type';
 import type { EventPhoto } from '@/data/PhotoRepository';
 import { hapticSelect } from '@/lib/haptics';
@@ -141,6 +142,7 @@ export function PhotoViewer({
 /** Ein Foto mit „Pinch-to-Peek": mit zwei Fingern zoomen, beim Loslassen sanft
  *  zurückfedern. Bewusst ohne Pan/Scroll-Kopplung — nur die Pinch-Geste. */
 function ZoomableImage({ uri, width, height, onPress }: { uri: string; width: number; height: number; onPress: () => void }) {
+  const url = useStoredUri(uri);
   const scale = useSharedValue(1);
   const pinch = Gesture.Pinch()
     .onUpdate((e) => {
@@ -153,7 +155,7 @@ function ZoomableImage({ uri, width, height, onPress }: { uri: string; width: nu
   return (
     <GestureDetector gesture={pinch}>
       <Pressable onPress={onPress} style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
-        <Animated.Image source={{ uri }} style={[{ width, height: height * 0.8 }, style]} resizeMode="contain" />
+        <Animated.Image source={url ? { uri: url } : undefined} style={[{ width, height: height * 0.8 }, style]} resizeMode="contain" />
       </Pressable>
     </GestureDetector>
   );

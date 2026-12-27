@@ -7,6 +7,8 @@
 //
 // Fotos werden bewusst NICHT angefasst: der Rückblick zeigt alle Fotos, auch
 // die vergangener/gelöschter Termine — sie sind freischwebende Erinnerungen.
+import { Platform } from 'react-native';
+
 import { getDocumentRepository } from '@/data/index';
 import { kvStorage } from '@/data/kvStorage';
 import { hasCalendarPermission, listDeviceEvents } from '@/lib/deviceCalendar';
@@ -41,6 +43,10 @@ export function sweepDecision(
  *  Liefert die Zahl entsorgter Dokumente. Fehler werden geschluckt —
  *  Aufräumen ist Kür, nie Pflicht. */
 export async function runOrphanDocumentSweep(now: Date = new Date()): Promise<number> {
+  // Im Web räumt das Löschen eines Termins seine Dokumente selbst weg. Der
+  // Sweep träfe dort nur die Dokumente aus einem iPhone-Backup, deren Termine
+  // im Gerätekalender geblieben sind — die sollen bleiben.
+  if (Platform.OS === 'web') return 0;
   try {
     if (!(await hasCalendarPermission())) return 0;
     const repo = getDocumentRepository();

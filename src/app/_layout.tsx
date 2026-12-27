@@ -16,6 +16,7 @@ import { setOnTasksChanged } from '@/data/queries';
 import { primeWorkingModel, setModelPersister } from '@/lib/assistant';
 import { isAutoBackupDue, runAutoBackup } from '@/lib/autoBackup';
 import { runOrphanDocumentSweep } from '@/lib/orphanDocuments';
+import { webStart } from '@/lib/webStart';
 import { getSecureKey, setSecureKey } from '@/lib/secureKey';
 import {
   ensureNotificationPermission,
@@ -128,6 +129,8 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
     </SafeAreaProvider>
   );
 }
+
+webStart();
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ CormorantGaramond_700Bold });

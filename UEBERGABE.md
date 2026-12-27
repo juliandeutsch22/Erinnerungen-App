@@ -2123,6 +2123,29 @@ MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck.
       Fehler. Steht als offener Faden.
     · Verifikation: 533 Tests, tsc sauber, eslint 28/0, 23 Touren grün.
 
+84. **Stoa als Web-App** (v1.79.0), gedacht für `stoa.senklot.at` auf einem
+    Apache-Webspace. Bau: `npm run build:web` → `stoa-web.zip`.
+    · **Der Web-Bestand ist nicht mehr In-Memory.** `data/web/` hält ihn in
+      IndexedDB, ohne Zwischenspeicher im Modul — sonst überschriebe ein
+      zweiter Tab den ersten. Ältere Einträge hier, die „im Web überlebt
+      nichts ein Neuladen" sagen, gelten nicht mehr. Touren, die einen leeren
+      Bestand erwarten, brauchen einen frischen Browser-Kontext.
+    · **Eigener Kalender im Web** hinter `deviceCalendar.ts`; damit ist auch der
+      Termin-Editor erstmals im Browser prüfbar (EventKit selbst weiter nicht).
+      Web-Termine stehen als `webEvents` im Backup. Das iPhone übernimmt sie
+      nicht, und ein iPhone-Backup enthält keine Termine — grundsätzlich, sie
+      gehören dort dem Gerätekalender.
+    · Fotos/Dokumente sind Blobs mit der URI `stoa-datei:<id>.<ext>`; anzeigen
+      immer über `<StoredImage>`/`useStoredUri`.
+    · Bewusst nicht im Browser: Mitteilungen zur Uhrzeit (bräuchten einen
+      Push-Server), Diktat (Browser schicken den Ton an ihren Hersteller —
+      der Mikrofon-Knopf erscheint nur noch mit `__stoaDictationDemo`, gesetzt
+      VOR dem Laden) und ein Abgleich mit dem iPhone (bräuchte ein Backend).
+    · `public/.htaccess` trägt die Content-Security-Policy. Wer eine neue fremde
+      Adresse anspricht, muss sie dort eintragen, sonst geht es nur lokal.
+    · Geprüft in Chromium gegen einen echten Apache (Neuladen, Fotos, Backup in
+      leeren Browser, offline, CSP). Offen: Safari auf dem iPhone.
+
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 
 **So Ideen entwickeln:**

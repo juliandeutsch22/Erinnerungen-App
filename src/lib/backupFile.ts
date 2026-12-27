@@ -1,4 +1,4 @@
-// backupFile.ts — Datei-IO für Backups (nur nativ). Trennt das Dateisystem-/
+// backupFile.ts — Datei-IO für Backups. Trennt das Dateisystem-/
 // Share-/Picker-Handling von der reinen Backup-Logik (backup.ts, testbar).
 //
 // Fotos liegen als Dateien im Container (document/event-photos). Fürs Backup
@@ -6,11 +6,14 @@
 // echte Dateien herausgeschrieben — so überlebt der Rückblick auch eine
 // komplette Neuinstallation (nicht nur den 7-Tage-Signatur-Zyklus).
 //
-// Web = No-Op (kein Dateisystem/Picker in RN-Web); dort greift der Blob-Download
-// bzw. das Einfügefeld in den Einstellungen.
+// Web: Fotos liegen als Blobs in IndexedDB, die Datei kommt über den Datei-Dialog
+// des Browsers und geht als Download hinaus (`shareBackup`).
 import { Platform } from 'react-native';
 
 import { newId } from '@/data/types';
+import { dateiAusBase64, dateiBase64, dateienWaehlen } from '@/data/web/dateien';
+
+const web = Platform.OS === 'web';
 
 export const fileBackupAvailable = Platform.OS === 'ios' || Platform.OS === 'android';
 
@@ -35,6 +38,7 @@ export function extFromUri(uri: string): string {
 
 /** Liest die Bilddatei als Base64 (für den Export). null, wenn nicht lesbar. */
 export async function readPhotoBase64(uri: string): Promise<string | null> {
+  if (web) return dateiBase64(uri).catch(() => null);
   if (!fileBackupAvailable) return null;
   try {
     const { File } = fs();
@@ -48,6 +52,7 @@ export async function readPhotoBase64(uri: string): Promise<string | null> {
 
 /** Schreibt Base64-Bilddaten als neue Container-Datei; gibt deren URI zurück. */
 export async function writePhotoFromBase64(ext: string, base64: string): Promise<string | null> {
+  if (web) return dateiAusBase64(ext, base64).catch(() => null);
   if (!fileBackupAvailable) return null;
   try {
     const { File } = fs();
@@ -79,6 +84,10 @@ export async function saveAndShareBackup(json: string, filename = 'erinnerungen-
 
 /** Lässt eine Backup-Datei auswählen und liefert ihren Textinhalt (JSON). */
 export async function pickBackupFile(): Promise<string | null> {
+  if (web) {
+    const [datei] = await dateienWaehlen('application/json,.json', false);
+    return datei ? datei.text() : null;
+  }
   const DocumentPicker = require('expo-document-picker') as typeof import('expo-document-picker');
   const res = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
   if (res.canceled || !res.assets?.[0]) return null;

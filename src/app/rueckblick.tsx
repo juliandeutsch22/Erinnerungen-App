@@ -3,7 +3,7 @@
 import { useRouter } from 'expo-router';
 import { ChevronLeft, GalleryHorizontalEnd } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { Image, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
 import { GlassPanel } from '@/components/GlassPanel';
 import { PhotoViewer } from '@/components/PhotoViewer';
@@ -11,6 +11,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Reveal } from '@/components/Reveal';
 import { Screen } from '@/components/Screen';
 import { EmptyState } from '@/components/StateView';
+import { StoredImage } from '@/components/StoredImage';
 import { Type } from '@/components/Type';
 import { useAllPhotos, useRemovePhoto } from '@/data/photoQueries';
 import type { EventPhoto } from '@/data/PhotoRepository';
@@ -84,7 +85,7 @@ export default function RueckblickScreen() {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
                 {g.items.map((p) => (
                   <PressableScale key={p.id} accessibilityLabel="Foto ansehen" onPress={() => setViewerAt(indexOf(p))}>
-                    <Image source={{ uri: p.uri }} style={{ width: cell, height: cell, borderRadius: R.md, backgroundColor: colors.chip }} />
+                    <StoredImage uri={p.uri} style={{ width: cell, height: cell, borderRadius: R.md, backgroundColor: colors.chip }} />
                   </PressableScale>
                 ))}
               </View>

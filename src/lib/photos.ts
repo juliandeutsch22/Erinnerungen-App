@@ -1,13 +1,16 @@
 // photos.ts — Foto-Ablage für Termin-Rückblicke. Ausgewählte Bilder werden in
 // den App-Container kopiert (document/event-photos), damit sie unabhängig von
-// der Fotomediathek erhalten bleiben und im Backup-Container liegen. Nur nativ;
-// im Web ein No-Op (kein Dateisystem-/Picker-Zugriff in RN-Web).
+// der Fotomediathek erhalten bleiben und im Backup-Container liegen. Im Web
+// liegt die Kopie als Blob in IndexedDB (data/web/dateien.ts).
 import { Platform } from 'react-native';
 
 import { newId } from '@/data/types';
+import { bildVerkleinern, dateiAblegen, dateienWaehlen, dateiLoeschen } from '@/data/web/dateien';
 
-export const photosAvailable = Platform.OS === 'ios' || Platform.OS === 'android';
+const web = Platform.OS === 'web';
+export const photosAvailable = web || Platform.OS === 'ios' || Platform.OS === 'android';
 
+const MAX_AUSWAHL = 12;
 const SUBDIR = 'event-photos';
 
 function fs(): typeof import('expo-file-system') {
@@ -27,6 +30,14 @@ function photosDir(): import('expo-file-system').Directory {
 /** Öffnet die Fotomediathek, kopiert die Auswahl in den Container. Gibt die neuen URIs zurück. */
 export async function pickAndStorePhotos(): Promise<string[]> {
   if (!photosAvailable) return [];
+  if (web) {
+    const uris: string[] = [];
+    for (const datei of (await dateienWaehlen('image/*', true)).slice(0, MAX_AUSWAHL)) {
+      const bild = await bildVerkleinern(datei);
+      if (bild) uris.push(await dateiAblegen(bild, 'jpg'));
+    }
+    return uris;
+  }
   const ImagePicker = picker();
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) return [];
@@ -35,7 +46,7 @@ export async function pickAndStorePhotos(): Promise<string[]> {
     mediaTypes: ['images'],
     allowsMultipleSelection: true,
     quality: 0.8,
-    selectionLimit: 12,
+    selectionLimit: MAX_AUSWAHL,
   });
   if (result.canceled) return [];
 
@@ -58,6 +69,10 @@ export async function pickAndStorePhotos(): Promise<string[]> {
 /** Löscht die Container-Kopie (nicht das Original in der Mediathek). */
 export function deleteStoredPhoto(uri: string): void {
   if (!photosAvailable) return;
+  if (web) {
+    void dateiLoeschen(uri).catch(() => {});
+    return;
+  }
   try {
     const { File } = fs();
     const file = new File(uri);

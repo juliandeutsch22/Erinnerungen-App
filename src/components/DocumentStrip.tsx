@@ -47,7 +47,7 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
             accessibilityLabel={`Dokument ${d.name} öffnen`}
             onPress={() => {
               hapticSelect();
-              void openDocument(d.uri);
+              void openDocument(d.uri, d.name);
             }}
             style={{
               flex: 1,

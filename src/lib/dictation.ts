@@ -2,13 +2,17 @@
 // AUF DEM GERÄT zu Text (Apples Speech-Framework); nur der Text geht weiter in
 // den bestehenden Assistenten-/QuickAdd-Fluss — kein Audio verlässt das Gerät,
 // keine KI-Änderung. Lazy require, damit der Web-Bundle das native Modul nicht
-// zieht; im Web ist es eine reine visuelle Vorschau (Dev-Preview).
+// zieht. Im Web gibt es KEIN Diktat: die Spracherkennung der Browser schickt
+// den Ton an deren Hersteller, und ein Knopf, der nur so tut, wäre schlimmer als
+// keiner. (Die Bildschirmtastatur am Telefon hat ihre eigene Diktiertaste.)
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
-// Sichtbar auch im Web (Dev-Preview zeigt den Knopf), echt nur nativ.
-export const dictationAvailable = native || Platform.OS === 'web';
+// Im Web nur für die Browser-Tour sichtbar, die ein Transkript hineinreicht
+// (`__stoaDictationDemo`, vor dem Laden gesetzt).
+export const dictationAvailable =
+  native || (Platform.OS === 'web' && (globalThis as { __stoaDictationDemo?: unknown }).__stoaDictationDemo !== undefined);
 
 type SpeechModule = {
   ExpoSpeechRecognitionModule: {

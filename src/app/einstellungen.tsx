@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { Bell, BellOff, ChevronLeft, ClipboardPaste, CloudDownload, Download, FolderOpen, Upload } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Platform, TextInput, View } from 'react-native';
 
 import { Chip } from '@/components/Chip';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
@@ -23,6 +23,8 @@ import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { Type } from '@/components/Type';
 import { type BackupBundle, describeSummary, exportToJsonString, importBackup, shareBackup, summarizeBundle } from '@/data/backup';
+import { getDocumentRepository, getPhotoRepository } from '@/data/index';
+import { dateiLoeschen } from '@/data/web/dateien';
 import { MEMORY_LIMIT } from '@/lib/assistant';
 import {
   extFromUri,
@@ -42,6 +44,8 @@ import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { backupSlice, MotionPref, ThemePref, useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+
+const web = Platform.OS === 'web';
 
 const THEMES: { value: ThemePref; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -104,6 +108,7 @@ export default function EinstellungenScreen() {
   // Das rohe JSON-Feld bleibt eingeklappt — es ist der Notausgang, nicht der Weg.
   const [showJsonImport, setShowJsonImport] = useState(false);
   const [confirmImport, setConfirmImport] = useState(false);
+  const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showReminderImport, setShowReminderImport] = useState(false);
   const [showPasteNote, setShowPasteNote] = useState(false);
@@ -163,6 +168,11 @@ export default function EinstellungenScreen() {
         const name = await runAutoBackup(backupSlice());
         if (name) setLastAutoBackupAt(new Date().toISOString());
       }
+      // Im Browser belegten die alten Fotos und Dokumente sonst weiter Platz,
+      // ohne dass noch etwas auf sie zeigt.
+      const alteDateien = web
+        ? [...(await getPhotoRepository().getAll()), ...(await getDocumentRepository().getAll())].map((x) => x.uri)
+        : [];
       const { lists, tasks, filters, photos, documents } = await importBackup(json, {
         setSavedFilters,
         setDayIntentions,
@@ -170,6 +180,7 @@ export default function EinstellungenScreen() {
         writePhotoFromBase64,
         writeDocumentFromBase64,
       });
+      for (const uri of alteDateien) await dateiLoeschen(uri);
       await qc.invalidateQueries();
       requestReschedule();
       hapticSuccess();
@@ -185,8 +196,16 @@ export default function EinstellungenScreen() {
   const doImportFile = async () => {
     setFeedback(null);
     try {
+      if (pendingFile) {
+        setPendingFile(null);
+        await runImport(pendingFile);
+        return;
+      }
       const json = await pickBackupFile();
-      if (json) await runImport(json);
+      // Auf dem iPhone sichert runImport vorher den alten Stand; im Browser
+      // gibt es dieses Netz nicht — also dort erst nachfragen.
+      if (json && web) setPendingFile(json);
+      else if (json) await runImport(json);
     } catch (e) {
       setFeedback(e instanceof Error ? e.message : 'Import fehlgeschlagen.');
     }
@@ -294,6 +313,17 @@ export default function EinstellungenScreen() {
 
           <Seam />
 
+          {web ? (
+            <>
+              {/* Schalter für Mitteilungen, die im Browser nie kämen, wären ein
+                  leeres Versprechen — hier steht stattdessen, wie es ist. */}
+              <Type variant="heading" style={sectionStyle}>Mitteilungen</Type>
+              <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
+                Im Browser erinnert Stoa nicht von selbst — was ansteht, siehst du beim Öffnen auf
+                „Heute". Mitteilungen zur Uhrzeit gibt es in der App auf dem iPhone.
+              </Type>
+            </>
+          ) : (<>
           <Type variant="heading" style={sectionStyle}>Sammel-Erinnerung</Type>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Eine Mitteilung „X Dinge für heute" für Aufgaben ohne Uhrzeit.
@@ -366,6 +396,7 @@ export default function EinstellungenScreen() {
               </>
             )}
           </View>
+          </>)}
         </GlassPanel>
       </Reveal>
 
@@ -374,8 +405,10 @@ export default function EinstellungenScreen() {
           <Type variant="heading" style={sectionStyle}>Backup</Type>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Sichert Listen, Aufgaben, Notizen, Chats, Filter, Termin-Fotos, Dokumente und
-            Abendbetrachtungen in einer Datei — wichtig
-            vor dem Nachsignieren (7-Tage-Zyklus) oder einer Neuinstallation.
+            Abendbetrachtungen in einer Datei —{' '}
+            {web
+              ? 'auch die Termine. Alles liegt nur in diesem Browser: Löschst du dessen Website-Daten, ist es weg. Sichere deshalb ab und zu.'
+              : 'wichtig vor dem Nachsignieren (7-Tage-Zyklus) oder einer Neuinstallation.'}{' '}
             Dokumente über 10 MB liegen nur als Verknüpfung im Backup.
           </Type>
           {autoBackupLabel && (
@@ -400,8 +433,9 @@ export default function EinstellungenScreen() {
           <Type variant="heading" style={sectionStyle}>Wiederherstellen</Type>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Ersetzt den kompletten Bestand durch ein Backup.
+            {web && ' Auch eines vom iPhone: Termine aus dem Gerätekalender sind darin nicht enthalten, die hiesigen bleiben dann stehen.'}
           </Type>
-          {fileBackupAvailable && (
+          {(fileBackupAvailable || web) && (
             <GlassButton
               size="sm"
               variant="secondary"
@@ -411,7 +445,9 @@ export default function EinstellungenScreen() {
               style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
             >
               <FolderOpen size={15} color={colors.indigo} strokeWidth={2.2} />
-              <Type variant="label" style={{ color: colors.indigo }}>Aus Datei wählen</Type>
+              <Type variant="label" style={{ color: colors.indigo }}>
+                {pendingFile ? 'Wirklich ersetzen? Tippe erneut.' : 'Aus Datei wählen'}
+              </Type>
             </GlassButton>
           )}
           {backupEntries.length > 0 && (
@@ -541,7 +577,7 @@ export default function EinstellungenScreen() {
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Nutzt deinen eigenen Google-Gemini-Schlüssel (dauerhaft kostenloses Kontingent) — Anfragen
             gehen direkt vom Gerät an Google, ohne Mittelsmann. Ohne Schlüssel bleibt die App
-            vollständig offline.
+            vollständig offline.{web && ' Der Schlüssel wird in diesem Browser gespeichert — trage ihn nur auf deinem eigenen Gerät ein.'}
           </Type>
           {/* Kein zweiter Knopf: wir stehen bereits in den Einstellungen. */}
           <SchluesselWeg einstellungen={false} />

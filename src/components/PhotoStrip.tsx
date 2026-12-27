@@ -2,10 +2,11 @@
 // in einer horizontalen Reihe. Tap öffnet die Vollbild-Ansicht mit Blättern.
 import { ImagePlus } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 
 import { PhotoViewer } from '@/components/PhotoViewer';
 import { PressableScale } from '@/components/PressableScale';
+import { StoredImage } from '@/components/StoredImage';
 import { Type } from '@/components/Type';
 import { useAddPhotos, useEventPhotos, useRemovePhoto } from '@/data/photoQueries';
 import { hapticSuccess } from '@/lib/haptics';
@@ -93,7 +94,7 @@ export function PhotoStrip({
         )}
         {list.map((p, i) => (
           <PressableScale key={p.id} accessibilityLabel={`Foto ${i + 1} ansehen`} onPress={() => setViewerIndex(i)}>
-            <Image source={{ uri: p.uri }} style={{ width: THUMB, height: THUMB, borderRadius: R.md, backgroundColor: colors.chip }} />
+            <StoredImage uri={p.uri} style={{ width: THUMB, height: THUMB, borderRadius: R.md, backgroundColor: colors.chip }} />
           </PressableScale>
         ))}
       </ScrollView>

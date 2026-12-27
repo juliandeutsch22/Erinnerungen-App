@@ -1,12 +1,23 @@
 // deviceCalendar.ts — Anbindung an den Gerätekalender über EventKit
 // (expo-calendar, neue Shared-Object-API in SDK 56). Alle in iOS
 // eingerichteten Accounts (iCloud, Google, Outlook, …) erscheinen hier
-// automatisch — kein eigener Sync, kein Backend. Web: nicht verfügbar.
+// automatisch — kein eigener Sync, kein Backend. Web: ein eigener Kalender im
+// Browser-Speicher (data/web/termine.ts), hinter denselben Funktionen.
 import { Platform } from 'react-native';
+
+import {
+  terminAendern,
+  terminAnlegen,
+  termineImFenster,
+  terminLoeschen,
+  WEB_KALENDER_ID,
+  type WebTermin,
+} from '@/data/web/termine';
 
 import { parseDateStr } from '@/lib/dates';
 
-export const deviceCalendarAvailable = Platform.OS === 'ios' || Platform.OS === 'android';
+const web = Platform.OS === 'web';
+export const deviceCalendarAvailable = web || Platform.OS === 'ios' || Platform.OS === 'android';
 
 export type DeviceCalendar = {
   id: string;
@@ -38,8 +49,9 @@ export type DeviceEvent = {
   start: Date;
   end: Date;
   recurring: boolean;
-  /** Natives Shared Object — für update()/delete(). Nie serialisieren. */
-  native: import('expo-calendar').ExpoCalendarEvent;
+  /** Natives Shared Object (im Web ein gleich geformter Ersatz) — für
+   *  update()/delete(). Nie serialisieren. */
+  native: Pick<import('expo-calendar').ExpoCalendarEvent, 'update' | 'delete'>;
 };
 
 // Lazy require, damit der Web-Bundle expo-calendar nicht zieht (Muster data/index.ts).
@@ -50,6 +62,7 @@ function mod(): typeof import('expo-calendar') {
 /** Nur prüfen, nie fragen — fürs Dashboard (der Prompt gehört in den Kalender-Tab). */
 export async function hasCalendarPermission(): Promise<boolean> {
   if (!deviceCalendarAvailable) return false;
+  if (web) return true;
   const Calendar = mod();
   const current = await Calendar.getCalendarPermissions();
   return current.granted;
@@ -57,6 +70,7 @@ export async function hasCalendarPermission(): Promise<boolean> {
 
 export async function ensureCalendarPermission(): Promise<boolean> {
   if (!deviceCalendarAvailable) return false;
+  if (web) return true;
   const Calendar = mod();
   const current = await Calendar.getCalendarPermissions();
   if (current.granted) return true;
@@ -67,6 +81,7 @@ export async function ensureCalendarPermission(): Promise<boolean> {
 
 export async function getEventCalendars(): Promise<DeviceCalendar[]> {
   if (!deviceCalendarAvailable) return [];
+  if (web) return [{ id: WEB_KALENDER_ID, title: 'Stoa', color: '#2B5FA6', allowsModifications: true, sourceName: '' }];
   const Calendar = mod();
   const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
   return cals.map((c) => ({
@@ -82,9 +97,42 @@ function toDate(v: string | Date): Date {
   return v instanceof Date ? v : new Date(v);
 }
 
+type NativePatch = Parameters<DeviceEvent['native']['update']>[0];
+
+function vonWebTermin(t: WebTermin): DeviceEvent {
+  return {
+    key: t.id,
+    id: t.id,
+    calendarId: WEB_KALENDER_ID,
+    title: t.title || 'Ohne Titel',
+    notes: t.notes,
+    location: t.location,
+    allDay: t.allDay,
+    start: new Date(t.start),
+    end: new Date(t.end),
+    recurring: false,
+    // `updateDeviceEvent` schickt immer den ganzen Entwurf — fehlende Felder
+    // gibt es hier also nicht, nur leere.
+    native: {
+      update: async (p: NativePatch) => {
+        await terminAendern(t.id, {
+          title: p.title ?? t.title,
+          notes: p.notes || null,
+          location: p.location || null,
+          allDay: p.allDay === true,
+          start: toDate(p.startDate ?? t.start).toISOString(),
+          end: toDate(p.endDate ?? t.end).toISOString(),
+        });
+      },
+      delete: async () => terminLoeschen(t.id),
+    } as DeviceEvent['native'],
+  };
+}
+
 /** Alle Termine aller Kalender im Zeitraum (Serien werden als Instanzen geliefert). */
 export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEvent[]> {
   if (!deviceCalendarAvailable) return [];
+  if (web) return (await termineImFenster(from, to)).map(vonWebTermin);
   const Calendar = mod();
   const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
   if (cals.length === 0) return [];
@@ -110,6 +158,7 @@ export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEven
 /** Standard-Kalender fürs Anlegen (iOS); sonst erster beschreibbarer. */
 export async function defaultCalendarId(): Promise<string | null> {
   if (!deviceCalendarAvailable) return null;
+  if (web) return WEB_KALENDER_ID;
   const Calendar = mod();
   if (Platform.OS === 'ios') {
     try {
@@ -134,6 +183,9 @@ export type EventDraft = {
 /** Legt den Termin an und gibt seine EventKit-ID zurück — an ihr hängen Fotos,
  *  Dokumente und (seit v1.74.0) die Personen. */
 export async function createDeviceEvent(calendarId: string, draft: EventDraft): Promise<string | null> {
+  if (web) {
+    return terminAnlegen({ ...draft, start: draft.start.toISOString(), end: draft.end.toISOString() });
+  }
   const Calendar = mod();
   const cal = await Calendar.ExpoCalendar.get(calendarId);
   const created = await cal.createEvent({
