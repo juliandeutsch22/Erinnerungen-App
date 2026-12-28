@@ -1,0 +1,279 @@
+// server-pruefen.mjs — die Serverseite gegen den örtlichen Firebase-Emulator:
+//
+//   npm run pruefen:server
+//
+// Vier Fragen: Kommt jemand an fremde Daten? Führt `aendern` richtig zusammen?
+// Kommt eine fällige Mitteilung verschlüsselt beim Gerät an? Geht mit einem
+// gelöschten Konto alles mit?
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
+import { deleteApp, initializeApp } from 'firebase/app';
+import { connectAuthEmulator, inMemoryPersistence, initializeAuth, signInWithEmailAndPassword } from 'firebase/auth';
+import * as fs from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import * as st from 'firebase/storage';
+
+const projectId = process.env.GCLOUD_PROJECT;
+assert.ok(projectId?.startsWith('demo-') && process.env.FIRESTORE_EMULATOR_HOST, 'nur gegen den Emulator: npm run pruefen:server');
+const bucket = `${projectId}.firebasestorage.app`;
+
+// Derselbe firebase-admin wie in den Functions, sonst gäbe es zwei davon.
+const hol = createRequire(new URL('../functions/package.json', import.meta.url));
+const admin = hol('firebase-admin/app');
+admin.initializeApp({ projectId, storageBucket: bucket });
+const nutzer = hol('firebase-admin/auth').getAuth();
+const D = hol('firebase-admin/firestore').getFirestore();
+const eimerD = hol('firebase-admin/storage').getStorage().bucket();
+const { verschicken } = await import('../functions/lib/mitteilungen.js');
+const { aufraeumen } = await import('../functions/lib/aufraeumen.js');
+const { ABLAGEN } = await import('../functions/lib/bestand.js');
+
+let rot = 0;
+const pruefe = async (name, tun) => {
+  try {
+    await tun();
+    console.log('ok  ', name);
+  } catch (e) {
+    rot += 1;
+    console.log('ROT ', name, '\n     ', String(e.message).split('\n').slice(0, 6).join('\n      '));
+  }
+};
+async function warte(bed) {
+  for (let i = 0; i < 40 && !(await bed()); i += 1) await new Promise((r) => setTimeout(r, 200));
+}
+const code = (tun) => tun().then(() => 'erlaubt', (e) => e.code);
+
+function neu(name) {
+  const app = initializeApp({ apiKey: 'demo', projectId, storageBucket: bucket }, `${name}${Math.random()}`);
+  const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const db = fs.getFirestore(app);
+  fs.connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  const speicher = st.getStorage(app);
+  st.connectStorageEmulator(speicher, '127.0.0.1', 9199);
+  speicher.maxUploadRetryTime = speicher.maxOperationRetryTime = 2000;
+  const fn = getFunctions(app, 'europe-west3');
+  connectFunctionsEmulator(fn, '127.0.0.1', 5001);
+  return { app, auth, db, datei: (p) => st.ref(speicher, p), rufe: async (n, d = {}) => (await httpsCallable(fn, n)(d)).data };
+}
+async function konto(name) {
+  const email = `${name}-${Date.now()}@example.com`;
+  const { uid } = await nutzer.createUser({ email, password: 'passwort-lang' });
+  const c = neu(name);
+  await signInWithEmailAndPassword(c.auth, email, 'passwort-lang');
+  return Object.assign(c, { ich: uid });
+}
+const [anna, bert] = await Promise.all([konto('anna'), konto('bert')]);
+const fremd = neu('fremd');
+const zeilen = (c, wen = c.ich) => fs.collection(c.db, 'konten', wen, 'zeilen');
+const lies = async (c, ab = 0) =>
+  (await fs.getDocsFromServer(fs.query(zeilen(c), fs.where('stand', '>', ab), fs.orderBy('stand')))).docs.map((s) => {
+    const d = s.data();
+    return { ...d, daten: JSON.parse(d.gz ? gunzipSync(d.gz.toUint8Array()).toString() : d.daten) };
+  });
+const sende = (c, ...p) => c.rufe('aendern', { aenderungen: p });
+
+await pruefe('App und Server kennen dieselben Ablagen', () => {
+  const quelle = readFileSync(new URL('../src/data/web/idb.ts', import.meta.url), 'utf8');
+  const app = /ABLAGEN = \[([^\]]+)\]/.exec(quelle)[1].match(/'(\w+)'/g).map((x) => x.slice(1, -1));
+  assert.deepEqual(app, ABLAGEN);
+});
+await pruefe('ohne Anmeldung: nichts lesen, nichts schreiben', async () => {
+  assert.equal(await code(() => fs.getDocsFromServer(zeilen(fremd, anna.ich))), 'permission-denied');
+  assert.equal(await code(() => fs.getDocFromServer(fs.doc(fremd.db, 'konten', anna.ich))), 'permission-denied');
+  for (const f of ['aendern', 'plan', 'push']) assert.equal(await code(() => fremd.rufe(f)), 'functions/unauthenticated', f);
+});
+await pruefe('angemeldet: nur über aendern schreiben, Internes bleibt zu', async () => {
+  assert.equal(await code(() => fs.setDoc(fs.doc(zeilen(anna), 'x'), { stand: 1 })), 'permission-denied');
+  assert.equal(await code(() => fs.setDoc(fs.doc(anna.db, 'konten', anna.ich), { stand: 99 })), 'permission-denied');
+  assert.equal(await code(() => fs.getDocsFromServer(fs.collection(anna.db, 'konten'))), 'permission-denied');
+  assert.equal(await code(() => fs.getDocsFromServer(fs.collectionGroup(anna.db, 'zeilen'))), 'permission-denied');
+  for (const p of [`plaene/${anna.ich}`, 'intern/versand', 'geraete/x']) assert.equal(await code(() => fs.getDocFromServer(fs.doc(anna.db, p))), 'permission-denied', p);
+});
+await pruefe('zwei Konten, dieselbe Kennung: jeder sieht nur seins', async () => {
+  await sende(anna, { ablage: 'notes', id: 'n', neu: true, felder: { body: 'Annas Notiz', tags: ['a', ['b']] } });
+  await sende(bert, { ablage: 'notes', id: 'n', neu: true, felder: { body: 'Berts Notiz' } });
+  assert.deepEqual((await lies(anna)).map((z) => z.daten.body), ['Annas Notiz']);
+  assert.deepEqual((await lies(bert)).map((z) => z.daten.body), ['Berts Notiz']);
+  assert.equal(await code(() => fs.getDocsFromServer(zeilen(bert, anna.ich))), 'permission-denied');
+});
+await pruefe('feldweise zusammenführen, Feld entfernen, löschen, zurückholen', async () => {
+  const ab = await sende(anna, { ablage: 'notes', id: 'n', felder: { pinned: true }, weg: ['tags'] });
+  assert.deepEqual((await lies(anna)).at(-1).daten, { body: 'Annas Notiz', pinned: true });
+  await sende(anna, { ablage: 'notes', id: 'n', geloescht: true });
+  await sende(anna, { ablage: 'notes', id: 'n', felder: { body: 'spät' } });
+  const [z] = await lies(anna, ab);
+  assert.deepEqual([z.geloescht, z.daten], [true, {}]);
+  // Zweimal derselbe Eintrag in einem Paket: der Reihe nach.
+  await sende(anna, { ablage: 'notes', id: 'n', neu: true, felder: { body: 'wieder da' } }, { ablage: 'notes', id: 'n', felder: { pinned: false } });
+  assert.deepEqual((await lies(anna, ab)).map((x) => [x.geloescht, x.daten]), [[false, { body: 'wieder da', pinned: false }]]);
+});
+await pruefe('gleichzeitiges Schreiben: kein Stand doppelt, keiner fehlt', async () => {
+  const vorher = (await lies(anna)).at(-1).stand;
+  await Promise.all(Array.from({ length: 12 }, (_, i) => sende(anna, { ablage: 'tasks', id: `t${i}`, neu: true, felder: { i } }, { ablage: 'tasks', id: `u${i}`, neu: true, felder: { i } })));
+  const s = (await lies(anna, vorher)).map((z) => z.stand);
+  assert.deepEqual(s, Array.from({ length: 24 }, (_, i) => vorher + 1 + i));
+});
+await pruefe('Unzulässiges wird als Inhalt abgelehnt, das Paket ganz verworfen', async () => {
+  const gut = { ablage: 'tasks', id: 'halb', neu: true, felder: {} };
+  for (const faul of [{ ablage: 'quatsch', id: 'x' }, { ablage: 'tasks', id: '' }, { ablage: 'tasks', id: 'x', felder: [] }, null]) {
+    assert.equal(await code(() => sende(anna, gut, faul)), 'functions/invalid-argument');
+  }
+  assert.ok(!(await lies(anna)).some((z) => z.id === 'halb'));
+});
+await pruefe('sehr lange Texte und seltsame Kennungen', async () => {
+  const worte = Array.from({ length: 250_000 }, (_, i) => `Wort${(i * 7919) % 10007}`).join(' ');
+  await sende(bert, { ablage: 'notes', id: 'lang/../ä?#', neu: true, felder: { body: worte } });
+  const z = (await lies(bert)).at(-1);
+  assert.equal(z.id, 'lang/../ä?#');
+  assert.equal(z.daten.body, worte);
+  await sende(bert, { ablage: 'notes', id: 'lang/../ä?#', felder: { pinned: true } });
+  assert.equal((await lies(bert)).at(-1).daten.body.length, worte.length);
+});
+await pruefe('Dateien: eigener Ordner ja, fremder nein', async () => {
+  const p = `konten/${anna.ich}/bild`;
+  await st.uploadBytes(anna.datei(p), new Uint8Array([1]));
+  await st.uploadBytes(anna.datei(p), new Uint8Array([1, 2]));
+  assert.equal((await st.getBytes(anna.datei(p))).byteLength, 2);
+  assert.deepEqual((await st.listAll(anna.datei(`konten/${anna.ich}`))).items.map((i) => i.name), ['bild']);
+  for (const c of [bert, fremd]) {
+    assert.equal(await code(() => st.getBytes(c.datei(p))), 'storage/unauthorized');
+    assert.equal(await code(() => st.uploadBytes(c.datei(p), new Uint8Array([9]))), 'storage/unauthorized');
+    assert.equal(await code(() => st.deleteObject(c.datei(p))), 'storage/unauthorized');
+    assert.equal(await code(() => st.listAll(c.datei(`konten/${anna.ich}`))), 'storage/unauthorized');
+  }
+  assert.equal(await code(() => st.uploadBytes(anna.datei('anderswo'), new Uint8Array([1]))), 'storage/unauthorized');
+  assert.equal(await code(() => st.uploadBytes(anna.datei(`konten/${anna.ich}/gross`), new Uint8Array(50 * 1024 * 1024 + 1))), 'storage/unauthorized');
+});
+await pruefe('ein anderes Gerät erfährt von der Änderung, ein anderes Konto nicht', async () => {
+  const gehoert = [];
+  let fehler = null;
+  const ab = [
+    fs.onSnapshot(fs.doc(anna.db, 'konten', anna.ich), (s) => gehoert.push(s.data()?.stand)),
+    fs.onSnapshot(fs.doc(bert.db, 'konten', anna.ich), () => {}, (e) => (fehler = e.code)),
+  ];
+  await warte(() => gehoert.length > 0 && fehler);
+  const stand = await sende(anna, { ablage: 'tasks', id: 't0', felder: { i: 100 } });
+  await warte(() => gehoert.includes(stand));
+  ab.forEach((f) => f());
+  assert.ok(gehoert.includes(stand), 'nichts angekommen');
+  assert.equal(fehler, 'permission-denied');
+});
+
+// ─── Mitteilungen ───────────────────────────────────────────────────────────
+const { subtle } = globalThis.crypto;
+const b64 = (b) => Buffer.from(b).toString('base64url');
+const paar = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+const oeffentlich = new Uint8Array(await subtle.exportKey('raw', paar.publicKey));
+const geheim = crypto.getRandomValues(new Uint8Array(16));
+const hkdf = async (ikm, salt, info, n) =>
+  subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8);
+async function entschluesseln(k) {
+  const eigen = k.subarray(21, 86);
+  const shared = await subtle.deriveBits({ name: 'ECDH', public: await subtle.importKey('raw', eigen, { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, paar.privateKey, 256);
+  const ikm = await hkdf(shared, geheim, Buffer.concat([Buffer.from('WebPush: info\0'), oeffentlich, eigen]), 32);
+  const key = await subtle.importKey('raw', await hkdf(ikm, k.subarray(0, 16), Buffer.from('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['decrypt']);
+  const iv = await hkdf(ikm, k.subarray(0, 16), Buffer.from('Content-Encoding: nonce\0'), 12);
+  return JSON.parse(Buffer.from(await subtle.decrypt({ name: 'AES-GCM', iv }, key, k.subarray(86))).subarray(0, -1).toString());
+}
+const post = [];
+let status = 201;
+const dienstNachbau = createServer((q, a) => {
+  const teile = [];
+  q.on('data', (d) => teile.push(d)).on('end', () => {
+    post.push({ pfad: q.url, kopf: q.headers, rumpf: Buffer.concat(teile) });
+    a.writeHead(status).end();
+  });
+});
+await new Promise((r) => dienstNachbau.listen(0, '127.0.0.1', r));
+const adresse = (n) => `http://127.0.0.1:${dienstNachbau.address().port}/${n}`;
+const plan = (...x) => ({ plan: x.map(([tag, inSek, inhalt = {}]) => ({ tag, faellig: new Date(Date.now() + inSek * 1000).toISOString(), inhalt: { title: tag, url: '/heute', ...inhalt } })) });
+const planVon = async (c) => {
+  const d = (await D.doc(`plaene/${c.ich}`).get()).data();
+  return { offen: JSON.parse(d.offen), gesendet: JSON.parse(d.gesendet), naechste: d.naechste };
+};
+/** Statt eine Stunde zu warten: den Plan eine Stunde früher stellen. */
+const vorspulen = async (c) => {
+  const p = await planVon(c);
+  const at = Date.now() - 1000;
+  await D.doc(`plaene/${c.ich}`).update({ offen: JSON.stringify(p.offen.map((e) => ({ ...e, at }))), naechste: hol('firebase-admin/firestore').Timestamp.fromMillis(at) });
+};
+const geraete = async (c) => (await D.collection('geraete').where('uid', '==', c.ich).get()).size;
+
+await pruefe('Schlüssel: immer derselbe', async () => {
+  const beide = await Promise.all([anna, bert, anna].map((c) => c.rufe('push', { was: 'schluessel' })));
+  assert.equal(new Set(beide.map((b) => b.schluessel)).size, 1);
+  assert.equal(Buffer.from(beide[0].schluessel, 'base64url').length, 65);
+});
+await pruefe('Geräte: nur https, abmelden nur das eigene, Kontowechsel', async () => {
+  const g = { was: 'anmelden', endpunkt: 'https://push.example/x', p256dh: 'a', auth: 'b' };
+  assert.equal(await code(() => anna.rufe('push', { ...g, endpunkt: adresse('x') })), 'functions/invalid-argument');
+  await anna.rufe('push', g);
+  await bert.rufe('push', { was: 'abmelden', endpunkt: g.endpunkt });
+  assert.equal(await geraete(anna), 1);
+  await bert.rufe('push', g);
+  assert.deepEqual([await geraete(anna), await geraete(bert)], [0, 1]);
+  await bert.rufe('push', { was: 'abmelden', endpunkt: g.endpunkt });
+  assert.equal(await geraete(bert), 0);
+});
+const kennung = (e) => createHash('sha256').update(e).digest('hex');
+for (const n of ['g1', 'g2']) await D.collection('geraete').doc(kennung(adresse(n))).set({ uid: anna.ich, endpunkt: adresse(n), p256dh: b64(oeffentlich), auth: b64(geheim) });
+await pruefe('fällig heißt verschickt: an beide Geräte, einmal, lesbar nur dort', async () => {
+  await anna.rufe('plan', plan(['weg', 3600]));
+  await anna.rufe('plan', plan(['Zahnarzt – 10 Uhr', 3600, { body: 'ä'.repeat(3000), taskId: 'a' }]));
+  assert.equal(await verschicken(), 0);
+  await vorspulen(anna);
+  await Promise.all([verschicken(), verschicken()]);
+  await verschicken();
+  assert.deepEqual(post.map((p) => p.pfad).sort(), ['/g1', '/g2']);
+  const m = await entschluesseln(post[0].rumpf);
+  assert.deepEqual([m.title, m.tag, m.taskId, m.body.length], ['Zahnarzt – 10 Uhr', 'Zahnarzt – 10 Uhr', 'a', 400]);
+  assert.match(post[0].kopf.authorization, /^vapid t=.+, k=.+/);
+  assert.ok(!post[0].rumpf.includes('Zahnarzt'));
+});
+await pruefe('schon Verschicktes kommt mit dem nächsten Plan nicht noch einmal', async () => {
+  await anna.rufe('plan', plan(['Zahnarzt – 10 Uhr', 3600]));
+  const p = await planVon(anna);
+  assert.deepEqual([p.offen.length, p.naechste], [0, null]);
+});
+await pruefe('Dienst gestört: zurückgelegt, höchstens fünfmal. Gerät weg: vergessen', async () => {
+  status = 503;
+  await anna.rufe('plan', plan(['später', 3600]));
+  await vorspulen(anna);
+  await verschicken();
+  assert.equal((await planVon(anna)).offen[0]?.versuche, 1);
+  for (let i = 0; i < 4; i += 1) await verschicken();
+  assert.equal((await planVon(anna)).offen.length, 0);
+  status = 410;
+  await anna.rufe('plan', plan(['noch einer', 3600]));
+  await vorspulen(anna);
+  await verschicken();
+  assert.equal(await geraete(anna), 0);
+});
+await pruefe('ein übergroßer Plan verliert nur das Fernste', async () => {
+  await bert.rufe('plan', plan(...Array.from({ length: 1000 }, (_, i) => [`x${i}`, 3600 + i, { body: '😀'.repeat(400) }])));
+  const p = await planVon(bert);
+  assert.ok(p.offen.length > 300 && p.offen[0].tag === 'x0');
+});
+await pruefe('Konto gelöscht: alles mit ihm, und nur mit ihm', async () => {
+  await D.collection('geraete').doc('g3').set({ uid: anna.ich, endpunkt: 'https://x', p256dh: '', auth: '' });
+  await st.uploadBytes(bert.datei(`konten/${bert.ich}/bleibt`), new Uint8Array([1]));
+  const vorher = (await lies(bert)).length;
+  await nutzer.deleteUser(anna.ich);
+  assert.deepEqual(await aufraeumen(), [anna.ich]);
+  assert.equal((await D.collection(`konten/${anna.ich}/zeilen`).get()).size, 0);
+  assert.equal((await D.doc(`plaene/${anna.ich}`).get()).exists, false);
+  assert.equal(await geraete(anna), 0);
+  assert.equal((await eimerD.getFiles({ prefix: `konten/${anna.ich}/` }))[0].length, 0);
+  assert.equal((await lies(bert)).length, vorher);
+  assert.equal((await eimerD.getFiles({ prefix: `konten/${bert.ich}/` }))[0].length, 1);
+});
+await nutzer.deleteUser(bert.ich);
+await aufraeumen();
+await Promise.all([anna, bert, fremd].map((c) => deleteApp(c.app)));
+console.log(rot ? `\n${rot} rot` : '\nalles grün');
+process.exit(rot ? 1 : 0);

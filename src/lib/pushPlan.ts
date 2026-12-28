@@ -5,7 +5,7 @@
 // auch wenn sie längst geschlossen ist.
 import { getTaskRepository } from '@/data/index';
 import { alle } from '@/data/web/idb';
-import { supabase } from '@/data/web/server';
+import { rufen, server } from '@/data/web/server';
 import { planBauen, type Schlummer } from '@/lib/webMitteilungen';
 import { useSettings } from '@/theme/settings.store';
 
@@ -17,14 +17,13 @@ export const planVormerken = (): void => {
 
 /** Läuft am Ende jeder Abgleich-Runde — also nie mit veraltetem Bestand. */
 export async function planSenden(): Promise<void> {
-  if (!faellig || !supabase) return;
+  if (!faellig || !server) return;
   faellig = false;
   try {
     const plan = planBauen(await getTaskRepository().getAll(), await alle<Schlummer>('schlummer'), useSettings.getState(), new Date());
-    const { error } = await supabase.rpc('plan_setzen', {
-      p_plan: plan.slice(0, 1000).map(({ tag, at, ...inhalt }) => ({ tag, faellig: new Date(at).toISOString(), inhalt })),
+    await rufen('plan', {
+      plan: plan.slice(0, 1000).map(({ tag, at, ...inhalt }) => ({ tag, faellig: new Date(at).toISOString(), inhalt })),
     });
-    if (error) throw new Error(error.message);
   } catch (e) {
     faellig = true;
     throw e;

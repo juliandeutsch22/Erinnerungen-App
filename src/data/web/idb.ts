@@ -1,6 +1,6 @@
 // idb.ts — die Arbeitskopie der Web-App: IndexedDB im Browser.
 //
-// Der Bestand gehört dem Konto und liegt bei Supabase. Hier steht die Kopie,
+// Der Bestand gehört dem Konto und liegt bei Firebase. Hier steht die Kopie,
 // mit der die App arbeitet: sie ist sofort da und trägt auch ohne Netz. Jede
 // Änderung wird in DERSELBEN Transaktion im Ausgangskorb vermerkt — so kann
 // zwischen „gespeichert" und „zu übertragen" nichts verloren gehen. Übertragen

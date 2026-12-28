@@ -1,5 +1,5 @@
 // abgleich.ts — hält die Arbeitskopie im Browser und den Bestand des Kontos bei
-// Supabase gleich.
+// Firebase gleich.
 //
 // Eine Runde: holen, was andere Geräte geändert haben — schicken, was hier im
 // Ausgangskorb liegt — Dateien nachreichen. Erst holen, dann schicken: nur so
@@ -134,8 +134,8 @@ function vermerkeAendern(ids: string[], tun: (v: Vermerk) => Vermerk | null): Pr
   });
 }
 
-/** Postgres nimmt in Texten weder NUL noch halbe Emojis an — ein einziges
- *  solches Zeichen hielte sonst den ganzen Ausgangskorb auf. */
+/** Halbe Emojis (abgeschnittener Text) überstehen den Weg als UTF-8 nicht, und
+ *  NUL hat in Texten nichts verloren. */
 export const bereinigt = <T>(wert: T): T =>
   JSON.parse(
     JSON.stringify(wert, (_, w: unknown) =>

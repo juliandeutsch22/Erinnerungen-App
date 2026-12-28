@@ -23,7 +23,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  // Nur die eigenen Dateien. Supabase und der Assistent gehen unberührt durch.
+  // Nur die eigenen Dateien. Firebase und der Assistent gehen unberührt durch.
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   if (e.request.mode === 'navigate') {

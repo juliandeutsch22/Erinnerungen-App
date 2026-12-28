@@ -12,7 +12,7 @@ import { GlassPanel } from '@/components/GlassPanel';
 import { KontoFeld } from '@/components/KontoFeld';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
-import { anmelden, kontoStarten, linkAnfordern, nochmalLaden, passwortSetzen, useKonto } from '@/lib/konto.web';
+import { anmelden, kontoStarten, linkAnfordern, nochmalLaden, useKonto } from '@/lib/konto.web';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
 
@@ -25,11 +25,10 @@ export function KontoTor({ children }: { children: React.ReactNode }) {
   return (
     <Rahmen>
       {phase === 'anmelden' && <Anmeldung />}
-      {phase === 'passwort' && <NeuesPasswort />}
       {phase === 'fehlt' && (
         <Type variant="body" tone="text2">
-          Dieser Bau von Stoa kennt seinen Server nicht. Die Adresse gehört in EXPO_PUBLIC_SUPABASE_URL und
-          EXPO_PUBLIC_SUPABASE_ANON_KEY.
+          Dieser Bau von Stoa kennt seinen Server nicht. Die Angaben gehören in EXPO_PUBLIC_FIREBASE_API_KEY,
+          EXPO_PUBLIC_FIREBASE_PROJECT_ID und EXPO_PUBLIC_FIREBASE_BUCKET.
         </Type>
       )}
       {phase === 'laden' &&
@@ -80,11 +79,10 @@ function Meldung({ text }: { text: string | null }) {
 }
 
 function Anmeldung() {
-  const hinweis = useKonto((s) => s.hinweis);
   const [email, setEmail] = useState('');
   const [passwort, setPasswort] = useState('');
   const [vergessen, setVergessen] = useState(false);
-  const [meldung, setMeldung] = useState<string | null>(hinweis);
+  const [meldung, setMeldung] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const zweites = useRef<TextInput>(null);
   const bereit = email.includes('@') && (vergessen || passwort.length > 0) && !laeuft;
@@ -134,31 +132,6 @@ function Anmeldung() {
       >
         <Type variant="caption" tone="teal">{vergessen ? 'Zurück zur Anmeldung' : 'Passwort vergessen'}</Type>
       </PressableScale>
-    </View>
-  );
-}
-
-function NeuesPasswort() {
-  const konto = useKonto((s) => s.konto);
-  const [passwort, setPasswort] = useState('');
-  const [meldung, setMeldung] = useState<string | null>(null);
-  const [laeuft, setLaeuft] = useState(false);
-  const bereit = passwort.length >= PASSWORT_MIN && !laeuft;
-  const los = async () => {
-    if (!bereit) return;
-    setLaeuft(true);
-    setMeldung(await passwortSetzen(passwort));
-    setLaeuft(false);
-  };
-  return (
-    <View style={{ gap: Spacing.md }}>
-      <Type variant="heading">Neues Passwort</Type>
-      <Type variant="caption" tone="text3">Für {konto?.email}. Mindestens {PASSWORT_MIN} Zeichen.</Type>
-      <KontoFeld label="Neues Passwort" value={passwort} onChangeText={setPasswort} secureTextEntry autoComplete="new-password" autoFocus onSubmitEditing={() => void los()} />
-      <Meldung text={meldung} />
-      <GlassButton accessibilityLabel="Passwort sichern" disabled={!bereit} onPress={() => void los()}>
-        <Type variant="label" style={{ color: '#FFFFFF' }}>{laeuft ? 'Einen Moment …' : 'Sichern und öffnen'}</Type>
-      </GlassButton>
     </View>
   );
 }

@@ -2175,31 +2175,40 @@ MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck.
 
 86. **Web-App mit Konto, Abgleich und Auslieferung** (v1.81.0). Betrifft NUR das
     Web; das iPhone bleibt lokal. Ersetzt aus §84/85: ZIP, `.htaccess`, „kein
-    Konto" und „Mitteilungen nur, solange offen".
-    · **Supabase ist die Quelle, IndexedDB die Arbeitskopie** (je Konto eine
+    Konto" und „Mitteilungen nur, solange offen". Zuerst auf Supabase gebaut
+    (siehe git), vor dem ersten Einsatz auf Firebase umgestellt: dort war kein
+    Gratis-Projekt mehr frei.
+    · **Firestore ist die Quelle, IndexedDB die Arbeitskopie** (je Konto eine
       eigene Datenbank `stoa-<id>`). Jede Änderung landet in derselben
       Transaktion im Ausgangskorb (`ausgang`), `abgleich.ts` trägt sie hinüber.
-      Wer eine neue Ablage anlegt: in `idb.ts` UND in der Prüfliste der Tabelle
-      `zeilen` (neue Migration) — sonst lehnt der Server sie ab.
-    · **Zusammengeführt wird feldweise auf dem Server** (`aendern`). Fließtext,
+      Wer eine neue Ablage anlegt: `ABLAGEN` in `idb.ts` UND in
+      `functions/src/bestand.ts` — `pruefen:server` vergleicht beide.
+    · **Zusammengeführt wird feldweise auf dem Server** (`bestand.ts`). Fließtext,
       den zwei Geräte zugleich geändert haben, behält beide Fassungen. Löschen
       gewinnt gegen Ändern, Neuanlegen gegen Löschen.
-    · **Geschrieben wird nur über `aendern`**, nie direkt in `zeilen`: der
+    · **Geschrieben wird nur über die Function `aendern`**, nie direkt: der
       Stand-Zähler darf keine Lücke haben, sonst übersieht ein Gerät etwas.
+    · Inhalte liegen als JSON-Text (Firestore kann keine Listen in Listen),
+      ab 700 KB gepackt (ein Dokument fasst 1 MB).
+    · **Lesen immer mit `getDocsFromServer`.** `getDocs` antwortet offline still
+      mit „nichts da".
     · **Dateien gehen vor den Einträgen hinüber**, die auf sie zeigen, und kommen
-      erst auf Abruf herunter.
-    · **Mitteilungen:** Die App rechnet den Plan (60 Tage) und legt ihn ab; ein
-      Cron-Auftrag verschickt jede Minute über die Edge Function. Das VAPID-Paar
-      erzeugt sie beim ersten Aufruf selbst.
+      erst auf Abruf herunter. Der Eimer braucht dafür CORS (setzt
+      `firebase-einstellen.mjs`; der Emulator merkt nicht, wenn es fehlt).
+    · **Mitteilungen:** Die App rechnet den Plan (60 Tage) und legt ihn ab, EIN
+      Dokument je Konto; `mitteilungen` verschickt jede Minute. Das
+      VAPID-Paar entsteht beim ersten Aufruf selbst.
     · **`networkMode: 'always'`** im QueryClient ist Pflicht: die Vorgabe hält
       offline jede Mutation zurück.
     · **Der Gemini-Schlüssel** verlässt das Gerät nicht (`einstellungenKonto.ts`).
-    · **Registrierung:** aus per `anmeldung-einstellen.mjs`, bei jeder
-      Auslieferung gesetzt und nachgeprüft. `config.toml` gilt nur örtlich.
+    · **Registrierung:** aus, bei jeder Auslieferung gesetzt und durch einen
+      echten Versuch nachgeprüft. Der Emulator kennt den Schalter NICHT — dort
+      gelingt `signUp` immer.
+    · Wird ein Nutzer in der Konsole gelöscht, räumt `nachtputz` seinen Bestand.
     · **Harnisch:** jeder Browser-Kontext braucht ein eigenes Testkonto — geteilt
       gleichen sie sich gegenseitig ab, und die Proben werden wahllos rot.
     · Offen: Safari/iPhone (Push dort nur vom Home-Bildschirm aus), der erste
-      Lauf gegen das echte Supabase- und Firebase-Projekt.
+      Lauf gegen das echte Firebase-Projekt.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

@@ -1,6 +1,6 @@
 // Zwei Geräte, ein Konto: der Abgleich gegen einen nachgebauten Server, der
-// sich verhält wie `aendern` in der Migration (gegen die echte Datenbank prüft
-// scripts/supabase-pruefen.mjs).
+// sich verhält wie functions/src/bestand.ts (gegen den echten prüft
+// scripts/server-pruefen.mjs).
 import 'fake-indexeddb/auto';
 
 import type { JournalEntry } from '../JournalRepository';
@@ -259,7 +259,7 @@ it('ohne Konto wird nichts vermerkt', async () => {
   expect(await alle<Vermerk>('ausgang')).toEqual([]);
 });
 
-it('Zeichen, die Postgres nicht annimmt, halten nichts auf', () => {
+it('Zeichen, die den Weg nicht überstehen, halten nichts auf', () => {
   expect(bereinigt({ a: 'x\0y', b: ['\uD83D', '😀'] })).toEqual({ a: 'xy', b: ['\uFFFD', '😀'] });
 });
 

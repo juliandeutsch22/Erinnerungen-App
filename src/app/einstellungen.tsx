@@ -116,7 +116,7 @@ export default function EinstellungenScreen() {
   const [showJsonImport, setShowJsonImport] = useState(false);
   const [confirmImport, setConfirmImport] = useState(false);
   const [mitteilungen, setMitteilungen] = useState(mitteilungsStand);
-  const [push, setPush] = useState<PushStand>('an');
+  const [push, setPush] = useState<PushStand | null>(null);
   useEffect(() => {
     if (web && mitteilungsStand() === 'erlaubt') void pushEinrichten().then(setPush);
   }, []);
@@ -367,9 +367,13 @@ export default function EinstellungenScreen() {
                   ? 'Dieser Browser zeigt keine Mitteilungen. Am iPhone geht es, sobald Stoa auf dem Home-Bildschirm liegt.'
                   : mitteilungen === 'gesperrt'
                     ? 'Mitteilungen sind für diese Seite gesperrt — das lässt sich in den Einstellungen des Browsers ändern.'
-                    : mitteilungen === 'offen' || push === 'an'
-                        ? 'Erinnerungen kommen auf dieses Gerät, auch wenn Stoa geschlossen ist.'
-                      : 'Dieser Browser ließ sich nicht für Mitteilungen anmelden. Stoa meldet sich hier nur, solange es offen ist — beim nächsten Öffnen versucht es das erneut.'}
+                    : mitteilungen === 'offen'
+                      ? 'Erlaubst du sie, kommen Erinnerungen auf dieses Gerät, auch wenn Stoa geschlossen ist.'
+                      : push === null
+                        ? 'Dieses Gerät wird angemeldet …'
+                        : push === 'an'
+                          ? 'Erinnerungen kommen auf dieses Gerät, auch wenn Stoa geschlossen ist.'
+                          : 'Dieser Browser ließ sich nicht für Mitteilungen anmelden. Stoa meldet sich hier nur, solange es offen ist — beim nächsten Öffnen versucht es das erneut.'}
               </Type>
               {mitteilungen === 'offen' && (
                 <GlassButton

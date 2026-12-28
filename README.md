@@ -2,7 +2,7 @@
 
 Persönliche Erinnerungen-App im Cairn-Design (Liquid Glass, Teal/Indigo) —
 am iPhone alles lokal ohne Konto; als Web-App hinter einer Anmeldung, mit
-Supabase als Speicher.
+Firebase als Speicher.
 
 Fahrplan: [FAHRPLAN_ERINNERUNGEN_APP.md](./FAHRPLAN_ERINNERUNGEN_APP.md)
 
@@ -19,7 +19,7 @@ npm test           # Jest (Parser, Wiederholungs-Logik)
 ## Stack
 
 Expo SDK 56 · TypeScript strict · expo-router · expo-sqlite (Repository-Pattern,
-im Web IndexedDB als Arbeitskopie von Supabase) · TanStack Query · zustand ·
+im Web IndexedDB als Arbeitskopie von Firestore) · TanStack Query · zustand ·
 expo-notifications (iPhone, lokal) · Web Push (Browser).
 
 ## Als Web-App

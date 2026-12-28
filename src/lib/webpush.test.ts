@@ -1,6 +1,6 @@
 /** @jest-environment node */
 // Das Beispiel aus RFC 8291, Anhang A: gleiche Eingaben, gleiche Bytes.
-import { ausB64, schluesselpaarErzeugen, verschluesseln, zuB64 } from '../../supabase/functions/mitteilungen/webpush';
+import { ausB64, schluesselpaarErzeugen, verschluesseln, zuB64 } from '../../functions/src/webpush';
 
 const p256 = { name: 'ECDH', namedCurve: 'P-256' } as const;
 const g = {

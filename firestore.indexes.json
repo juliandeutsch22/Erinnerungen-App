@@ -1,0 +1,9 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "zeilen", "fieldPath": "daten", "indexes": [] },
+    { "collectionGroup": "zeilen", "fieldPath": "gz", "indexes": [] },
+    { "collectionGroup": "plaene", "fieldPath": "offen", "indexes": [] },
+    { "collectionGroup": "plaene", "fieldPath": "gesendet", "indexes": [] }
+  ]
+}

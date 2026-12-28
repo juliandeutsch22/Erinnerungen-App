@@ -1,10 +1,10 @@
 // web-bauen.mjs — baut die Web-App zum Ausliefern: `npm run build:web`.
 //
-//  1. expo export → dist/ (mit EXPO_PUBLIC_SUPABASE_* aus .env oder dem Ablauf)
+//  1. expo export → dist/ (mit EXPO_PUBLIC_FIREBASE_* aus .env.local oder dem Ablauf)
 //  2. dist/sw.js mit der Liste genau dieser Dateien (Offline-Betrieb)
 //  3. dist/fassung.txt — womit der Ablauf prüft, ob die Fassung live ist
 //  4. firebase.auslieferung.json — firebase.json, in der Inhaltsregel nur das
-//     eigene Supabase-Projekt statt aller
+//     eigene Projekt statt aller
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -16,21 +16,6 @@ const dist = join(wurzel, 'dist');
 
 // Dieselbe .env, die Expo beim Bauen liest — in der CI gibt es keine.
 if (existsSync(join(wurzel, '.env.local'))) process.loadEnvFile(join(wurzel, '.env.local'));
-
-// Der Schlüssel landet lesbar im Bundle. Mit dem Dienstschlüssel stünden alle
-// Konten offen — lieber gar nicht bauen.
-const schluessel = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
-const rolle = () => {
-  try {
-    return JSON.parse(Buffer.from(schluessel.split('.')[1], 'base64url').toString()).role;
-  } catch {
-    return null;
-  }
-};
-if (schluessel && !schluessel.startsWith('sb_publishable_') && rolle() !== 'anon') {
-  console.error('EXPO_PUBLIC_SUPABASE_ANON_KEY ist nicht der öffentliche Schlüssel (anon / publishable). Abgebrochen.');
-  process.exit(1);
-}
 
 execFileSync('npx', ['expo', 'export', '--platform', 'web', '--clear'], { cwd: wurzel, stdio: 'inherit', shell: process.platform === 'win32' });
 
@@ -68,12 +53,13 @@ const commit = (process.env.GITHUB_SHA ?? 'lokal').slice(0, 7);
 const { expo } = JSON.parse(readFileSync(join(wurzel, 'app.json'), 'utf8'));
 writeFileSync(join(dist, 'fassung.txt'), `${commit} · Stoa ${expo.version} · ${version}\n`);
 
-const adresse = process.env.EXPO_PUBLIC_SUPABASE_URL;
-if (adresse) {
-  const { host, origin, protocol } = new URL(adresse);
-  const regel = readFileSync(join(wurzel, 'firebase.json'), 'utf8')
-    .replaceAll('https://*.supabase.co', origin)
-    .replaceAll('wss://*.supabase.co', `${protocol === 'https:' ? 'wss' : 'ws'}://${host}`);
+const projekt = process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID;
+if (projekt) {
+  const eigen = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR === '1' ? ' http://127.0.0.1:* ws://127.0.0.1:*' : '';
+  const regel = readFileSync(join(wurzel, 'firebase.json'), 'utf8').replaceAll(
+    'https://*.cloudfunctions.net',
+    `https://europe-west3-${projekt}.cloudfunctions.net${eigen}`,
+  );
   writeFileSync(join(wurzel, 'firebase.auslieferung.json'), regel);
 }
-console.log(`\nFertig: dist/ (${dateien.length} Dateien, Stand ${version})${adresse ? '' : '\nOhne EXPO_PUBLIC_SUPABASE_URL gebaut — diese Fassung kennt keinen Server.'}`);
+console.log(`\nFertig: dist/ (${dateien.length} Dateien, Stand ${version})${projekt ? '' : '\nOhne EXPO_PUBLIC_FIREBASE_* gebaut — diese Fassung kennt keinen Server.'}`);

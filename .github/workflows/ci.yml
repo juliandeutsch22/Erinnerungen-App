@@ -1,5 +1,5 @@
-# CI — Typen, Lint, Tests, Web-Bau und die Serverseite gegen eine echte
-# Datenbank. Läuft bei Pull Requests von selbst; auf main ruft sie der Ablauf
+# CI — Typen, Lint, Tests, Web-Bau und die Serverseite gegen den
+# Firebase-Emulator. Läuft bei Pull Requests von selbst; auf main ruft sie der Ablauf
 # „Web-App" auf (web.yml), der danach ausliefert. Nicht auf jedem Branch-Push —
 # das spart Actions-Minuten.
 name: CI
@@ -34,23 +34,19 @@ jobs:
         run: npm run build:web
 
   server:
-    name: Datenbank von null an, mit allen Prüfungen
+    name: Zugriffsregeln und Functions
     runs-on: ubuntu-latest
     steps:
-      # Die Ports liegen in dem Bereich, aus dem Linux ausgehende Verbindungen
-      # bedient; beim Laden der Images kann eine davon sie besetzen.
-      - name: Ports des Stapels freihalten
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
       - run: npm ci
-      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
-        with:
-          version: 2.119.0
-      - name: Stapel starten (spielt alle Migrationen ein)
-        run: supabase start
+      - run: npm ci --prefix functions
+      # Der Emulator braucht Java 21; auf dem Runner liegt es bereit.
       - name: Zugriff, Zusammenführen, Mitteilungen
-        run: npm run pruefen:supabase
+        run: JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" npm run pruefen:server

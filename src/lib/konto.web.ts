@@ -1,14 +1,15 @@
 // konto.web.ts — Anmeldung der Web-App und was daran hängt.
 //
-// Registrieren gibt es nicht. Konten legt der Betreiber im Supabase-Dashboard
-// an; dort ist die Registrierung abgeschaltet (scripts/anmeldung-einstellen.mjs).
+// Registrieren gibt es nicht. Konten legt der Betreiber in der Firebase-Konsole
+// an; die Registrierung ist abgeschaltet (scripts/firebase-einstellen.mjs).
+import { EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updatePassword } from 'firebase/auth';
 import { create } from 'zustand';
 
 import { rundeAllein, kopieVollstaendig, useAbgleich } from '@/data/web/abgleich';
 import { altbestandUebernehmen } from '@/data/web/altbestand';
 import { beiVermerk, kontoVergessen, setzeKonto } from '@/data/web/idb';
-import { server, supabase } from '@/data/web/server';
-import { ServerFehler, SITZUNG_KEY } from '@/data/web/serverTyp';
+import { auth, beiNeuemStand, server, sitzungDa } from '@/data/web/server.web';
+import { ServerFehler } from '@/data/web/serverTyp';
 import { einstellungenVerbinden } from '@/lib/einstellungenKonto';
 import { planSenden } from '@/lib/pushPlan';
 import { pushAbmelden, pushEinrichten } from '@/lib/push';
@@ -17,30 +18,21 @@ import { melde } from '@/lib/undo';
 export type Konto = { id: string; email: string };
 type Phase =
   | 'start'
-  | 'fehlt' // gebaut ohne Supabase-Adresse
+  | 'fehlt' // gebaut ohne Firebase-Projekt
   | 'anmelden'
-  | 'passwort' // über eine Einladung oder „Passwort vergessen" gekommen
   | 'laden' // erstes Mal auf diesem Gerät: der Bestand kommt
   | 'offen';
-export const useKonto = create<{ phase: Phase; konto: Konto | null; hinweis: string | null; ladeFehler: 'netz' | 'speicher' | null }>(() => ({
+export const useKonto = create<{ phase: Phase; konto: Konto | null; ladeFehler: 'netz' | 'speicher' | null }>(() => ({
   phase: 'start',
   konto: null,
-  hinweis: null,
   ladeFehler: null,
 }));
 
 const KONTO_KEY = 'stoa.konto';
 
-// Links aus den Mails tragen ihre Angaben hinter dem #. Der Client räumt sie
-// gleich weg, deshalb hier zuerst lesen.
-const ausLink = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.hash.slice(1));
-const linkArt = ausLink.get('type');
-const linkFehler = ausLink.get('error_description');
-let passwortNoetig = linkArt === 'recovery' || linkArt === 'invite';
-
 function gemerktesKonto(): Konto | null {
   try {
-    return localStorage.getItem(SITZUNG_KEY) ? (JSON.parse(localStorage.getItem(KONTO_KEY) ?? 'null') as Konto | null) : null;
+    return sitzungDa() ? (JSON.parse(localStorage.getItem(KONTO_KEY) ?? 'null') as Konto | null) : null;
   } catch {
     return null;
   }
@@ -48,7 +40,7 @@ function gemerktesKonto(): Konto | null {
 
 /** Alles, was dieser Browser sonst noch von jemandem weiß. */
 function spurenLoeschen(): void {
-  for (const k of Object.keys(localStorage)) if (/^(stille|stoa)\./.test(k) && k !== SITZUNG_KEY) localStorage.removeItem(k);
+  for (const k of Object.keys(localStorage)) if (/^(stille|stoa)\./.test(k)) localStorage.removeItem(k);
 }
 
 // ─── Abgleich im Takt ───────────────────────────────────────────────────────
@@ -85,7 +77,7 @@ function einmal(): Promise<void> {
       await planSenden();
       fehlversuche = 0;
     } catch (e) {
-      if (e instanceof ServerFehler && e.art === 'anmeldung') void supabase?.auth.refreshSession();
+      if (e instanceof ServerFehler && e.art === 'anmeldung') void auth?.currentUser?.getIdToken(true).catch(() => {});
       fehlversuche += 1;
       gleichAb(Math.min(5000 * 2 ** (fehlversuche - 1), 120_000));
     } finally {
@@ -120,12 +112,7 @@ function abgleichStarten(id: string): void {
   });
   // Ein anderes Gerät hat etwas geschickt: gleich holen. Fällt die Leitung aus,
   // fängt der Takt es auf.
-  supabase
-    ?.channel('staende')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'staende', filter: `user_id=eq.${id}` }, () => gleichAb(150))
-    .subscribe((stand) => {
-      if (stand === 'SUBSCRIBED') gleichAb(150);
-    });
+  beiNeuemStand(id, () => gleichAb(150));
   setInterval(wach, TAKT_MS);
 }
 
@@ -163,7 +150,7 @@ async function oeffnen(konto: Konto): Promise<void> {
     useKonto.setState({ phase: 'laden', konto, ladeFehler: e instanceof ServerFehler ? 'netz' : 'speicher' });
     return;
   }
-  useKonto.setState({ phase: 'offen', konto, hinweis: null });
+  useKonto.setState({ phase: 'offen', konto });
   if (n > 0) melde(n === 1 ? 'Ein Eintrag aus diesem Browser liegt jetzt in deinem Konto.' : `${n} Einträge aus diesem Browser liegen jetzt in deinem Konto.`);
   abgleichStarten(konto.id);
   gleichAb();
@@ -179,76 +166,62 @@ let gestartet = false;
 export function kontoStarten(): void {
   if (gestartet) return;
   gestartet = true;
-  if (!supabase) {
+  if (!auth) {
     useKonto.setState({ phase: 'fehlt' });
     return;
   }
-  if (linkFehler) useKonto.setState({ hinweis: 'Dieser Link gilt nicht mehr. Fordere einen neuen an.' });
-
-  supabase.auth.onAuthStateChange((ereignis, sitzung) => {
-    if (ereignis === 'PASSWORD_RECOVERY') passwortNoetig = true;
-    if (ereignis === 'SIGNED_OUT') {
-      // Abgemeldet — hier, in einem anderen Tab, oder weil das Konto weg ist.
-      if (oeffnet || useKonto.getState().phase !== 'anmelden') window.location.replace('/');
-      return;
-    }
-    if (sitzung) {
-      const konto = { id: sitzung.user.id, email: sitzung.user.email ?? '' };
-      if (passwortNoetig) useKonto.setState({ phase: 'passwort', konto });
-      // Nicht im Rückruf selbst: der Client hält dabei seine eigene Sperre.
-      else setTimeout(() => void oeffnen(konto), 0);
-      return;
-    }
-    // Ohne Netz lässt sich ein abgelaufenes Token nicht erneuern — die Sitzung
-    // liegt aber noch da, und dann gilt sie (der Server prüft ohnehin selbst).
-    if (!gemerktesKonto()) useKonto.setState({ phase: 'anmelden' });
+  // Auch ohne Netz: der Client behält die Sitzung und meldet sie. `null` heißt,
+  // dass es wirklich keine gibt — abgemeldet (hier oder in einem anderen Tab),
+  // gesperrt, gelöscht oder das Passwort anderswo geändert.
+  onAuthStateChanged(auth, (nutzer) => {
+    if (nutzer) void oeffnen({ id: nutzer.uid, email: nutzer.email ?? '' });
+    else if (oeffnet) window.location.replace('/');
+    else useKonto.setState({ phase: 'anmelden' });
   });
 
   // Schon einmal hier gewesen: nicht auf das Netz warten.
   const gemerkt = gemerktesKonto();
-  if (gemerkt && !passwortNoetig) void oeffnen(gemerkt);
+  if (gemerkt) void oeffnen(gemerkt);
 }
 
 // ─── Was die Masken rufen ───────────────────────────────────────────────────
 
-function lesbar(e: { message: string; status?: number; code?: string }): string {
-  if (e.code === 'invalid_credentials') return 'E-Mail oder Passwort stimmt nicht.';
-  if (e.code === 'user_banned') return 'Dieses Konto ist gesperrt.';
-  if (e.code === 'email_not_confirmed') return 'Dieses Konto ist noch nicht bestätigt.';
-  if (e.code === 'same_password') return 'Das ist schon dein Passwort.';
-  if (e.code === 'weak_password') return 'Das Passwort ist zu schwach — nimm ein längeres.';
-  if (e.status === 429) return 'Zu viele Versuche. Warte ein paar Minuten.';
+function lesbar(e: unknown): string {
+  const code = (e as { code?: string }).code ?? '';
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email|missing-email/.test(code)) return 'E-Mail oder Passwort stimmt nicht.';
+  if (code === 'auth/user-disabled') return 'Dieses Konto ist gesperrt.';
+  if (/weak-password|password-does-not-meet/.test(code)) return 'Das Passwort ist zu schwach — nimm ein längeres.';
+  if (code === 'auth/too-many-requests') return 'Zu viele Versuche. Warte ein paar Minuten.';
   return 'Der Server ist gerade nicht erreichbar.';
 }
 
 /** null = geschafft, sonst der Satz für die Maske. */
-export async function anmelden(email: string, passwort: string): Promise<string | null> {
-  const { error } = (await supabase?.auth.signInWithPassword({ email: email.trim(), password: passwort })) ?? { error: null };
-  return error ? lesbar(error) : null;
-}
-
-export async function linkAnfordern(email: string): Promise<string | null> {
-  const { error } = (await supabase?.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/` })) ?? { error: null };
-  return error ? lesbar(error) : null;
-}
-
-export async function passwortSetzen(neu: string): Promise<string | null> {
-  const { data, error } = (await supabase?.auth.updateUser({ password: neu })) ?? { data: null, error: null };
-  if (error) return lesbar(error);
-  if (passwortNoetig && data?.user) {
-    passwortNoetig = false;
-    void oeffnen({ id: data.user.id, email: data.user.email ?? '' });
+async function versuche(tun: () => Promise<unknown>): Promise<string | null> {
+  try {
+    await tun();
+    return null;
+  } catch (e) {
+    return lesbar(e);
   }
-  return null;
 }
+
+export const anmelden = async (email: string, passwort: string): Promise<string | null> =>
+  auth && versuche(() => signInWithEmailAndPassword(auth!, email.trim(), passwort));
+
+/** Das neue Passwort setzt man auf der Seite hinter dem Link (von Firebase). */
+export const linkAnfordern = async (email: string): Promise<string | null> => {
+  const fehler = auth && (await versuche(() => sendPasswordResetEmail(auth!, email.trim(), { url: `${window.location.origin}/` })));
+  // Ob es das Konto gibt, erfährt hier niemand.
+  return fehler === 'E-Mail oder Passwort stimmt nicht.' ? null : fehler;
+};
 
 /** Ändern verlangt das bisherige Passwort — ein offener Browser genügt nicht. */
 export async function passwortAendern(alt: string, neu: string): Promise<string | null> {
-  const email = useKonto.getState().konto?.email;
-  if (!email) return 'Der Server ist gerade nicht erreichbar.';
-  const falsch = await anmelden(email, alt);
+  const ich = auth?.currentUser;
+  if (!ich?.email) return 'Der Server ist gerade nicht erreichbar.';
+  const falsch = await versuche(() => reauthenticateWithCredential(ich, EmailAuthProvider.credential(ich.email!, alt)));
   if (falsch) return falsch === 'E-Mail oder Passwort stimmt nicht.' ? 'Das bisherige Passwort stimmt nicht.' : falsch;
-  return passwortSetzen(neu);
+  return versuche(() => updatePassword(ich, neu));
 }
 
 /** Bringt Offenes noch hinüber. Bleibt etwas liegen, nennt es die Zahl und
@@ -262,10 +235,7 @@ export async function abmelden(trotzdem = false): Promise<number> {
   await pushAbmelden().catch(() => {});
   await kontoVergessen().catch(() => {});
   spurenLoeschen();
-  // Löst SIGNED_OUT aus; die Seite lädt dann neu.
-  await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
-  // Ohne Netz behält der Client die Sitzung; abgemeldet ist trotzdem abgemeldet.
-  localStorage.removeItem(SITZUNG_KEY);
+  if (auth) await signOut(auth).catch(() => {});
   window.location.replace('/');
   return 0;
 }

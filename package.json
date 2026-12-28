@@ -5,7 +5,6 @@
   "dependencies": {
     "@expo-google-fonts/cormorant-garamond": "^0.4.1",
     "@react-native-community/datetimepicker": "9.1.0",
-    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.101.2",
     "expo": "~56.0.12",
     "expo-blur": "~56.0.3",
@@ -30,6 +29,7 @@
     "expo-sqlite": "~56.0.5",
     "expo-status-bar": "~56.0.4",
     "expo-system-ui": "~56.0.5",
+    "firebase": "^13.5.1",
     "lucide-react-native": "^1.22.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -64,12 +64,18 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "pruefen:supabase": "node scripts/supabase-pruefen.mjs"
+    "server": "npm --prefix functions run build && npx --yes firebase-tools@15.37.0 emulators:start --project demo-stoa",
+    "pruefen:server": "npm --prefix functions run build && npx --yes firebase-tools@15.37.0 emulators:exec --project demo-stoa --only auth,firestore,functions,storage \"node scripts/server-pruefen.mjs\""
   },
   "jest": {
     "preset": "jest-expo",
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|lucide-react-native|@tanstack/.*|zustand))"
+    ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/functions/node_modules",
+      "<rootDir>/functions/lib",
+      "<rootDir>/functions/package.json"
     ]
   },
   "private": true

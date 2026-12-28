@@ -1,5 +1,5 @@
 // push.web.ts — dieser Browser darf vom Server geweckt werden.
-import { supabase } from '@/data/web/server';
+import { rufen, server } from '@/data/web/server';
 import { mitteilungsStand, setzeUeberServer } from '@/lib/webMitteilungen';
 
 export type PushStand = 'an' | 'aus';
@@ -17,20 +17,18 @@ const registrierung = async (): Promise<ServiceWorkerRegistration | null> => {
  *  ein Gerät, das der Server vergessen hat, meldet sich so wieder an. */
 export async function pushEinrichten(): Promise<PushStand> {
   try {
-    if (mitteilungsStand() !== 'erlaubt' || !supabase) return 'aus';
+    if (mitteilungsStand() !== 'erlaubt' || !server) return 'aus';
     const reg = await registrierung();
     if (!reg) return 'aus';
-    const { data, error } = await supabase.functions.invoke<{ schluessel: string }>('mitteilungen', { body: {} });
-    if (error || !data) throw new Error('kein Schlüssel');
+    const { schluessel } = await rufen<{ schluessel: string }>('push', { was: 'schluessel' });
     let abo = await reg.pushManager.getSubscription();
-    if (abo && alsText(abo.options.applicationServerKey) !== data.schluessel) {
+    if (abo && alsText(abo.options.applicationServerKey) !== schluessel) {
       await abo.unsubscribe();
       abo = null;
     }
-    abo ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data.schluessel });
+    abo ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: schluessel });
     const { endpoint, keys } = abo.toJSON();
-    const { error: e2 } = await supabase.rpc('push_anmelden', { p_endpunkt: endpoint, p_p256dh: keys?.p256dh, p_auth: keys?.auth });
-    if (e2) throw new Error(e2.message);
+    await rufen('push', { was: 'anmelden', endpunkt: endpoint, p256dh: keys?.p256dh, auth: keys?.auth });
     setzeUeberServer(true);
     return 'an';
   } catch {
@@ -43,6 +41,8 @@ export async function pushEinrichten(): Promise<PushStand> {
 export async function pushAbmelden(): Promise<void> {
   const abo = await (await registrierung())?.pushManager.getSubscription();
   if (!abo) return;
-  await supabase?.rpc('push_abmelden', { p_endpunkt: abo.endpoint });
+  // Ohne Netz bleibt das Gerät beim Server stehen; das Abo hier ist trotzdem
+  // weg, und der nächste Versand räumt es dort ab.
+  await rufen('push', { was: 'abmelden', endpunkt: abo.endpoint }).catch(() => {});
   await abo.unsubscribe();
 }

@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Fotos, Dokumente, Sicherungen: nur der eigene Ordner, höchstens 50 MB.
+    match /konten/{uid}/{datei=**} {
+      allow read, delete: if request.auth.uid == uid;
+      allow create, update: if request.auth.uid == uid && request.resource.size <= 50 * 1024 * 1024;
+    }
+  }
+}

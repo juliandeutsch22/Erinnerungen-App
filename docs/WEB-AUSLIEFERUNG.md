@@ -1,101 +1,88 @@
 # Web-App ausliefern
 
 Jeder Push auf `main` startet den Ablauf **Web-App** (`.github/workflows/web.yml`):
-prüfen → Datenbank und Funktionen einspielen → App bauen und auf Firebase
-Hosting stellen → nachsehen, ob sie live ist. Scheitert ein Schritt, geht danach
-nichts live. Von Hand: *Actions → Web-App → Run workflow*.
+prüfen → Projekt einstellen → bauen → Regeln und Functions → App → nachsehen, ob
+sie live ist. Scheitert ein Schritt, geht danach nichts live. Von Hand:
+*Actions → Web-App → Run workflow*.
 
-| Was | Wo |
-|---|---|
-| Daten, Anmeldung, Dateien, Mitteilungen | Supabase, ein **eigenes** Projekt für Stoa |
-| Die Seite selbst | Firebase Hosting |
-| `stoa.senklot.at` | DNS bei World4you, zeigt auf Firebase |
+Alles liegt in einem eigenen Firebase-Projekt (Frankfurt, `europe-west3`):
+Anmeldung, Daten (Firestore), Dateien (Cloud Storage), Mitteilungen (Functions)
+und die Seite selbst (Hosting). World4you liefert nur die Adresse.
 
 ## Einmal einrichten
 
-### 1. Supabase
+### 1. Projekt anlegen
 
-1. Auf supabase.com ein **neues** Projekt anlegen (nicht das von Senklot — dort
-   liegen Kundendaten). Region in der EU, z. B. Frankfurt. Das
-   Datenbankpasswort aufheben.
-2. Drei Werte notieren:
-   - **Project Settings → General → Project ID**
-   - **Project Settings → API Keys:** der öffentliche Schlüssel (`anon` oder
-     `publishable`). Nie `service_role` oder `secret` — damit bricht der Bau ab.
-   - **Account → Access Tokens:** ein neues Token
+[Google Cloud Shell](https://shell.cloud.google.com) öffnen, einfügen, Enter:
 
-### 2. Firebase
+```bash
+curl -fsSLo anlegen.sh https://raw.githubusercontent.com/juliandeutsch22/Erinnerungen-App/main/scripts/firebase-anlegen.sh && bash anlegen.sh
+```
 
-1. Auf console.firebase.google.com ein Projekt anlegen und **Hosting** einmal
-   öffnen („Jetzt starten", die Schritte durchklicken genügt).
-2. In der Google-Cloud-Konsole unter *IAM & Verwaltung → Dienstkonten* ein Konto
-   mit der Rolle **Firebase Hosting-Administrator** anlegen und einen Schlüssel
-   als JSON herunterladen.
+Das Skript legt Projekt, Dienstkonto, Rechte und eine Budgetwarnung an und lädt
+`stoa-dienstkonto.json` herunter. Es fragt nur, über welches Abrechnungskonto
+gerechnet wird — eines muss es geben (mit Kreditkarte), sonst erlaubt Google
+weder Dateien noch Functions.
 
-### 3. GitHub
+### 2. GitHub
 
-*Settings → Secrets and variables → Actions → New repository secret:*
-
-| Secret | Inhalt |
-|---|---|
-| `SUPABASE_PROJECT_REF` | Project ID |
-| `SUPABASE_ANON_KEY` | öffentlicher Schlüssel |
-| `SUPABASE_ACCESS_TOKEN` | Access Token |
-| `SUPABASE_DB_PASSWORD` | Datenbankpasswort |
-| `FIREBASE_SERVICE_ACCOUNT` | ganzer Inhalt der JSON-Datei |
-
-Strenger geht es mit Umgebungen (*Settings → Environments*, beide nur für
-`main`): `supabase-produktion` bekommt die vier Supabase-Werte, `production` das
-Dienstkonto und dazu noch einmal `SUPABASE_PROJECT_REF` und `SUPABASE_ANON_KEY`.
+*Settings → Secrets and variables → Actions → New repository secret*:
+`FIREBASE_SERVICE_ACCOUNT` mit dem **ganzen Inhalt** der Datei. Danach die Datei
+löschen: wer sie hat, kommt an alles.
 
 Läuft die App unter einer anderen Adresse als `https://stoa.senklot.at`, gehört
 sie als **Variable** (nicht Secret) `STOA_ADRESSE` dazu.
 
+### 3. Ausliefern
+
+*Actions → Web-App → Run workflow* (oder ein Push auf `main`). Der erste Lauf
+richtet Datenbank, Speicher und Anmeldung ein. Danach läuft die App unter
+`https://<projekt>.web.app`.
+
 ### 4. Adresse
 
-Firebase → *Hosting → Benutzerdefinierte Domain hinzufügen* → `stoa.senklot.at`.
-Die angezeigten Einträge bei World4you unter *DNS* von `senklot.at` für den
-Namen `stoa` eintragen; ein schon vorhandener A-, AAAA- oder CNAME-Eintrag für
-`stoa` muss weg. Die übrigen Einträge der Domain bleiben unberührt. Das
-Zertifikat stellt Firebase aus, das kann einige Stunden dauern. Bis dahin läuft
-die App unter `https://<firebase-projekt>.web.app` (Links aus Mails führen aber
-schon nach `stoa.senklot.at`).
+[Firebase-Konsole](https://console.firebase.google.com) → *Hosting →
+Benutzerdefinierte Domain hinzufügen* → `stoa.senklot.at`. Die angezeigten
+Einträge bei World4you unter *DNS* von `senklot.at` für den Namen `stoa`
+eintragen; ein schon vorhandener A-, AAAA- oder CNAME-Eintrag für `stoa` muss
+weg. Die übrigen Einträge der Domain bleiben unberührt. Das Zertifikat stellt
+Firebase aus, das kann einige Stunden dauern.
 
 ## Nutzer anlegen
 
-Supabase → *Authentication → Users → Add user → Create new user*: E-Mail und
-Passwort eintragen, **Auto Confirm User** anhaken. Das Passwort ändert die
-Person danach in Stoa unter *Einstellungen → Konto*.
+Firebase-Konsole → *Authentication → Users → Nutzer hinzufügen*: E-Mail und ein
+Passwort mit mindestens acht Zeichen. Das Passwort ändert die Person danach in
+Stoa unter *Einstellungen → Konto* oder über „Passwort vergessen" — die Mail
+dazu verschickt Firebase von selbst (sie landet anfangs gern im Spam).
 
 Registrieren kann sich niemand. Der Ablauf schaltet das bei jeder Auslieferung
-ab und bricht ab, wenn es danach noch offen ist.
+ab, versucht es dann selbst und bricht ab, wenn es gelingt.
 
-**Damit „Passwort vergessen" und Einladungen ankommen**, braucht Supabase ein
-eigenes Postfach: *Authentication → Emails → SMTP Settings*, zum Beispiel mit
-einem Postfach bei World4you. Ohne das verschickt Supabase nur wenige Mails und
-nur an Mitglieder des Supabase-Teams. Dort lassen sich auch die (englischen)
-Mailtexte ändern.
-
-Löschen: zuerst unter *Storage → dateien* den Ordner mit der Kennung der Person,
-dann den Nutzer. Alles Übrige geht mit ihm.
+Löschen: denselben Nutzer in der Konsole löschen. Sein Bestand und seine Dateien
+gehen in der folgenden Nacht von selbst mit.
 
 ## Gut zu wissen
 
-- **Gratis-Tarif von Supabase:** hält das Projekt nach einer Woche ohne Nutzung
-  an (im Dashboard wieder starten), 1 GB Dateien, 50 MB je Datei, und **keine
-  Sicherungen der Datenbank**. Stoas eigene Backups liegen im selben Projekt;
-  ab und zu ein Backup herunterladen bleibt sinnvoll.
+- **Kosten:** Gratis sind unter anderem 1 GB Datenbank, täglich 50.000 Lese- und
+  20.000 Schreibvorgänge und 2 Mio. Function-Aufrufe im Monat (die Minutenuhr
+  braucht davon rund 45.000). Dateien kosten in der EU ab dem ersten Byte, das
+  sind Cent je GB und Monat. Die Budgetwarnung schickt Mails, sie **stoppt
+  nichts**.
+- **Sicherungen:** Die Datenbank wird täglich gesichert und sieben Tage
+  aufgehoben (nicht die Dateien). Stoas eigene Backups liegen im selben Projekt;
+  ab und zu eines herunterzuladen bleibt sinnvoll.
 - **Etwas ist schiefgegangen:** Firebase → *Hosting* → Versionsverlauf →
-  *Rollback* stellt die vorige App sofort wieder her. Die Datenbank geht nicht
-  zurück; Migrationen dürfen einer älteren App deshalb nie etwas wegnehmen.
-- **Eine Migration liegt einmal ein, für immer.** Nie eine alte Datei ändern,
-  immer eine neue mit späterem Zeitstempel.
+  *Rollback* stellt die vorige App sofort wieder her. Functions und Regeln gehen
+  dabei nicht zurück; sie dürfen einer älteren App deshalb nie etwas wegnehmen.
 
 ## Örtlich
 
+Braucht Java 21.
+
 ```bash
-npx supabase@2.119.0 start          # Docker nötig
-cp .env.example .env.local          # Schlüssel aus `npx supabase@2.119.0 status`
-npm run web
-npm run pruefen:supabase            # Zugriff, Zusammenführen, Mitteilungen
+npm install && npm install --prefix functions
+cp .env.example .env.local
+npm run server          # Firebase-Emulator
+npm run web             # Nutzer: http://127.0.0.1:9099 kennt jede Registrierung
+npm run pruefen:server  # Zugriff, Zusammenführen, Mitteilungen
 ```

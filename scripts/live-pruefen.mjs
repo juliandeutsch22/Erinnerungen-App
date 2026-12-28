@@ -1,15 +1,15 @@
 // live-pruefen.mjs — steht unter der Adresse wirklich die eben ausgelieferte
-// Fassung, und mit der Inhaltsregel, die nur unser Supabase-Projekt nennt?
+// Fassung, und mit der Inhaltsregel, die nur unser Projekt nennt?
 //
-//   node scripts/live-pruefen.mjs <Adresse> <Commit> [<Supabase-Adresse>]
+//   node scripts/live-pruefen.mjs <Adresse> <Commit> [<Projekt>]
 //
 // Mehrere Versuche: eine neue Fassung ist nicht überall im selben Moment da.
 const VERSUCHE = 10;
 const PAUSE_MS = Number(process.env.PAUSE_MS ?? 6000);
-const [adresse, commit = '', supabase] = process.argv.slice(2);
+const [adresse, commit = '', projekt] = process.argv.slice(2);
 const kurz = commit.slice(0, 7);
 if (!adresse || kurz.length < 5) {
-  console.error('Aufruf: node scripts/live-pruefen.mjs <Adresse> <Commit> [<Supabase-Adresse>]');
+  console.error('Aufruf: node scripts/live-pruefen.mjs <Adresse> <Commit> [<Projekt>]');
   process.exit(2);
 }
 let zuletzt = '';
@@ -19,7 +19,7 @@ for (let i = 1; i <= VERSUCHE; i += 1) {
     const zeile = (await a.text()).trim();
     const regel = a.headers.get('content-security-policy') ?? '';
     if (!a.ok || !zeile.startsWith(`${kurz} · `)) zuletzt = a.ok ? `eine andere Fassung (${zeile.slice(0, 60)})` : `Antwort ${a.status}`;
-    else if (supabase && (!regel.includes(new URL(supabase).origin) || regel.includes('*.supabase.co'))) zuletzt = 'die Inhaltsregel nennt nicht genau unser Projekt';
+    else if (projekt && (!regel.includes(`-${projekt}.cloudfunctions.net`) || regel.includes('*.cloudfunctions.net'))) zuletzt = 'die Inhaltsregel nennt nicht genau unser Projekt';
     else {
       console.log(`Live: ${zeile}`);
       process.exit(0);

@@ -1,5 +1,5 @@
 // dateien.ts — Fotos und Dokumente der Web-App: Blobs in IndexedDB statt
-// Dateien im App-Container. Das Original liegt im Konto (Supabase Storage);
+// Dateien im App-Container. Das Original liegt im Konto (Cloud Storage);
 // abgleich.ts lädt Neues hoch, Fremdes kommt beim ersten Ansehen herunter. Nach außen zählt nur die URI `stoa-datei:<id>.<ext>`;
 // sie steht in denselben Feldern wie auf dem iPhone der Dateipfad.
 import { newId } from '../types';
@@ -17,7 +17,7 @@ function idVon(uri: string): string {
   return uri.slice(SCHEMA.length).split('.')[0];
 }
 
-/** Mehr nimmt der Speicher des Kontos je Datei nicht an (siehe Migration). */
+/** Mehr nimmt der Speicher des Kontos je Datei nicht an (siehe storage.rules). */
 const MAX_BYTES = 50 * 1024 * 1024;
 export class DateiZuGross extends Error {
   constructor() {
