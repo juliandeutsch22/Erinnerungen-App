@@ -6,6 +6,7 @@
 // Ist es danach noch offen, bricht der Ablauf ab, bevor etwas live geht.
 //
 // Braucht GOOGLE_APPLICATION_CREDENTIALS (Datei des Dienstkontos), STOA_ADRESSE.
+import { Buffer } from 'node:buffer';
 import { createSign, randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -23,6 +24,20 @@ try {
 if (!konto?.private_key || !konto.project_id) ende('FIREBASE_SERVICE_ACCOUNT ist nicht die JSON-Datei des Dienstkontos.');
 const projekt = konto.project_id;
 const seite = new URL(process.env.STOA_ADRESSE);
+
+// ─── Ist es überhaupt das Projekt von Stoa? ─────────────────────────────────
+// Vor jeder Änderung und ohne Zugang geprüft. Der Ablauf überschreibt Seite,
+// Regeln und Anmeldung des Projekts, zu dem der Schlüssel gehört — mit dem
+// Schlüssel eines fremden Projekts hat er am 28.12.2026 Senklot ersetzt.
+const erlaubt = process.env.STOA_PROJEKT?.trim();
+if (erlaubt ? projekt !== erlaubt : !/^stoa-/.test(projekt))
+  ende(`Der Schlüssel gehört zum Projekt „${projekt}", das ist nicht das von Stoa. Es wurde nichts verändert. Heißt das eigene Projekt wirklich so, gehört der Name in die Variable STOA_PROJEKT (siehe docs/WEB-AUSLIEFERUNG.md).`);
+{
+  const r = await fetch(`https://${projekt}.web.app/`, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  if (!r || (!r.ok && r.status !== 404)) ende(`Es ließ sich nicht feststellen, was unter ${projekt}.web.app läuft. Es wurde nichts verändert.`);
+  if (r.ok && !/<title>Stoa\b/.test(await r.text())) ende(`Unter ${projekt}.web.app läuft schon eine andere App. Es wurde nichts verändert.`);
+}
+
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ─── Anmelden als Dienstkonto ───────────────────────────────────────────────

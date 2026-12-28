@@ -2207,6 +2207,9 @@ MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck.
     · Wird ein Nutzer in der Konsole gelöscht, räumt `nachtputz` seinen Bestand.
     · **Harnisch:** jeder Browser-Kontext braucht ein eigenes Testkonto — geteilt
       gleichen sie sich gegenseitig ab, und die Proben werden wahllos rot.
+    · **Der erste Lauf hat Senklot überschrieben** (28.12.2026): im Secret stand
+      der Schlüssel von dessen Projekt. Seither prüft `firebase-einstellen.mjs`
+      vor jeder Änderung, ob das Projekt Stoa gehört. Diese Sperre bleibt.
     · Offen: Safari/iPhone (Push dort nur vom Home-Bildschirm aus), der erste
       Lauf gegen das echte Firebase-Projekt.
 

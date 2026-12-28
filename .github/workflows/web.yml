@@ -34,6 +34,7 @@ jobs:
     environment: production
     env:
       STOA_ADRESSE: ${{ vars.STOA_ADRESSE || 'https://stoa.senklot.at' }}
+      STOA_PROJEKT: ${{ vars.STOA_PROJEKT }}
       FIREBASE: npx --yes firebase-tools@15.37.0
     steps:
       - name: Zugangsdaten da?

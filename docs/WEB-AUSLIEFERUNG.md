@@ -30,6 +30,12 @@ weder Dateien noch Functions.
 `FIREBASE_SERVICE_ACCOUNT` mit dem **ganzen Inhalt** der Datei. Danach die Datei
 löschen: wer sie hat, kommt an alles.
 
+**Nur der Schlüssel des eigenen Stoa-Projekts.** Der Ablauf überschreibt Seite,
+Regeln und Anmeldung des Projekts, zu dem er gehört. Er bricht deshalb ab, bevor
+er etwas ändert, wenn die Projekt-ID nicht mit `stoa-` beginnt oder dort schon
+eine andere App läuft. Heißt das eigene Projekt anders, gehört seine ID als
+**Variable** `STOA_PROJEKT` dazu.
+
 Läuft die App unter einer anderen Adresse als `https://stoa.senklot.at`, gehört
 sie als **Variable** (nicht Secret) `STOA_ADRESSE` dazu.
 
