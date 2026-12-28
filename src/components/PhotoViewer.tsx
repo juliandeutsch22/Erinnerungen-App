@@ -13,7 +13,7 @@ import { Type } from '@/components/Type';
 import type { EventPhoto } from '@/data/PhotoRepository';
 import { hapticSelect } from '@/lib/haptics';
 import { useSheetTor } from '@/lib/sheetPresence';
-import { Spacing } from '@/theme/theme.tokens';
+import { darkColors, R, Spacing } from '@/theme/theme.tokens';
 
 export function PhotoViewer({
   photos,
@@ -125,8 +125,8 @@ export function PhotoViewer({
               gap: Spacing.xs,
               paddingVertical: Spacing.sm,
               paddingHorizontal: Spacing.lg,
-              borderRadius: 999,
-              backgroundColor: confirm ? 'rgba(43,95,166,0.4)' : 'rgba(255,255,255,0.14)',
+              borderRadius: R.md,
+              backgroundColor: confirm ? darkColors.fill : 'rgba(255,255,255,0.14)',
             }}
           >
             <Trash2 size={16} color="#FFFFFF" strokeWidth={2} />

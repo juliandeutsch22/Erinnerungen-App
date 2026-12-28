@@ -4,7 +4,7 @@
 // sich über mehrere Tage erstrecken; Uhrzeiten über natives iOS-Rad.
 import { CalendarDays, MapPin, Plus, Trash2, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { Linking, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
@@ -16,10 +16,12 @@ import { MiniCalendar } from '@/components/MiniCalendar';
 import { DocumentStrip } from '@/components/DocumentStrip';
 import { documentsAvailable } from '@/lib/documents';
 import { PhotoStrip } from '@/components/PhotoStrip';
+import { SchalterBild } from '@/components/Schalter';
 import { PressableScale } from '@/components/PressableScale';
 import { Expanded, Group, RowDivider } from '@/components/SheetParts';
 import { TaskCheck } from '@/components/TaskCheck';
 import { TimeField } from '@/components/TimeField';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { LinkedChats } from '@/components/LinkedChats';
 import { useCreateEvent, useDeleteEvent, useUpdateEvent } from '@/data/calendarQueries';
@@ -32,6 +34,7 @@ import type { DeviceCalendar, DeviceEvent } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
@@ -68,6 +71,7 @@ export function EventEditorSheet({
   onSaved?: () => void;
 }) {
   const colors = useColors();
+  const ton = useListenTon();
   const today = useToday();
   const createEvent = useCreateEvent();
   const updateEvent = useUpdateEvent();
@@ -168,7 +172,7 @@ export function EventEditorSheet({
   const footer = (
     <View>
       <GlassButton accessibilityLabel={isEdit ? 'Termin sichern' : 'Termin anlegen'} onPress={save} disabled={!canSave}>
-        <Type variant="label" style={{ color: '#FFFFFF' }}>{isEdit ? 'Sichern' : 'Termin anlegen'}</Type>
+        <Type variant="label" tone="auf">{isEdit ? 'Sichern' : 'Termin anlegen'}</Type>
       </GlassButton>
       {isEdit && (
         <PressableScale
@@ -183,8 +187,8 @@ export function EventEditorSheet({
           }}
           style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, marginTop: Spacing.xs }}
         >
-          <Trash2 size={15} color={confirmDelete ? colors.indigo : colors.text3} strokeWidth={2} />
-          <Type variant="label" tone={confirmDelete ? 'indigo' : 'text3'}>
+          <Trash2 size={15} color={confirmDelete ? colors.danger : colors.text3} strokeWidth={2} />
+          <Type variant="label" tone={confirmDelete ? 'danger' : 'text3'}>
             {confirmDelete ? 'Wirklich löschen? Tippe erneut.' : 'Löschen'}
           </Type>
         </PressableScale>
@@ -204,7 +208,7 @@ export function EventEditorSheet({
         onSubmitEditing={save}
         accessibilityLabel="Termin-Titel"
         style={[
-          { fontSize: T.xl, fontWeight: '600', color: colors.text, paddingVertical: Spacing.sm },
+          { fontSize: T.xl, fontWeight: '500', color: colors.text, paddingVertical: Spacing.sm },
           webNoOutline,
         ]}
       />
@@ -214,7 +218,7 @@ export function EventEditorSheet({
           Orte, und ein Feld, das eine gefundene Adresse verlangt, lehnt die
           Hälfte davon ab. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-        <MapPin size={15} color={ort.trim() ? colors.indigo : colors.text3} strokeWidth={2} />
+        <MapPin size={15} color={ort.trim() ? colors.teal : colors.text3} strokeWidth={2} />
         <TextInput
           value={ort}
           onChangeText={setOrt}
@@ -273,7 +277,7 @@ export function EventEditorSheet({
               pressedScale={0.99}
               style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.md }}
             >
-              <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: currentCalendar?.color ?? colors.indigo }} />
+              <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: ton(currentCalendar?.color ?? colors.teal) }} />
               <Type variant="body" style={{ flex: 1 }}>Kalender</Type>
               <Type variant="label" tone="text2" numberOfLines={1} style={{ maxWidth: 170 }}>{currentCalendar?.title ?? '—'}</Type>
               <DisclosureChevron open={section === 'calendar'} color={colors.text3} />
@@ -305,7 +309,7 @@ export function EventEditorSheet({
         >
           <CalendarDays size={18} color={colors.teal} strokeWidth={2} />
           <Type variant="body" style={{ flex: 1 }}>Ganztägig</Type>
-          <Type variant="label" tone={allDay ? 'teal' : 'text3'}>{allDay ? 'An' : 'Aus'}</Type>
+          <SchalterBild an={allDay} />
         </PressableScale>
         <RowDivider />
 

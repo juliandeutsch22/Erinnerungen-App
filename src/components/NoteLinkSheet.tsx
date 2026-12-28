@@ -22,11 +22,13 @@ import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { byTimeThenCreation, isOpen } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: () => void }) {
   const colors = useColors();
+  const ton = useListenTon();
   const today = useToday();
   const { data: notes } = useNotes();
   const { data: tasks } = useTasks();
@@ -101,7 +103,7 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
               >
                 {/* Punkt in der Listenfarbe: dasselbe Erkennungszeichen wie im
                     Listen-Tab, ohne ein zweites Symbol einzuführen. */}
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.color }} />
+                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: ton(l.color) }} />
                 <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{l.name}</Type>
                 {note.listId === l.id && <Check size={18} color={colors.teal} strokeWidth={2.4} />}
               </PressableScale>

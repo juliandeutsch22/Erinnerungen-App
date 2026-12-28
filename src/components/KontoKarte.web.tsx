@@ -64,7 +64,7 @@ export function KontoKarte() {
           <KontoFeld label={`Neues Passwort (mindestens ${PASSWORT_MIN} Zeichen)`} value={neu} onChangeText={setNeu} secureTextEntry autoComplete="new-password" onSubmitEditing={() => void sichern()} />
           <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
             <GlassButton size="sm" accessibilityLabel="Neues Passwort sichern" disabled={alt.length === 0 || neu.length < PASSWORT_MIN || laeuft} onPress={() => void sichern()}>
-              <Type variant="label" style={{ color: '#FFFFFF' }}>Sichern</Type>
+              <Type variant="label" tone="auf">Sichern</Type>
             </GlassButton>
             <GlassButton size="sm" variant="secondary" accessibilityLabel="Passwort doch nicht ändern" onPress={() => { setAendern(false); setMeldung(null); }}>
               <Type variant="label" tone="teal">Abbrechen</Type>
@@ -79,7 +79,6 @@ export function KontoKarte() {
           <GlassButton
             size="sm"
             variant="secondary"
-            tone="indigo"
             accessibilityLabel="Abmelden"
             disabled={laeuft}
             onPress={() => {
@@ -90,12 +89,12 @@ export function KontoKarte() {
               });
             }}
           >
-            <Type variant="label" tone="indigo">{offen !== null ? 'Trotzdem abmelden' : 'Abmelden'}</Type>
+            <Type variant="label" tone="danger">{offen !== null ? 'Trotzdem abmelden' : 'Abmelden'}</Type>
           </GlassButton>
         </View>
       )}
       {offen !== null && (
-        <Type variant="caption" tone="indigo" style={{ marginTop: Spacing.sm }}>
+        <Type variant="caption" tone="danger" style={{ marginTop: Spacing.sm }}>
           {offen === 1 ? 'Eine Änderung ist' : `${offen} Änderungen sind`} noch nicht beim Server und {offen === 1 ? 'ginge' : 'gingen'} beim Abmelden verloren.
         </Type>
       )}

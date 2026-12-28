@@ -44,9 +44,9 @@ import { ordnePersonen } from '@/lib/personen';
 import { isCurrent, isOpen, listProgress, projectDeadlineLabel, projectState, waitingTasks } from '@/lib/taskLogic';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useSettings } from '@/theme/settings.store';
-import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
-import { R, Shadow, Spacing, T } from '@/theme/theme.tokens';
+import { useListenTon } from '@/theme/useListenTon';
+import { R, Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 /** So viele Personen stehen im Listen-Tab; der Rest liegt hinter „Alle Personen“. */
@@ -54,6 +54,7 @@ const PERSONEN_KURZ = 3;
 
 export default function ListenScreen() {
   const colors = useColors();
+  const ton = useListenTon();
   const router = useRouter();
   const { data: lists } = useLists();
   const { data: tasks } = useTasks();
@@ -107,7 +108,7 @@ export default function ListenScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen contentContainerStyle={{ paddingBottom: TAB_BAR_SAFE_BOTTOM + QUICK_ADD_CLEARANCE }}>
+    <Screen mitZeile>
       <Reveal>
         <View style={{ gap: Spacing.xs }}>
           <Type variant="title">Listen</Type>
@@ -131,7 +132,7 @@ export default function ListenScreen() {
           <SmartCard
             title="Alle"
             count={openTotal}
-            icon={<Layers size={20} color={colors.indigo} strokeWidth={2} />}
+            icon={<Layers size={20} color={colors.teal} strokeWidth={2} />}
             onPress={() => router.push('/liste/alle')}
           />
         </View>
@@ -155,7 +156,7 @@ export default function ListenScreen() {
                     key={f.id}
                     accessibilityLabel={`Filter ${f.name} öffnen`}
                     onPress={() => router.push(`/filter?id=${f.id}`)}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, minHeight: 40, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
                   >
                     <FilterIcon size={13} color={colors.teal} strokeWidth={2} />
                     <Type variant="label">{f.name}</Type>
@@ -255,25 +256,11 @@ export default function ListenScreen() {
                 }}
                 style={{ width: '47%', flexGrow: 1 }}
               >
-                <Glass variant="card" radius={R.xl} style={Shadow.md} contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
+                <Glass variant="card" contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    {/* Das Zeichen liegt auf der Platte — ohne getönte Fläche.
-                        Bis v1.74.3 saß es in einem 38er-Quadrat in der
-                        Listenfarbe. Das war aus zwei Gründen falsch:
-                        · Auf DIESEM Bildschirm hatten damit nur die echten
-                          Listen eine Fläche, „Geplant" und „Alle" nicht —
-                          zwei Bauweisen für dieselbe Kachel.
-                        · Schwerer wiegt: in der GANZEN übrigen App bedeutet
-                          eine getönte Fläche hinter einem Zeichen „an /
-                          gewählt / aktiv" (MicButton beim Zuhören, WeekStrip
-                          am gewählten Tag, ListEditorSheet beim gewählten
-                          Symbol, RescheduleSheet an der gewählten Option).
-                          Hier bedeutete sie gar nichts — sie war das einzige
-                          rein schmückende Vorkommen und hat damit ein Signal
-                          verbraucht, das woanders etwas sagt.
-                        Die Listenfarbe trägt jetzt das Zeichen selbst, genau
-                        wie bei Geplant (Blau) und Alle (Oliv). */}
-                    <Icon size={20} color={l.color} strokeWidth={2} />
+                    {/* Das Symbol trägt die Listenfarbe selbst. Eine getönte Fläche
+                        dahinter hieße in dieser App „gewählt". */}
+                    <Icon size={20} color={ton(l.color)} strokeWidth={2} />
                     <Type variant="heading" tabular tone="text2">{openByList.get(l.id) ?? 0}</Type>
                   </View>
                   <Type variant="label" numberOfLines={1}>{l.name}</Type>
@@ -285,12 +272,12 @@ export default function ListenScreen() {
                           ohnehin darunter — ein voller Balken wiederholt es nur
                           und ist der lauteste Fleck des Bildschirms. */}
                       {prog && prog.total > 0 && prog.ratio > 0 && prog.ratio < 1 && (
-                        <ProgressLine ratio={prog.ratio} color={l.color} />
+                        <ProgressLine ratio={prog.ratio} color={ton(l.color)} />
                       )}
                       {l.deadline && (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <CalendarClock size={11} color={deadlineOverdue ? colors.indigo : colors.text3} strokeWidth={2} />
-                          <Type variant="caption" tone={deadlineOverdue ? 'indigo' : 'text3'} numberOfLines={1}>
+                          <CalendarClock size={11} color={deadlineOverdue ? colors.danger : colors.text3} strokeWidth={2} />
+                          <Type variant="caption" tone={deadlineOverdue ? 'danger' : 'text3'} numberOfLines={1}>
                             {projectDeadlineLabel(l, prog ?? { done: 0, total: 0 }, today)}
                           </Type>
                         </View>
@@ -302,22 +289,13 @@ export default function ListenScreen() {
             );
           })}
 
-          {/* „Neue Liste" — dieselbe Karte, nur leer.
-              Bis v1.74 war das eine flache, mittig gesetzte Well: kein Marmor,
-              kein Schatten, keine Fase, und als einzige Kachel des Gitters
-              zentriert. Danach drei Runden Feinschliff (v1.74.1–.3), in denen
-              ich die Kachel immer nur gegen ihre direkten NACHBARN gehalten
-              habe. Der richtige Vergleich war die ganze Seite: jede Kachel
-              hier trägt jetzt ein nacktes Zeichen auf der Platte, rechts die
-              Zahl (wo es eine gibt) und darunter die Beschriftung. Die leere
-              unterscheidet sich nur noch durch das, was ihr FEHLT — die Zahl —
-              und durch den leiseren Schatten und die graue Schrift. */}
+          {/* „Neue Liste" — dieselbe Kachel, nur ohne Zahl. */}
           <PressableScale
             accessibilityLabel="Neue Liste anlegen"
             onPress={() => setEditorList(null)}
             style={{ width: '47%', flexGrow: 1 }}
           >
-            <Glass variant="card" radius={R.xl} style={Shadow.sm} contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
+            <Glass variant="card" contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 {/* Teal, wie JEDES „lege etwas an" in dieser App. Eine Spur
                     größer als die Listen-Symbole: das Plus sind zwei Striche
@@ -347,7 +325,7 @@ export default function ListenScreen() {
 function SmartCard({ title, count, icon, onPress }: { title: string; count: number; icon: React.ReactNode; onPress: () => void }) {
   return (
     <PressableScale accessibilityLabel={`${title} öffnen`} onPress={onPress} style={{ flex: 1 }}>
-      <Glass variant="card" radius={R.xl} style={Shadow.md} contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
+      <Glass variant="card" contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           {icon}
           <Type variant="heading" tabular tone="text2">{count}</Type>
@@ -453,8 +431,8 @@ function TrashRow({
       rightThreshold={56}
       overshootRight={false}
       renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.indigo}>
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Endgültig löschen</Type>
+        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.neutral}>
+          <Type variant="label" tone="auf">Endgültig löschen</Type>
         </SwipeActionSlide>
       )}
       onSwipeableWillOpen={() => {

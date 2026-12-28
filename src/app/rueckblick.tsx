@@ -3,7 +3,7 @@
 import { useRouter } from 'expo-router';
 import { ChevronLeft, GalleryHorizontalEnd } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 
 import { GlassPanel } from '@/components/GlassPanel';
 import { PhotoViewer } from '@/components/PhotoViewer';
@@ -16,7 +16,7 @@ import { Type } from '@/components/Type';
 import { useAllPhotos, useRemovePhoto } from '@/data/photoQueries';
 import type { EventPhoto } from '@/data/PhotoRepository';
 import { useColors } from '@/theme/ThemeProvider';
-import { MAX_CONTENT_WIDTH } from '@/theme/layout';
+import { MAX_CONTENT_WIDTH, useBreit, useInhaltsbreite } from '@/theme/layout';
 import { R, Spacing } from '@/theme/theme.tokens';
 import { zurueck } from '@/lib/zurueck';
 
@@ -27,7 +27,8 @@ export default function RueckblickScreen() {
   const router = useRouter();
   const { data: photos } = useAllPhotos();
   const removePhoto = useRemovePhoto();
-  const { width } = useWindowDimensions();
+  const width = useInhaltsbreite();
+  const breit = useBreit();
   const [viewerAt, setViewerAt] = useState<number | null>(null);
 
   const all = photos ?? [];
@@ -49,7 +50,7 @@ export default function RueckblickScreen() {
   }, [all]);
 
   // Raster: 3 Spalten innerhalb der Inhaltsbreite.
-  const contentW = Math.min(width, MAX_CONTENT_WIDTH) - Spacing.lg * 2 - Spacing.lg * 2;
+  const contentW = Math.min(width - 2 * (breit ? Spacing.xl : Spacing.md), MAX_CONTENT_WIDTH);
   const gap = Spacing.xs;
   const cell = Math.floor((contentW - gap * 2) / 3);
 

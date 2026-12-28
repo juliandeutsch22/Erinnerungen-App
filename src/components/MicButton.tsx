@@ -74,7 +74,7 @@ export function MicButton({
         borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: listening ? `${colors.teal}1F` : 'transparent',
+        backgroundColor: listening ? colors.auswahl : 'transparent',
       }}
     >
       {listening && !reduced && (

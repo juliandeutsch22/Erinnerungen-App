@@ -25,11 +25,13 @@ import { hapticSelect } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
 import { byTimeThenCreation, isOpen } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: () => void }) {
   const colors = useColors();
+  const ton = useListenTon();
   const today = useToday();
   const { data: chats } = useChats();
   const { data: tasks } = useTasks();
@@ -92,7 +94,7 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
                 style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.md }}
               >
                 {/* Punkt in der Listenfarbe — wie im Listen-Tab. */}
-                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.color }} />
+                <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: ton(l.color) }} />
                 <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{l.name}</Type>
                 {chat.listId === l.id && <Check size={17} color={colors.teal} strokeWidth={2.4} />}
               </PressableScale>

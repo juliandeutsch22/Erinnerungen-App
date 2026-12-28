@@ -15,6 +15,8 @@ import { ScrollView, View } from 'react-native';
 
 import { Glass } from '@/components/Glass';
 import { MarkdownText } from '@/components/MarkdownText';
+import { Kaestchen } from '@/components/Kaestchen';
+import { GlassButton } from '@/components/GlassButton';
 import { PressableScale } from '@/components/PressableScale';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
@@ -111,8 +113,7 @@ export function OmniResult({
   return (
     <Glass
       variant="card"
-      intensity={85}
-      style={[Shadow.md, { width: '100%', maxWidth: MAX_CONTENT_WIDTH }]}
+      style={[Shadow.insel, { width: '100%', maxWidth: MAX_CONTENT_WIDTH }]}
       contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}
     >
       {run.status === 'running' && (
@@ -129,7 +130,7 @@ export function OmniResult({
       {run.status === 'error' && (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm }}>
-            <Type variant="caption" tone="indigo" style={{ flex: 1 }}>{run.error}</Type>
+            <Type variant="caption" tone="danger" style={{ flex: 1 }}>{run.error}</Type>
             {schliessen}
           </View>
           {/* Sagt die Meldung „Schlüssel", muss von hier ein Weg dorthin gehen —
@@ -174,18 +175,9 @@ export function OmniResult({
                       <PressableScale
                         accessibilityLabel={`${z.art} ${z.titel} ${aus ? 'wieder auswählen' : 'abwählen'}`}
                         onPress={() => onToggle(z.key)}
-                        style={{
-                          width: 18,
-                          height: 18,
-                          borderRadius: z.art === 'Notiz' ? 9 : 5,
-                          borderWidth: 1.5,
-                          borderColor: aus ? colors.border3 : colors.teal,
-                          backgroundColor: aus ? 'transparent' : colors.teal,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
+                        style={{ padding: 10, margin: -10 }}
                       >
-                        {!aus && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                        <Kaestchen an={!aus} />
                       </PressableScale>
                       {z.editierbar ? (
                         <PressableScale
@@ -206,26 +198,12 @@ export function OmniResult({
             </View>
           </ScrollView>
           {zeilen.length > 0 && (
-              <PressableScale
-                accessibilityLabel="Vorschlag übernehmen"
-                onPress={gewaehlt > 0 ? onApply : undefined}
-                style={{
-                  opacity: gewaehlt > 0 ? 1 : 0.4,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  marginTop: Spacing.xs,
-                  paddingVertical: Spacing.sm,
-                  borderRadius: 999,
-                  backgroundColor: colors.teal,
-                }}
-              >
-                <Check size={15} color="#FFFFFF" strokeWidth={2.6} />
-                <Type variant="label" style={{ color: '#FFFFFF' }}>
+              <GlassButton size="sm" accessibilityLabel="Vorschlag übernehmen" disabled={gewaehlt === 0} onPress={onApply} style={{ marginTop: Spacing.xs }}>
+                <Check size={15} color={colors.auf} strokeWidth={2.6} />
+                <Type variant="label" tone="auf">
                   {gewaehlt === 1 ? 'Übernehmen' : `${gewaehlt} übernehmen`}
                 </Type>
-              </PressableScale>
+              </GlassButton>
           )}
         </>
       )}

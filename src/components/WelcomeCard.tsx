@@ -45,7 +45,7 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
   return (
     <Reveal>
       <GlassPanel>
-        <Type variant="eyebrow" tone="indigo">Willkommen</Type>
+        <Type variant="eyebrow" tone="teal">Willkommen</Type>
         <Type variant="heading" style={{ marginTop: Spacing.xs }}>Schön, dass du hier bist</Type>
         <Type variant="body" tone="text2" style={{ marginTop: Spacing.xs, lineHeight: T.md * 1.5 }}>
           Stoa ist dein ruhiger Ort für Erinnerungen, Termine und Notizen.{' '}
@@ -93,7 +93,7 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
           }}
           style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
         >
-          <Type variant="label" style={{ color: '#FFFFFF' }}>Los geht's</Type>
+          <Type variant="label" tone="auf">Los geht's</Type>
         </GlassButton>
       </GlassPanel>
     </Reveal>

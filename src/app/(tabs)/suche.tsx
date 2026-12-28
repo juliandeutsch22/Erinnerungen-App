@@ -5,7 +5,7 @@
 import { useRouter } from 'expo-router';
 import { FileText, History, MoonStar, NotebookPen, Search, Sparkles, UserRound } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { Chip } from '@/components/Chip';
 import { Glass } from '@/components/Glass';
@@ -21,6 +21,7 @@ import { EmptyState } from '@/components/StateView';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
 import { TaskRow } from '@/components/TaskRow';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useAllChatMessages, useChats } from '@/data/chatQueries';
 import { usePeople } from '@/data/personQueries';
@@ -36,8 +37,9 @@ import { noteMatchLine, noteTitle } from '@/lib/noteLogic';
 import { taskMatchesQuery } from '@/lib/taskFilters';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { useSettings } from '@/theme/settings.store';
-import { Shadow, Spacing, T } from '@/theme/theme.tokens';
+import { Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 /** Bereichs-Filter: „Alle" oder genau ein Bereich. */
@@ -55,6 +57,7 @@ const SCOPES: { value: Scope; label: string }[] = [
 
 export default function SucheScreen() {
   const colors = useColors();
+  const ton = useListenTon();
   const router = useRouter();
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
@@ -198,7 +201,7 @@ export default function SucheScreen() {
       <Reveal delay={60}>
         <Glass
           variant="pill"
-          style={Shadow.sm}
+          style={{ borderColor: colors.border2 }}
           contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm + 2, paddingHorizontal: Spacing.md }}
         >
           <Search size={17} color={colors.text3} strokeWidth={2.2} />
@@ -326,13 +329,13 @@ export default function SucheScreen() {
                             }}
                             style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
                           >
-                            <Icon size={18} color={l.color} strokeWidth={2} />
+                            <Icon size={18} color={ton(l.color)} strokeWidth={2} />
                             <Type variant="body">{l.name}</Type>
                           </PressableScale>
                         );
                       })}
                     </View>
-                    {taskHits.length > 0 && <Seam variant="ornament" marginVertical={Spacing.md} />}
+                    {taskHits.length > 0 && <Seam marginVertical={Spacing.md} />}
                   </>
                 )}
                 {personHits.length > 0 && (
@@ -364,7 +367,7 @@ export default function SucheScreen() {
                         </PressableScale>
                       ))}
                     </View>
-                    <Seam variant="ornament" marginVertical={Spacing.md} />
+                    <Seam marginVertical={Spacing.md} />
                   </>
                 )}
                 {taskHits.length > 0 && (

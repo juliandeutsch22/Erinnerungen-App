@@ -5,7 +5,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowUpDown, CalendarClock, CheckCheck, ChevronLeft, Pencil, Plus, RotateCcw, Share2 } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassButton } from '@/components/GlassButton';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
@@ -34,8 +33,8 @@ import { byTimeThenCreation, groupPlanned, isOpen, kuerzeErledigte, listProgress
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { shareText } from '@/lib/share';
 import { listToShareText } from '@/lib/shareText';
-import { QUICK_ADD_CLEARANCE } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
@@ -65,10 +64,10 @@ export default function ListeDetailScreen() {
 function ListenInhalt() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
+  const ton = useListenTon();
   const router = useRouter();
   // Der Fußraum muss die Home-Anzeige MITrechnen: die Zeile sitzt hier ohne
   // Tab-Bar direkt über dem unteren Rand.
-  const insets = useSafeAreaInsets();
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const complete = useCompleteTask();
@@ -168,7 +167,7 @@ function ListenInhalt() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen withTabBar={false} contentContainerStyle={{ paddingBottom: insets.bottom + QUICK_ADD_CLEARANCE }}>
+    <Screen withTabBar={false} mitZeile>
       <Reveal>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
@@ -202,7 +201,7 @@ function ListenInhalt() {
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>
-          {list && <ListenIcon icon={list.icon} color={list.color} />}
+          {list && <ListenIcon icon={list.icon} color={ton(list.color)} />}
           <Type variant="title">{title}</Type>
         </View>
         <Type variant="caption" tone="text3" style={{ marginTop: 2 }} tabular>
@@ -219,14 +218,14 @@ function ListenInhalt() {
               </Type>
               {list.deadline && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <CalendarClock size={13} color={deadlineOverdue ? colors.indigo : colors.text3} strokeWidth={2} />
-                  <Type variant="caption" tone={deadlineOverdue ? 'indigo' : 'text3'}>
+                  <CalendarClock size={13} color={deadlineOverdue ? colors.danger : colors.text3} strokeWidth={2} />
+                  <Type variant="caption" tone={deadlineOverdue ? 'danger' : 'text3'}>
                     {projectDeadlineLabel(list, progress, today)}
                   </Type>
                 </View>
               )}
             </View>
-            {progress.total > 0 && <ProgressLine ratio={progress.ratio} color={list.color} height={4} />}
+            {progress.total > 0 && <ProgressLine ratio={progress.ratio} color={ton(list.color)} />}
             {/* Abschließen — ein Projekt darf zu Ende gehen. Danach ruht es:
                 keine Deadline-Mahnung mehr, kein Punkt im Kalender. Bewusst
                 eine Handlung des Nutzers, nicht automatisch bei 100 %: man
@@ -332,7 +331,7 @@ function ListenInhalt() {
           {/* Erledigt — einklappbar, automatisch nur die letzten 30 Tage. */}
           {completed.length > 0 && (
             <>
-              <Seam variant="ornament" marginVertical={Spacing.md} />
+              <Seam marginVertical={Spacing.md} />
               <PressableScale
                 accessibilityLabel={showCompleted ? 'Erledigte ausblenden' : 'Erledigte anzeigen'}
                 onPress={() => {

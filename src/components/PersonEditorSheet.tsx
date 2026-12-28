@@ -11,11 +11,12 @@
 // entzogene Berechtigung als auch ein neues iPhone.
 import { Trash2, UserRound } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { GlassButton } from '@/components/GlassButton';
 import { PressableScale } from '@/components/PressableScale';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCreatePerson, useDeletePerson, useUpdatePerson } from '@/data/personQueries';
 import type { Person } from '@/data/types';
@@ -101,7 +102,7 @@ export function PersonEditorSheet({
   const footer = (
     <View>
       <GlassButton accessibilityLabel={isEdit ? 'Person sichern' : 'Person anlegen'} onPress={save} disabled={!canSave}>
-        <Type variant="label" style={{ color: '#FFFFFF' }}>{isEdit ? 'Sichern' : 'Anlegen'}</Type>
+        <Type variant="label" tone="auf">{isEdit ? 'Sichern' : 'Anlegen'}</Type>
       </GlassButton>
       {/* Löschen zweistufig — und ehrlich darüber, was dabei passiert. */}
       {isEdit && (
@@ -117,8 +118,8 @@ export function PersonEditorSheet({
           }}
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, paddingVertical: Spacing.md }}
         >
-          <Trash2 size={16} color={colors.indigo} strokeWidth={2} />
-          <Type variant="label" tone="indigo">
+          <Trash2 size={16} color={colors.danger} strokeWidth={2} />
+          <Type variant="label" tone="danger">
             {confirmDelete ? 'Wirklich löschen? Tippe erneut.' : 'Löschen — Aufgaben und Notizen bleiben'}
           </Type>
         </PressableScale>

@@ -19,7 +19,8 @@ import { hapticSelect } from '@/lib/haptics';
 import { photosAvailable, pickAndStorePhotos, unlesbarText } from '@/lib/photos';
 import { melde } from '@/lib/undo';
 import { useColors } from '@/theme/ThemeProvider';
-import { R, Spacing, T } from '@/theme/theme.tokens';
+import { useListenTon } from '@/theme/useListenTon';
+import { R, Spacing } from '@/theme/theme.tokens';
 
 export function EventRow({
   event,
@@ -39,6 +40,7 @@ export function EventRow({
   onPress: () => void;
 }) {
   const colors = useColors();
+  const ton = useListenTon();
   const addPhotos = useAddPhotos();
   // Verknüpfte Notizen? Kleiner Indikator neben dem Foto-Zähler.
   const { data: notes } = useNotes();
@@ -63,7 +65,7 @@ export function EventRow({
       pressedScale={0.99}
       style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2, backgroundColor: 'transparent' }}
     >
-      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: R.pill, backgroundColor: calendar?.color ?? colors.indigo }} />
+      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: R.pill, backgroundColor: ton(calendar?.color ?? colors.teal) }} />
       <View style={{ flex: 1, gap: 1 }}>
         <Type variant="body" numberOfLines={2}>{event.title}</Type>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
@@ -111,18 +113,18 @@ export function EventRow({
       renderLeftActions={
         photosAvailable
           ? (_progress, translation) => (
-              <SwipeActionSlide side="left" width={90} translation={translation} color={colors.teal}>
-                <ImageIcon size={18} color="#FFFFFF" strokeWidth={2.4} />
-                <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Fotos</Type>
+              <SwipeActionSlide side="left" width={90} translation={translation} color={colors.fill}>
+                <ImageIcon size={18} color={colors.auf} strokeWidth={2.4} />
+                <Type variant="label" tone="auf">Fotos</Type>
               </SwipeActionSlide>
             )
           : undefined
       }
       // Swipe links → bearbeiten.
       renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={110} translation={translation} color={colors.indigo}>
-          <Pencil size={16} color="#FFFFFF" strokeWidth={2} />
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Bearbeiten</Type>
+        <SwipeActionSlide side="right" width={110} translation={translation} color={colors.neutral}>
+          <Pencil size={16} color={colors.auf} strokeWidth={2} />
+          <Type variant="label" tone="auf">Bearbeiten</Type>
         </SwipeActionSlide>
       )}
       onSwipeableWillOpen={(direction) => {

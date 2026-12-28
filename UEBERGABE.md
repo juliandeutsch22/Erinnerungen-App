@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.31.0 (Build 59)**, Juli 2026 · 203 Jest-Tests grün · Branch-Modell siehe §3.
+Stand: **v1.82.0 (Build 127)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -130,18 +130,17 @@ src/theme/          Tokens, ThemeProvider, settings.store (zustand persist)
 
 ## 6. Design — bindend (Langfassung in AGENTS.md)
 
-Zwei Akzente (**#2B5FA6** Kuppel-Blau, **#7E8C5C** Oliv), nie ein drittes, nie
-Rot. Headings in Cormorant Garamond (`Type`-Varianten, positives Tracking —
-Inschriften sind gesperrt). Flächen über `GlassPanel`/`Glass` (Marmor), tonale
-Flächen statt Ränder, flache Schatten. `Seam` trennt innerhalb eines Panels,
-Mäander (`variant="ornament"`) max. 1×/Panel. Backdrop-Tempel nicht anfassen.
+Senklot-Design seit v1.82.0: weißer Plan mit Raster, Petrol, DM Sans, Serife
+nur für Titel, Blätter mit feiner Kontur, Schatten nur für Schwebendes. Handy
+mit Fußinsel, ab 760 px dunkle Seitenleiste mit Lot. Ältere Einträge in §8
+beschreiben den griechischen Stil davor — Protokoll, kein Sollzustand.
 Bewegung ruhig (`Reveal`, `PressableScale`, `PopIn`, `Appear` — kleiner
 Mount-Auftritt: Opacity + optional Versatz/Skalierung über die `Ease`/`Dur`-
 Tokens, Shared-Value-basiert = web+nativ robust, `skip`/Reduced-Motion → sofort
 da). Im Chat: Nutzer-Nachricht tritt von rechts auf, Streaming-Text steigt
 sanft an die Stelle der Denk-Punkte, Aktionskarte blendet aus scale 0.96 ein —
 aber NUR neue Nachrichten (geladener Verlauf via `skip` sofort da). Swipes = vollflächige
-Farb-Blöcke (`SwipeActionSlide`, Teal = positiv, Indigo/Oliv = destruktiv).
+Farb-Blöcke (`SwipeActionSlide`, `fill` = positiv, `neutral` = Löschen).
 UI-Texte deutsch und gelassen.
 
 **Bausteine zuerst wiederverwenden:** Type, GlassPanel/GlassButton, Seam, Chip,
@@ -149,7 +148,8 @@ PressableScale, Reveal, BottomSheet (+SheetParts), SwipeActionSlide,
 DisclosureChevron, StateView (Empty/Loading), KeyboardDone, Highlighted,
 PhotoStrip/PhotoViewer, DocumentStrip, JournalCard, LinkedNotes/LinkedChats,
 ChatLinkSheet, QuickAdd, TaskRow/EventRow, WeekStrip, DayTimeAxis,
-MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck.
+MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck, Schalter,
+Segment, Kaestchen, Lot, Seitenleiste.
 
 ## 7. Feature-Inventar (v1.16.0) — Kurzreferenz
 
@@ -2210,8 +2210,25 @@ MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck.
     · **Der erste Lauf hat Senklot überschrieben** (28.12.2026): im Secret stand
       der Schlüssel von dessen Projekt. Seither prüft `firebase-einstellen.mjs`
       vor jeder Änderung, ob das Projekt Stoa gehört. Diese Sperre bleibt.
-    · Offen: Safari/iPhone (Push dort nur vom Home-Bildschirm aus), der erste
-      Lauf gegen das echte Firebase-Projekt.
+    · Offen: Safari/iPhone (Push dort nur vom Home-Bildschirm aus).
+
+87. **Stoa im Senklot-Design** (v1.82.0). Wunsch des Nutzers, ersetzt Marmor,
+    Tempel und Cormorant vollständig.
+    · **Listenfarben wurden nicht umgeschrieben.** In den Daten stehen weiter
+      die alten Hexwerte als Kennung; `LISTEN_TON` übersetzt sie je Farbsatz.
+      So bleiben Backups und iPhone-Bestände gültig.
+    · **`useListenTon` liegt nicht in `listMeta.ts`:** das zöge Reanimated in
+      Module, die auch Jest lädt.
+    · **Eigene Schriften kennen kein `fontWeight` und kein `fontStyle`:** jeder
+      Schnitt ist eine eigene Familie, `Type` und `TextInput` übersetzen.
+    · **Raster im Web:** jedes SVG-Muster braucht eine eigene Kennung, denn
+      verdeckte Bildschirme bleiben im Baum, und der Browser zeichnet kein
+      Muster aus einem ausgeblendeten SVG.
+    · Ab 760 px gibt es keine Reiter mehr, sondern `menuitem` in der Leiste —
+      Browserproben müssen beides kennen.
+    · Nebenbei behoben: verwaiste „Wer ist dabei“-Zeilen am iPhone räumt der
+      Sweep jetzt mit derselben Schonfrist wie Dokumente (offener Faden §8.83).
+    · Offen: neues Design am echten iPhone (Build „iOS IPA“ nur von Hand).
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 
@@ -2243,6 +2260,4 @@ MiniCalendar/CalendarMonth, ProgressLine, PulseDot, TaskCheck.
   Personen-Screen und der Adressbuch-Import (v1.75.0). Ebenso offen: ob der
   Absturz aus v1.71.0 wirklich weg ist — falls nicht, wird der Exception-Name
   aus Xcode gebraucht.
-- Verwaiste `event_people`-Zeilen nach dem Löschen eines Termins (siehe §8.83).
-  Behebung bräuchte eine Schonfrist wie `orphanDocuments`.
 - TestFlight-Frage (99 €/Jahr) — beendet den 7-Tage-Zyklus, Entscheidung offen.

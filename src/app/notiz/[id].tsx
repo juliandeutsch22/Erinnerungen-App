@@ -8,14 +8,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarDays, ChevronLeft, Link2, ListChecks, ListTodo, Pin, Plus, Share2, Sparkles, Trash2, UserRound, X } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop } from '@/components/Backdrop';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { LinkedChats } from '@/components/LinkedChats';
 import { NoteLinkSheet } from '@/components/NoteLinkSheet';
+import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useCreateChat } from '@/data/chatQueries';
@@ -35,14 +37,15 @@ import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
 import { shareText } from '@/lib/share';
 import { noteShareTitle, noteToShareText } from '@/lib/shareText';
-import { webNoOutline } from '@/theme/layout';
+import { webNoOutline, SPALTE } from '@/theme/layout';
+import { Schrift } from '@/theme/schrift';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
 
 const AUTOSAVE_MS = 600;
-const TITLE_FONT = 'CormorantGaramond_700Bold';
 const CHECK_RE = /^\s*- (?:\[( |x)\] )?(.*)$/;
 
 type Item = { text: string; done: boolean };
@@ -81,6 +84,7 @@ export default function NotizScreen() {
 
 function NotizEditor() {
   const colors = useColors();
+  const ton = useListenTon();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -289,14 +293,14 @@ function NotizEditor() {
   };
 
   const updatedLabel = note
-    ? new Date(note.updatedAt).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+    ? new Date(note.updatedAt).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
     : '';
   const doneCount = items.filter((i) => i.done).length;
 
   return (
     <View style={{ flex: 1 }}>
-      <Backdrop columns={false} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <Backdrop />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={SPALTE}>
         {/* Kopf: zurück · Zuletzt bearbeitet · Checkliste · zuweisen · anheften · löschen */}
         <View
           style={{
@@ -407,7 +411,7 @@ function NotizEditor() {
 
         {/* Verknüpfungs-Chips nur, wenn tatsächlich etwas verknüpft ist. */}
         {(linkedTask || linkedEventTitle || linkedList || linkedPerson) && note && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingTop: Spacing.xs }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md, paddingTop: Spacing.xs }}>
           {/* Die Liste zuerst: sie sagt, WO die Notiz liegt — die anderen
               beiden Chips sagen, worauf sie sich bezieht. */}
           {linkedList && note && (
@@ -417,9 +421,9 @@ function NotizEditor() {
                 hapticSelect();
                 updateNote.mutate({ id: note.id, patch: { listId: null } });
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: Spacing.sm, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
             >
-              <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: linkedList.color }} />
+              <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: ton(linkedList.color) }} />
               <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedList.name}</Type>
               <X size={11} color={colors.text3} strokeWidth={2.2} />
             </PressableScale>
@@ -431,7 +435,7 @@ function NotizEditor() {
                 hapticSelect();
                 updateNote.mutate({ id: note.id, patch: { personId: null } });
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: Spacing.sm, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
             >
               <UserRound size={13} color={colors.text2} strokeWidth={2} />
               <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedPerson.name}</Type>
@@ -445,7 +449,7 @@ function NotizEditor() {
                 hapticSelect();
                 updateNote.mutate({ id: note.id, patch: { taskId: null } });
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: Spacing.sm, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
             >
               <ListTodo size={13} color={colors.text2} strokeWidth={2} />
               <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedTask.title}</Type>
@@ -459,7 +463,7 @@ function NotizEditor() {
                 hapticSelect();
                 updateNote.mutate({ id: note.id, patch: { eventId: null } });
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: Spacing.sm, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
             >
               <CalendarDays size={13} color={colors.text2} strokeWidth={2} />
               <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedEventTitle}</Type>
@@ -508,10 +512,9 @@ function NotizEditor() {
             {...keyboardDoneProps}
             style={[
               {
-                fontFamily: TITLE_FONT,
-                fontSize: T.xl + 5,
-                lineHeight: (T.xl + 5) * 1.25,
-                letterSpacing: 0.3,
+                fontFamily: Schrift.titel,
+                fontSize: T.xl + 2,
+                lineHeight: 32,
                 color: colors.text,
                 paddingHorizontal: Spacing.lg,
                 paddingTop: Spacing.md,
@@ -562,22 +565,9 @@ function NotizEditor() {
                   <PressableScale
                     accessibilityLabel={`${item.text || 'Punkt'} ${item.done ? 'wieder öffnen' : 'abhaken'}`}
                     onPress={() => toggleItem(i)}
-                    style={{ padding: 2 }}
+                    style={{ padding: 10, margin: -8 }}
                   >
-                    <View
-                      style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: 10,
-                        borderWidth: 1.5,
-                        borderColor: item.done ? colors.teal : colors.border3,
-                        backgroundColor: item.done ? colors.teal : 'transparent',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {item.done && <Type variant="caption" style={{ color: '#FFFFFF', fontSize: 12, lineHeight: 14 }}>✓</Type>}
-                    </View>
+                    <Kaestchen an={item.done} groesse={20} />
                   </PressableScale>
                   <TextInput
                     value={item.text}

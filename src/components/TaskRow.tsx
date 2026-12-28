@@ -1,6 +1,6 @@
 // TaskRow.tsx — eine Aufgaben-Zeile: Haken (Teal-Puls) + Titel + Meta-Zeile.
 // Swipe rechts = erledigt, Swipe links = „Neu planen" (Fahrplan §3.6).
-// Überfällig trägt Indigo (ruhig), nie Alarm-Rot.
+// Überfällig steht als roter Text da, nie als Fläche.
 import { useRouter } from 'expo-router';
 import { Check, Flag, Link2, ListChecks, NotebookPen, PauseCircle, Repeat, UserRound } from 'lucide-react-native';
 import React, { useMemo, useRef } from 'react';
@@ -20,7 +20,7 @@ import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { subtaskProgress } from '@/lib/taskFilters';
 import { isOverdue, isWaiting, waitingLabel } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
-import { R, Spacing, T } from '@/theme/theme.tokens';
+import { R, Spacing } from '@/theme/theme.tokens';
 
 
 export function TaskRow({
@@ -71,13 +71,13 @@ export function TaskRow({
   const wartetText = waitingLabel(task, person?.name ?? null);
   const swipeRef = useRef<SwipeableMethods>(null);
 
-  const metaParts: { text: string; tone: 'indigo' | 'teal' | 'text3' }[] = [];
+  const metaParts: { text: string; tone: 'danger' | 'teal' | 'text3' }[] = [];
   if (showDue === 'time-only') {
     if (task.dueTime) metaParts.push({ text: task.dueTime, tone: 'text3' });
   } else if (showDue && task.dueDate) {
     metaParts.push({
       text: formatDueDate(task.dueDate, today) + (task.dueTime ? `, ${task.dueTime}` : ''),
-      tone: done ? 'text3' : overdue ? 'indigo' : task.dueDate === today ? 'teal' : 'text3',
+      tone: done ? 'text3' : overdue ? 'danger' : task.dueDate === today ? 'teal' : 'text3',
     });
   }
   if (list) metaParts.push({ text: list.name, tone: 'text3' });
@@ -117,7 +117,7 @@ export function TaskRow({
             </Type>
             {wartet && <PauseCircle size={13} color={colors.text3} strokeWidth={2} />}
             {!wartet && person && <UserRound size={13} color={colors.text3} strokeWidth={2} />}
-            {task.flagged && <Flag size={13} color={colors.indigo} fill={colors.indigo} strokeWidth={2} />}
+            {task.flagged && <Flag size={13} color={colors.warning} fill={colors.warning} strokeWidth={2} />}
             {task.rrule && <Repeat size={13} color={colors.text3} strokeWidth={2} />}
             {showEventLink && task.eventId && <Link2 size={13} color={colors.text3} strokeWidth={2} />}
             {hasNote && <NotebookPen size={13} color={colors.text3} strokeWidth={2} />}
@@ -179,16 +179,16 @@ export function TaskRow({
       overshootLeft={false}
       overshootRight={false}
       renderLeftActions={(_progress, translation) => (
-        <SwipeActionSlide side="left" width={100} translation={translation} color={colors.teal}>
-          <Check size={18} color="#FFFFFF" strokeWidth={2.4} />
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Erledigt</Type>
+        <SwipeActionSlide side="left" width={100} translation={translation} color={colors.fill}>
+          <Check size={18} color={colors.auf} strokeWidth={2.4} />
+          <Type variant="label" tone="auf">Erledigt</Type>
         </SwipeActionSlide>
       )}
       renderRightActions={
         onReschedule
           ? (_progress, translation) => (
-              <SwipeActionSlide side="right" width={110} translation={translation} color={colors.indigo}>
-                <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Neu planen</Type>
+              <SwipeActionSlide side="right" width={110} translation={translation} color={colors.neutral}>
+                <Type variant="label" tone="auf">Neu planen</Type>
               </SwipeActionSlide>
             )
           : undefined

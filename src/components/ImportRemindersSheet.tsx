@@ -29,6 +29,7 @@ import { hapticSuccess } from '@/lib/haptics';
 import { requestReschedule } from '@/lib/notifications';
 import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { Spacing } from '@/theme/theme.tokens';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -37,6 +38,7 @@ type Bucket = { list: ReminderList; reminders: RawReminder[] };
 
 export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
   const colors = useColors();
+  const ton = useListenTon();
   const qc = useQueryClient();
   const { data: appLists } = useLists();
   const importedIds = useSettings((s) => s.importedReminderIds);
@@ -152,8 +154,8 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
   const footer =
     phase === 'ready' && buckets.length > 0 ? (
       <GlassButton accessibilityLabel="Import starten" onPress={() => void runImport()} disabled={total === 0}>
-        <CloudDownload size={17} color="#FFFFFF" strokeWidth={2.2} />
-        <Type variant="label" style={{ color: '#FFFFFF' }}>
+        <CloudDownload size={17} color={colors.auf} strokeWidth={2.2} />
+        <Type variant="label" tone="auf">
           {total === 1 ? '1 Erinnerung importieren' : `${total} Erinnerungen importieren`}
         </Type>
       </GlassButton>
@@ -194,7 +196,7 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
                     onPress={() => toggle(b.list.id)}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.md }}
                   >
-                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: nearestListColor(b.list.color) }} />
+                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: ton(nearestListColor(b.list.color)) }} />
                     <View style={{ flex: 1 }}>
                       <Type variant="body">{b.list.title}</Type>
                       <Type variant="caption" tone="text3" tabular>
@@ -218,7 +220,7 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
             onPress={onClose}
             style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
           >
-            <Type variant="label" style={{ color: '#FFFFFF' }}>Fertig</Type>
+            <Type variant="label" tone="auf">Fertig</Type>
           </GlassButton>
         </>
       )}

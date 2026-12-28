@@ -1,6 +1,6 @@
-// BottomSheet.tsx — Glass-Bottom-Sheet (Fahrplan §4: Editor ist ein Sheet, kein
-// eigener Screen). RN-Modal mit Slide + dimmendem Backdrop; Inhalt auf einer
-// Liquid-Glass-Fläche, deren untere Kanten unter den Screenrand tauchen.
+// BottomSheet.tsx — das Fenster von unten (Fahrplan §4: Editor ist ein Sheet, kein
+// eigener Screen). RN-Modal mit Slide + dimmendem Schleier; Inhalt auf einem
+// Blatt, dessen untere Kanten unter den Screenrand tauchen.
 //
 // Gesten: am Grabber/in der Kopfzeile nach unten ziehen schließt das Sheet
 // (Spring zurück, wenn unter der Schwelle). Der Scroll-Bereich wird bewusst NICHT
@@ -34,9 +34,9 @@ import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
 import { MAX_CONTENT_WIDTH } from '@/theme/layout';
 import { springConfig } from '@/theme/motion.tokens';
 import { useColors } from '@/theme/ThemeProvider';
-import { Shadow, Spacing } from '@/theme/theme.tokens';
+import { R, Shadow, Spacing } from '@/theme/theme.tokens';
 
-const SHEET_RADIUS = 32;
+const SHEET_RADIUS = R.xxl;
 // Platz für Grabber + Kopfzeile + Paddings innerhalb des Sheets.
 const CHROME_HEIGHT = 120;
 // Ab dieser Zieh-Distanz (oder mit Schwung) schließt das Sheet.
@@ -137,12 +137,12 @@ export function BottomSheet({
     <GestureDetector gesture={pan}>
       <View>
         <View style={{ alignItems: 'center', paddingVertical: Spacing.sm }}>
-          <View style={{ width: 48, height: 5, borderRadius: 3, backgroundColor: colors.border2 }} />
+          <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border2 }} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md }}>
-          <Type variant="heading">{title}</Type>
-          <PressableScale accessibilityLabel="Schließen" onPress={close} style={{ padding: Spacing.xs }}>
-            <X size={22} color={colors.text3} strokeWidth={2} />
+          <Type variant="heading" style={{ flex: 1 }}>{title}</Type>
+          <PressableScale accessibilityLabel="Schließen" onPress={close} style={{ width: 36, height: 36, borderRadius: R.md, backgroundColor: colors.bg4, alignItems: 'center', justifyContent: 'center' }}>
+            <X size={18} color={colors.text2} strokeWidth={2} />
           </PressableScale>
         </View>
       </View>
@@ -162,7 +162,7 @@ export function BottomSheet({
           <Pressable
             accessibilityLabel="Außerhalb tippen, um zu schließen"
             onPress={close}
-            style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)' }]}
+            style={[StyleSheet.absoluteFill, { backgroundColor: colors.schleier }]}
           />
         </Animated.View>
         <View style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
@@ -172,9 +172,8 @@ export function BottomSheet({
               <Glass
                 variant="card"
                 radius={SHEET_RADIUS}
-                intensity={90}
                 style={[
-                  Shadow.lg,
+                  Shadow.fenster,
                   {
                     width: '100%',
                     // Untere Rundung unter den Screenrand bzw. hinter die Tastatur schieben.

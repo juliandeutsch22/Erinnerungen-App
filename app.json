@@ -2,7 +2,7 @@
   "expo": {
     "name": "Stoa",
     "slug": "stille",
-    "version": "1.81.0",
+    "version": "1.82.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "stille",
@@ -10,7 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.julian.stille",
-      "buildNumber": "126",
+      "buildNumber": "127",
       "icon": {
         "light": "./assets/images/icon.png",
         "dark": "./assets/images/icon-dark.png",
@@ -25,7 +25,7 @@
       "package": "app.julian.stille",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#1F4467",
+        "backgroundColor": "#0F4552",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -43,9 +43,10 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120,
           "resizeMode": "contain",
-          "backgroundColor": "#F4F1E8",
+          "backgroundColor": "#FFFFFF",
           "dark": {
-            "backgroundColor": "#0B0E13"
+            "image": "./assets/images/splash-icon-dark.png",
+            "backgroundColor": "#0C1C20"
           }
         }
       ],
@@ -61,7 +62,7 @@
       [
         "expo-contacts",
         {
-          "contactsPermission": "Stoa öffnet die Kontakte-Auswahl von iOS, wenn du einen Menschen aus deinem Adressbuch übernimmst — nur der von dir gewählte Eintrag wird kopiert, und er bleibt auf dem Gerät."
+          "contactsPermission": "Stoa öffnet die Kontakte-Auswahl von iOS, wenn du eine Person aus deinem Adressbuch übernimmst — nur der von dir gewählte Eintrag wird kopiert, und er bleibt auf dem Gerät."
         }
       ],
       "@react-native-community/datetimepicker",

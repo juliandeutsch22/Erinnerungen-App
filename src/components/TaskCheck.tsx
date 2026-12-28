@@ -1,5 +1,4 @@
-// TaskCheck.tsx — runder Haken mit Teal-Puls (Spring) + Erfolgs-Haptik.
-// Muster aus Cairns FocusTrail-Wegpunkt übernommen.
+// TaskCheck.tsx — das Kästchen zum Abhaken, mit Federung und Erfolgs-Haptik.
 import { Check } from 'lucide-react-native';
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
@@ -11,7 +10,7 @@ import { springConfig } from '@/theme/motion.tokens';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { R } from '@/theme/theme.tokens';
 
-const NODE = 28;
+const NODE = 24;
 
 export function TaskCheck({
   checked,
@@ -47,27 +46,25 @@ export function TaskCheck({
         onToggle(next);
       }}
       pressedScale={0.88}
-      // Großzügige Trefferfläche (44pt) um den 28pt-Kreis.
-      style={{ padding: 8, margin: -8 }}
+      // Großzügige Trefferfläche (44 px) um das 24-px-Kästchen.
+      style={{ padding: 10, margin: -10 }}
     >
       <View
         style={{
           width: NODE,
           height: NODE,
-          borderRadius: R.pill,
+          borderRadius: R.xs,
           borderWidth: 1.5,
-          borderColor: checked ? colors.teal : colors.border2,
+          borderColor: checked ? colors.fill : colors.border3,
           backgroundColor: colors.bg2,
           alignItems: 'center',
           justifyContent: 'center',
           overflow: 'hidden',
         }}
       >
-        <Animated.View
-          style={[{ position: 'absolute', width: NODE, height: NODE, borderRadius: R.pill, backgroundColor: colors.teal }, fillStyle]}
-        />
+        <Animated.View style={[{ position: 'absolute', width: NODE, height: NODE, backgroundColor: colors.fill }, fillStyle]} />
         <Animated.View style={checkStyle}>
-          <Check size={15} color="#FFFFFF" strokeWidth={2.6} />
+          <Check size={15} color={colors.auf} strokeWidth={2.6} />
         </Animated.View>
       </View>
     </PressableScale>

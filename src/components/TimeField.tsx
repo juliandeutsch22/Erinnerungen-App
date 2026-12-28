@@ -8,8 +8,9 @@ import { Platform, View } from 'react-native';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
+import { Schrift } from '@/theme/schrift';
 import { useColors, useScheme } from '@/theme/ThemeProvider';
-import { R, Spacing, T } from '@/theme/theme.tokens';
+import { R, Spacing } from '@/theme/theme.tokens';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
 const VALID = /^\d{1,2}:\d{2}$/;
@@ -54,13 +55,14 @@ export function TimeField({
         gap: Spacing.xs,
         paddingVertical: Spacing.sm,
         paddingHorizontal: Spacing.md,
-        borderRadius: R.pill,
-        backgroundColor: active ? colors.teal : colors.chip,
+        borderRadius: R.md,
+        minHeight: 44,
+        backgroundColor: active ? colors.auswahl : colors.bg2,
         borderWidth: 1,
-        borderColor: active ? colors.teal : colors.chipBorder,
+        borderColor: active ? colors.auswahlKontur : colors.border2,
       }}
     >
-      <Type variant="label" tabular style={{ color: active ? '#FFFFFF' : colors.text2 }}>
+      <Type variant="label" tabular style={{ color: active ? colors.teal : colors.text2 }}>
         {VALID.test(value) ? value : '––:––'}
       </Type>
     </PressableScale>
@@ -78,14 +80,17 @@ export function TimeField({
       },
       style: {
         font: 'inherit',
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: T.md,
+        fontFamily: Schrift.text,
+        fontVariantNumeric: 'tabular-nums',
+        // Unter 16 px vergrößert Safari am iPhone beim Antippen die Seite.
+        fontSize: 16,
         color: colors.text,
         colorScheme: scheme,
         padding: `${Spacing.sm}px ${Spacing.md}px`,
-        borderRadius: R.pill,
-        border: `1px solid ${colors.chipBorder}`,
-        backgroundColor: colors.chip,
+        borderRadius: R.md,
+        border: `1px solid ${colors.border2}`,
+        backgroundColor: colors.sunk,
+        minHeight: 44,
         minWidth: 84,
       },
     });
@@ -98,7 +103,7 @@ export function TimeField({
     <View style={{ gap: Spacing.sm }}>
       {pill(open)}
       {open && (
-        <View style={{ alignItems: 'center', borderRadius: R.lg, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}>
+        <View style={{ alignItems: 'center', borderRadius: R.lg, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border }}>
           <DateTimePicker
             value={parse(value)}
             mode="time"

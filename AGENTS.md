@@ -11,43 +11,43 @@ Expo SDK 56 — vor API-Nutzung die versionierten Docs prüfen:
 https://docs.expo.dev/versions/v56.0.0/ (expo-file-system hat die NEUE
 klassenbasierte API: `File`/`Directory`/`Paths`, kein `FileSystem.*` mehr).
 
-## Design-Leitplanken (der griechische Vibe — bei JEDER Änderung einhalten)
+## Design-Leitplanken (Senklot-Design — bei JEDER Änderung einhalten)
 
-Die App ist ein ruhiger, mediterraner Ort — antikes Griechenland, nicht
-Achterbahn. Konkret:
+Entscheidung des Nutzers vom 28.12.2026: Stoa trägt dasselbe Design wie
+Senklot („Der Plan mit dem Lot“). Der griechische Stil davor (Marmor, Tempel,
+Kuppel-Blau und Oliv, Cormorant) ist abgelöst. Das neue Design gilt für iPhone und Web.
 
-- **Zwei Akzentfarben, nie mehr („Iron Rule"):** Kuppel-Blau `#2B5FA6`
-  (ACCENT_A, positiv/aktiv) und Oliv `#7E8C5C` (ACCENT_B, sekundär/destruktiv).
-  Kein Alarm-Rot, kein drittes Akzent-Hex. Farben immer über `useColors()`,
-  nie hardcoden.
-- **Typo:** Überschriften (hero/title/heading) in Cormorant Garamond
-  (`CormorantGaramond_700Bold`) mit POSITIVEM Tracking (Inschriften sind
-  gesperrt, nie eng); Body bleibt System-Font. Eyebrows = Tempel-Inschrift
-  (Uppercase, weites Tracking). Immer über `<Type variant=…>`.
-- **Meißel:** Überschriften und Eyebrows tragen ein Relief (`Type.tsx`,
-  Konstante `CHISEL`) — und es KIPPT zwischen den Themes, weil die Physik
-  kippt: In Light ist die dunkle Letter auf hellem Stein *eingeschnitten*
-  (Lichtgrat unter der Glyphe), in Dark ist die helle Letter auf dunklem Stein
-  *erhaben* (Schattengrat unter der Glyphe) — eine vertiefte Letter wäre dort
-  dunkler als der Stein, nicht heller. Beide Male Versatz 1 px, Radius unter 1:
-  ein weicher Schlagschatten ließe sie schweben. Für helle Schrift auf getönter
-  Fläche `chisel={false}`.
-- **Flächen:** `GlassPanel`/`Glass` (Steinton + Marmor-Textur) statt nackter
-  Views; tonale Flächen statt Strichlinien/Umrandungen; flache, weiche
-  Schatten. Eine getönte Fläche HINTER einem Zeichen bedeutet in dieser App
-  „an / gewählt / aktiv" (MicButton, WeekStrip, gewähltes Symbol, gewählte
-  Option) — nie Schmuck. Ein Symbol, das nur es selbst ist, liegt nackt auf
-  der Platte und trägt seine Farbe im Strich. Die Platte trägt Lichtgrat oben, Schattengrat unten und zarte
-  Fasen an den Seiten — sie ist behauen, nicht gezeichnet, und trägt deshalb
-  KEINE Umrandung. Die Haarlinie bleibt nur getönten Flächen und Pills.
-- **Seams:** Trennung innerhalb eines Panels über `<Seam>`; der Mäander
-  (`variant="ornament"`) maximal EINMAL pro Panel — er ist Schmuck, kein Raster.
-- **Backdrop:** Der Tempel-Hintergrund (Backdrop.tsx) bleibt unangetastet.
-- **Bewegung:** zurückhaltend (Reveal/PressableScale/PopIn); nichts blinkt,
-  nichts springt. Swipe-Aktionen als vollflächige Farb-Blöcke
-  (`SwipeActionSlide`), Labels weiß.
+- **Farben:** Petrol `teal` für Text, Symbole und Punkte, `fill` für gefüllte
+  Flächen, darauf immer `auf`. Weißer Grund, helle Blätter. Rot (`danger`) und
+  Ocker (`warning`) stehen nur als Text oder Symbol da, nie als Fläche oder
+  Kante. Immer über `useColors()`, nie fest eintragen. Beide Sätze sind in
+  `farben.test.ts` auf Lesbarkeit gemessen.
+- **Listenfarben** sind gespeicherte Kennungen. Angezeigt wird ihr Ton über
+  `useListenTon()`, nie die Kennung selbst.
+- **Schrift:** DM Sans für alles, Source Serif 4 nur für Seiten-, Blatt- und
+  Fenstertitel. Keine Versalien, keine Sperrung, kein Relief. Immer über
+  `<Type variant=…>`; Eingaben über `@/components/TextInput`. Schnitte kommen
+  aus `theme/schrift.ts`, nie über `fontWeight` allein (iOS fände sie nicht).
+- **Grund:** weißer Plan mit leisem Raster (`Backdrop`), nur hinter Blättern.
+  `Screen` bringt ihn mit — nie ein zweites Mal einsetzen.
+- **Flächen:** Blätter (`GlassPanel`) mit feiner Kontur, ohne Schatten.
+  Schatten nur für Schwebendes: Fenster, Inseln, Meldung. Keine Verläufe, kein
+  Glas, kein Blatt im Blatt.
+- **Radien nach Rolle:** Zeile 8, Feld und Knopf 12, Blatt 16, Fenster und
+  Insel 24. Rund ist nur, was allein ein Plus trägt.
+- **Auswahl** = Fläche `auswahl` plus Kontur. Ein/Aus ist ein `Schalter`, eines
+  aus wenigen ein `Segment`, Abhaken ein eckiges `Kaestchen`. Höchstens ein
+  gefüllter Knopf je Ansicht.
+- **Das Lot** heißt „hier stehst du“ und kommt nur in der Navigation und an der
+  Anmeldung vor. Die Messlatte (`ProgressLine`) zeigt Menge gegen Ziel. Beides
+  ist nie Schmuck.
+- **Breiten:** bis 759 px schwebende Fußinsel, ab 760 px dunkle Seitenleiste
+  (`useBreit()`). Abstände unten immer über `useFussraum()`.
+- **Bewegung:** zurückhaltend (Reveal/PressableScale/PopIn), „Bewegung
+  reduzieren“ gilt überall. Swipe-Aktionen als volle Farbblöcke
+  (`SwipeActionSlide`), Beschriftung weiß.
 - **Sprache:** UI-Texte deutsch, ruhig, ohne Ausrufezeichen-Duktus;
-  Feature-Namen dürfen antik klingen (Abendbetrachtung, Braindump-Ausnahme).
+  Feature-Namen bleiben (Abendbetrachtung, Braindump).
   **Personen heißen „Person", nie „Mensch"** (seit v1.76.0 durchgängig
   umbenannt — in UI, Kommentaren und Bezeichnern; ältere UEBERGABE-Einträge
   tragen noch das alte Wort, weil sie ein Protokoll sind, kein Sollzustand).
@@ -57,7 +57,7 @@ Achterbahn. Konkret:
 - Jede Stufe verifizieren: `npx tsc --noEmit`, `npx jest --ci`,
   `npx expo export --platform web --clear` + Playwright-Tour gegen `dist`.
 - Deutsche Commit-Messages; Branch `claude/erinnerungen-app-roadmap-qzck75`,
-  danach Fast-Forward-Merge auf `main` (öffnet den IPA-Build).
+  danach Fast-Forward-Merge auf `main` (stellt die Web-App live; der iPhone-Build „iOS IPA“ startet nur von Hand).
 - Bei jedem Release `app.json`: `version` und `ios.buildNumber` erhöhen.
 - Der Gemini-Schlüssel gehört NUR in die App (Keychain) — nie in Code,
   Commits oder Tests; Assistent bleibt strikt opt-in.

@@ -1,35 +1,23 @@
-// GlassTabBar.tsx — Floating-Glass-Tab-Bar (position:absolute, damit der Blur den
-// Inhalt dahinter sieht). Aktiver Tab in Akzent-Teal, eine Bewegung pro Aktion
-// (Spring.snappy beim Wechsel), Reduced-Motion-gegated.
-import { CalendarDays, ListTodo, type LucideIcon, NotebookPen, Search, Sun } from 'lucide-react-native';
-import React from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+// GlassTabBar.tsx — die Fußinsel am Handy: fünf Bereiche, eine Auswahlfläche, die
+// zum neuen Bereich gleitet, und darüber das Senkblei („hier stehst du").
+// Ab Tablet steht stattdessen die <Seitenleiste/>.
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BEREICHE } from '@/components/bereiche';
 import { Glass } from '@/components/Glass';
+import { Lot } from '@/components/Lot';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
 import { Dur, springConfig } from '@/theme/motion.tokens';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
-import { TAB_BAR_HEIGHT } from '@/theme/layout';
-import { Shadow, Spacing } from '@/theme/theme.tokens';
+import { TAB_BAR_HEIGHT, useBreit, useRandUnten } from '@/theme/layout';
+import { R, Spacing, T } from '@/theme/theme.tokens';
 
-const ICONS: Record<string, LucideIcon> = {
-  heute: Sun,
-  kalender: CalendarDays,
-  notizen: NotebookPen,
-  listen: ListTodo,
-  suche: Search,
-};
-
-const LABELS: Record<string, string> = {
-  heute: 'Heute',
-  kalender: 'Kalender',
-  notizen: 'Notizen',
-  listen: 'Listen',
-  suche: 'Suche',
-};
+const RAND = 5;
+/** So weit ragt das Blei über die Insel hinaus. */
+const BLEI_UEBER = 11;
 
 // Minimaler lokaler Typ für die expo-router/React-Navigation-Tab-Bar-Props
 // (@react-navigation/bottom-tabs ist nur transitiv vorhanden, daher kein direkter Import).
@@ -41,86 +29,71 @@ type TabBarProps = {
   };
 };
 
-export function GlassTabBar({ state, navigation }: TabBarProps) {
+export function GlassTabBar(props: TabBarProps) {
+  return useBreit() ? null : <Insel {...props} />;
+}
+
+function Insel({ state, navigation }: TabBarProps) {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const unten = useRandUnten();
+  const [breite, setBreite] = useState(0);
+  const je = breite / state.routes.length;
+
+  const x = useSharedValue(state.index);
+  useEffect(() => {
+    x.value = reduced ? state.index : withSpring(state.index, springConfig('snappy'));
+  }, [state.index, reduced, x]);
+  const gleiten = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * je }] }));
 
   return (
-    <View pointerEvents="box-none" style={[styles.host, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
-      <Glass
-        variant="bar"
-        radius={20}
-        intensity={80}
-        style={[styles.bar, Shadow.lg]}
-        contentStyle={{ flexDirection: 'row', height: TAB_BAR_HEIGHT, alignItems: 'center' }}
-      >
-        {state.routes.map((route, index) => {
-          const focused = state.index === index;
-          const Icon = ICONS[route.name] ?? Sun;
-          const label = LABELS[route.name] ?? route.name;
-
-          const onPress = () => {
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!focused && !event.defaultPrevented) {
-              hapticSelect();
-              navigation.navigate(route.name as never);
-            }
-          };
-
-          return (
-            <TabButton
-              key={route.key}
-              focused={focused}
-              Icon={Icon}
-              label={label}
-              activeColor={colors.teal}
-              inactiveColor={colors.text3}
-              onPress={onPress}
-            />
-          );
-        })}
-      </Glass>
+    <View pointerEvents="box-none" style={[styles.host, { paddingBottom: unten }]}>
+      <View style={styles.bar}>
+        <Glass variant="bar" contentStyle={{ height: TAB_BAR_HEIGHT - 2, padding: RAND }}>
+          <View style={{ flex: 1, flexDirection: 'row' }} onLayout={(e) => setBreite(e.nativeEvent.layout.width)}>
+            {breite > 0 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: je, borderRadius: R.xxl - RAND, backgroundColor: colors.auswahl }, gleiten]}
+              />
+            )}
+            {state.routes.map((route, index) => (
+              <Reiter
+                key={route.key}
+                name={route.name}
+                aktiv={state.index === index}
+                onPress={() => {
+                  const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                  if (state.index !== index && !event.defaultPrevented) {
+                    hapticSelect();
+                    navigation.navigate(route.name as never);
+                  }
+                }}
+              />
+            ))}
+          </View>
+        </Glass>
+        {breite > 0 && (
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: RAND + 1, top: -BLEI_UEBER, width: je, alignItems: 'center' }, gleiten]}>
+            <Lot color={colors.teal} faden={4} />
+          </Animated.View>
+        )}
+      </View>
     </View>
   );
 }
 
-function TabButton({
-  focused,
-  Icon,
-  label,
-  activeColor,
-  inactiveColor,
-  onPress,
-}: {
-  focused: boolean;
-  Icon: LucideIcon;
-  label: string;
-  activeColor: string;
-  inactiveColor: string;
-  onPress: () => void;
-}) {
-  const reduced = useReducedMotion();
+function Reiter({ name, aktiv, onPress }: { name: string; aktiv: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const { Icon, label } = BEREICHE.find((b) => b.name === name) ?? BEREICHE[0];
   // Bewusst KEIN Scale auf dem Icon: iOS rastert SVGs beim Skalieren als
-  // Bitmap → Icons wirken während der Animation kurz verpixelt. Stattdessen
-  // dezenter Lift (translateY) beim Fokus + Opacity-Feedback beim Drücken.
-  const lift = useSharedValue(focused ? 0 : 1.5);
+  // Bitmap → Icons wirken während der Animation kurz verpixelt.
   const pressed = useSharedValue(0);
-
-  React.useEffect(() => {
-    const target = focused ? 0 : 1.5;
-    lift.value = reduced ? target : withSpring(target, springConfig('snappy'));
-  }, [focused, reduced, lift]);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: lift.value }],
-    opacity: 1 - pressed.value * 0.35,
-  }));
-  const color = focused ? activeColor : inactiveColor;
-
+  const druck = useAnimatedStyle(() => ({ opacity: 1 - pressed.value * 0.35 }));
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityState={{ selected: focused }}
+      accessibilityState={{ selected: aktiv }}
       accessibilityLabel={label}
       onPress={onPress}
       onPressIn={() => {
@@ -131,9 +104,9 @@ function TabButton({
       }}
       style={styles.tab}
     >
-      <Animated.View style={[styles.tabInner, animatedStyle]}>
-        <Icon size={23} color={color} strokeWidth={focused ? 2.2 : 1.75} />
-        <Type variant="caption" style={{ color }}>
+      <Animated.View style={[{ alignItems: 'center', gap: 2, paddingTop: 4 }, druck]}>
+        <Icon size={21} color={aktiv ? colors.teal : colors.text3} strokeWidth={1.75} />
+        <Type variant="caption" tone={aktiv ? 'teal' : 'text3'} style={{ fontSize: T.xs, lineHeight: 16, fontWeight: aktiv ? '500' : '400' }}>
           {label}
         </Type>
       </Animated.View>
@@ -142,26 +115,7 @@ function TabButton({
 }
 
 const styles = StyleSheet.create({
-  host: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: Spacing.lg,
-    alignItems: 'center',
-  },
-  bar: {
-    width: '100%',
-    maxWidth: 480,
-    ...(Platform.OS === 'web' ? { cursor: 'auto' as any } : null),
-  },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabInner: {
-    alignItems: 'center',
-    gap: 2,
-  },
+  host: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.sm, alignItems: 'center' },
+  bar: { width: '100%', maxWidth: 480 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,17 +1,22 @@
 import '@/global.css';
 
-import { CormorantGaramond_700Bold } from '@expo-google-fonts/cormorant-garamond/700Bold';
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
+import { DMSans_400Regular_Italic } from '@expo-google-fonts/dm-sans/400Regular_Italic';
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
+import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
+import { SourceSerif4_400Regular } from '@expo-google-fonts/source-serif-4/400Regular';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppState, Platform, Pressable, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppLockGate } from '@/components/AppLockGate';
 import { KontoTor } from '@/components/KontoTor';
+import { Seitenleiste } from '@/components/Seitenleiste';
 import { UndoBar } from '@/components/UndoBar';
 import { setOnTasksChanged } from '@/data/queries';
 import { primeWorkingModel, setModelPersister } from '@/lib/assistant';
@@ -30,11 +35,15 @@ import {
   useNotificationResponses,
 } from '@/lib/notifications';
 import { backupSlice, useSettings } from '@/theme/settings.store';
+import { useBreit, webAbschneiden } from '@/theme/layout';
+import { Schrift } from '@/theme/schrift';
+import { darkColors, lightColors, R } from '@/theme/theme.tokens';
 import { ThemeProvider, useColors, useScheme } from '@/theme/ThemeProvider';
 
 function RootStack() {
   const colors = useColors();
   const scheme = useScheme();
+  const breit = useBreit();
   useNotificationResponses();
 
   // App wacht auf (iOS hält sie tagelang im Speicher): Queries invalidieren →
@@ -112,10 +121,15 @@ function RootStack() {
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <AppLockGate>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
-        {/* Über allen Bildschirmen, damit ein Schritt zurück auch dann noch
-            angeboten wird, wenn man nach dem Abhaken weitergegangen ist. */}
-        <UndoBar />
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {breit && <Seitenleiste />}
+          <View style={[{ flex: 1 }, webAbschneiden]}>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
+            {/* Über allen Bildschirmen, damit ein Schritt zurück auch dann noch
+                angeboten wird, wenn man nach dem Abhaken weitergegangen ist. */}
+            <UndoBar />
+          </View>
+        </View>
       </AppLockGate>
     </>
   );
@@ -124,23 +138,25 @@ function RootStack() {
 // Wurzel-ErrorBoundary (expo-router): fängt Render-Fehler ab und zeigt eine
 // ruhige Wiederherstellungs-Ansicht statt eines weißen Screens.
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  // Ohne ThemeProvider: der Fehler kann über ihm liegen.
+  const colors = useColorScheme() === 'dark' ? darkColors : lightColors;
   return (
     <SafeAreaProvider>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: '#0E1413' }}>
-        <Text style={{ color: '#FFFFFF', fontSize: 20, fontWeight: '700' }}>Etwas ist schiefgelaufen.</Text>
-        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 15, textAlign: 'center' }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: colors.bg }}>
+        <Text style={{ color: colors.text, fontSize: 22, fontFamily: Schrift.titel, textAlign: 'center' }}>Etwas ist schiefgelaufen.</Text>
+        <Text style={{ color: colors.text2, fontSize: 15, fontFamily: Schrift.text, textAlign: 'center' }}>
           Deine Erinnerungen sind sicher — {Platform.OS === 'web' ? 'sie liegen in deinem Konto' : 'sie liegen lokal auf deinem Gerät'}.
         </Text>
         {__DEV__ && (
-          <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, textAlign: 'center' }}>{error.message}</Text>
+          <Text style={{ color: colors.text3, fontSize: 12, textAlign: 'center' }}>{error.message}</Text>
         )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Erneut versuchen"
           onPress={() => { void retry(); }}
-          style={{ marginTop: 8, paddingVertical: 12, paddingHorizontal: 28, borderRadius: 999, backgroundColor: '#2B5FA6' }}
+          style={{ marginTop: 8, minHeight: 48, justifyContent: 'center', paddingHorizontal: 24, borderRadius: R.md, backgroundColor: colors.fill }}
         >
-          <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>Erneut versuchen</Text>
+          <Text style={{ color: colors.auf, fontSize: 15, fontFamily: Schrift.mittel }}>Erneut versuchen</Text>
         </Pressable>
       </View>
     </SafeAreaProvider>
@@ -150,7 +166,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
 webStart();
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ CormorantGaramond_700Bold });
+  const [fontsLoaded] = useFonts({ DMSans_400Regular, DMSans_400Regular_Italic, DMSans_500Medium, DMSans_600SemiBold, SourceSerif4_400Regular });
   const queryClient = useMemo(
     () =>
       new QueryClient({

@@ -2,7 +2,7 @@
 // dieselbe Sprache sprechen (iOS-Grouped-Look): die gerundete Sammel-Karte,
 // ihr an der Textkante eingerückter Trenner und der aufgeklappte Zeilen-Inhalt.
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
@@ -11,7 +11,7 @@ import { R, Spacing } from '@/theme/theme.tokens';
 export function Group({ children }: { children: React.ReactNode }) {
   const colors = useColors();
   return (
-    <View style={{ borderRadius: R.lg, backgroundColor: colors.chip, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.chipBorder, overflow: 'hidden' }}>
+    <View style={{ borderRadius: R.lg, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
       {children}
     </View>
   );
@@ -20,7 +20,7 @@ export function Group({ children }: { children: React.ReactNode }) {
 /** Trenner innerhalb der Gruppe — an der Textkante eingerückt (wie iOS). */
 export function RowDivider() {
   const colors = useColors();
-  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: Spacing.md * 2 + 18 }} />;
+  return <View style={{ height: 1, backgroundColor: colors.border, marginLeft: Spacing.md * 2 + 18 }} />;
 }
 
 /** Aufgeklappter Inhalt einer Zeile — eingerückt, sitzt optisch an der Zeile. */

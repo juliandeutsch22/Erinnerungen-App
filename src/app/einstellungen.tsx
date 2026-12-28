@@ -3,9 +3,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { Bell, BellOff, ChevronLeft, ClipboardPaste, CloudDownload, Download, FolderOpen, Upload } from 'lucide-react-native';
+import { Bell, ChevronLeft, ClipboardPaste, CloudDownload, Download, FolderOpen, Upload } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { Platform, TextInput, View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { Chip } from '@/components/Chip';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
@@ -15,6 +15,8 @@ import { ImportRemindersSheet } from '@/components/ImportRemindersSheet';
 import { KontoKarte } from '@/components/KontoKarte';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { PasteNoteSheet } from '@/components/PasteNoteSheet';
+import { Schalter } from '@/components/Schalter';
+import { Segment } from '@/components/Segment';
 import { GlassPanel } from '@/components/GlassPanel';
 import { InsetField } from '@/components/InsetField';
 import { PressableScale } from '@/components/PressableScale';
@@ -22,6 +24,7 @@ import { Reveal } from '@/components/Reveal';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { type BackupBundle, describeSummary, exportToJsonString, importBackup, shareBackup, summarizeBundle } from '@/data/backup';
 import { getDocumentRepository, getPhotoRepository } from '@/data/index';
@@ -300,33 +303,23 @@ export default function EinstellungenScreen() {
       <Reveal delay={80}>
         <GlassPanel>
           <Type variant="heading" style={sectionStyle}>Erscheinungsbild</Type>
-          <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm }}>
-            {THEMES.map((t) => (
-              <Chip key={t.value} label={t.label} active={themePref === t.value} onPress={() => setThemePref(t.value)} />
-            ))}
+          <View style={{ marginTop: Spacing.sm }}>
+            <Segment werte={THEMES} wert={themePref} onWahl={setThemePref} />
           </View>
 
           <Seam />
 
           <Type variant="heading" style={sectionStyle}>Bewegung</Type>
-          <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm }}>
-            {MOTIONS.map((m) => (
-              <Chip key={m.value} label={m.label} active={motionPref === m.value} onPress={() => setMotionPref(m.value)} />
-            ))}
+          <View style={{ marginTop: Spacing.sm }}>
+            <Segment werte={MOTIONS} wert={motionPref} onWahl={setMotionPref} />
           </View>
 
           {lockOfferable && (
             <>
               <Seam />
-              <Type variant="heading" style={sectionStyle}>Sperre</Type>
-              <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
-                Beim Öffnen mit Face ID (oder Gerätecode) entsperren — dein Journal und deine Notizen bleiben privat.
-              </Type>
-              <View style={{ flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm }}>
-                <Chip
-                  label={appLockEnabled ? 'An' : 'Aus'}
-                  active={appLockEnabled}
-                  onPress={() => {
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
+            <View style={{ flex: 1 }}><Type variant="heading" style={sectionStyle}>Sperre</Type></View>
+            <Schalter an={appLockEnabled} accessibilityLabel="Sperre beim Öffnen" onWechsel={() => {
                     if (appLockEnabled) {
                       // Ausschalten erst nach erfolgreicher Prüfung — sonst
                       // könnte jemand die Sperre einfach abschalten.
@@ -339,9 +332,11 @@ export default function EinstellungenScreen() {
                         if (ok) setAppLockEnabled(true);
                       });
                     }
-                  }}
-                />
-              </View>
+                  }} />
+          </View>
+              <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
+                Beim Öffnen mit Face ID (oder Gerätecode) entsperren — dein Journal und deine Notizen bleiben privat.
+              </Type>
             </>
           )}
 
@@ -394,28 +389,18 @@ export default function EinstellungenScreen() {
               <Seam />
             </>
           )}
-          <Type variant="heading" style={sectionStyle}>Sammel-Erinnerung</Type>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
+            <View style={{ flex: 1 }}><Type variant="heading" style={sectionStyle}>Sammel-Erinnerung</Type></View>
+            <Schalter an={summaryEnabled} accessibilityLabel="Sammel-Erinnerung" onWechsel={() => {
+                setSummaryEnabled(!summaryEnabled);
+                requestReschedule();
+              }} />
+          </View>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Eine Mitteilung „X Dinge für heute" für Aufgaben ohne Uhrzeit.
           </Type>
-          {/* „An" und „09:00" standen bis v1.68 als gleich aussehende Pillen
-              nebeneinander — beide teal gefüllt, obwohl das eine ein SCHALTER
-              ist und das andere eine AUSWAHL. Man las die Reihe als eine
-              Gruppe. Die Farbe kann das nicht trennen (zwei Akzente, Iron
-              Rule), also trennt es die Form: der Schalter trägt eine Glocke,
-              und das kleine „um" davor macht aus der Reihe einen Satz. */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
-            <Chip
-              icon={summaryEnabled ? Bell : BellOff}
-              label={summaryEnabled ? 'An' : 'Aus'}
-              active={summaryEnabled}
-              onPress={() => {
-                setSummaryEnabled(!summaryEnabled);
-                requestReschedule();
-              }}
-            />
-            {summaryEnabled && (
-              <>
+          {summaryEnabled && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
                 <Type variant="caption" tone="text3">um</Type>
                 {SUMMARY_TIMES.map((t) => (
                   <Chip
@@ -428,29 +413,24 @@ export default function EinstellungenScreen() {
                     }}
                   />
                 ))}
-              </>
-            )}
-          </View>
+              </View>
+          )}
 
           <Seam />
 
-          <Type variant="heading" style={sectionStyle}>Abendbetrachtung</Type>
-          <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
-            Eine stille tägliche Erinnerung an die Frage des Abends.
-          </Type>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
-            <Chip
-              icon={journalReminderEnabled ? Bell : BellOff}
-              label={journalReminderEnabled ? 'An' : 'Aus'}
-              active={journalReminderEnabled}
-              onPress={() => {
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
+            <View style={{ flex: 1 }}><Type variant="heading" style={sectionStyle}>Abendbetrachtung</Type></View>
+            <Schalter an={journalReminderEnabled} accessibilityLabel="Erinnerung an die Abendbetrachtung" onWechsel={() => {
                 const next = !journalReminderEnabled;
                 setJournalReminderEnabled(next);
                 void rescheduleJournalReminder(next, journalReminderTime);
-              }}
-            />
-            {journalReminderEnabled && (
-              <>
+              }} />
+          </View>
+          <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
+            Eine stille tägliche Erinnerung an die Frage des Abends.
+          </Type>
+          {journalReminderEnabled && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
                 <Type variant="caption" tone="text3">um</Type>
                 {JOURNAL_TIMES.map((t) => (
                   <Chip
@@ -463,9 +443,8 @@ export default function EinstellungenScreen() {
                     }}
                   />
                 ))}
-              </>
-            )}
-          </View>
+              </View>
+          )}
         </GlassPanel>
       </Reveal>
 
@@ -496,8 +475,8 @@ export default function EinstellungenScreen() {
             onPress={() => void doExport()}
             style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
           >
-            <Download size={15} color="#FFFFFF" strokeWidth={2.2} />
-            <Type variant="label" style={{ color: '#FFFFFF' }}>Sichern</Type>
+            <Download size={15} color={colors.auf} strokeWidth={2.2} />
+            <Type variant="label" tone="auf">Sichern</Type>
           </GlassButton>
 
           {web && (
@@ -523,13 +502,12 @@ export default function EinstellungenScreen() {
             <GlassButton
               size="sm"
               variant="secondary"
-              tone="indigo"
               accessibilityLabel="Backup aus Datei wählen"
               onPress={() => void doImportFile()}
               style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
             >
-              <FolderOpen size={15} color={colors.indigo} strokeWidth={2.2} />
-              <Type variant="label" style={{ color: colors.indigo }}>
+              <FolderOpen size={15} color={colors.danger} strokeWidth={2.2} />
+              <Type variant="label" style={{ color: colors.danger }}>
                 {pendingFile ? 'Wirklich ersetzen? Tippe erneut.' : 'Aus Datei wählen'}
               </Type>
             </GlassButton>
@@ -544,8 +522,8 @@ export default function EinstellungenScreen() {
                   onPress={() => void restoreFromBackup(b.name)}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 2 }}
                 >
-                  <Download size={13} color={confirmRestore === b.name ? colors.indigo : colors.text3} strokeWidth={2} />
-                  <Type variant="caption" tone={confirmRestore === b.name ? 'indigo' : 'text2'} tabular>
+                  <Download size={13} color={confirmRestore === b.name ? colors.danger : colors.text3} strokeWidth={2} />
+                  <Type variant="caption" tone={confirmRestore === b.name ? 'danger' : 'text2'} tabular>
                     {confirmRestore === b.name ? `${b.date} — Bestand ersetzen? Tippe erneut.` : b.date}
                   </Type>
                 </PressableScale>
@@ -596,15 +574,14 @@ export default function EinstellungenScreen() {
           />
           <GlassButton
             size="sm"
-            variant={confirmImport ? 'primary' : 'secondary'}
-            tone="indigo"
+            variant="secondary"
             accessibilityLabel="Backup importieren"
             onPress={() => void doImport()}
             disabled={importText.trim().length === 0}
             style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
           >
-            <Upload size={15} color={confirmImport ? '#FFFFFF' : colors.indigo} strokeWidth={2.2} />
-            <Type variant="label" style={{ color: confirmImport ? '#FFFFFF' : colors.indigo }}>
+            <Upload size={15} color={confirmImport ? colors.danger : colors.teal} strokeWidth={2.2} />
+            <Type variant="label" style={{ color: confirmImport ? colors.danger : colors.teal }}>
               {confirmImport ? 'Wirklich ersetzen? Tippe erneut.' : 'Importieren'}
             </Type>
           </GlassButton>
@@ -632,8 +609,8 @@ export default function EinstellungenScreen() {
                 onPress={() => setShowReminderImport(true)}
                 style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
               >
-                <CloudDownload size={15} color="#FFFFFF" strokeWidth={2.2} />
-                <Type variant="label" style={{ color: '#FFFFFF' }}>Aus Apple Erinnerungen</Type>
+                <CloudDownload size={15} color={colors.auf} strokeWidth={2.2} />
+                <Type variant="label" tone="auf">Aus Apple Erinnerungen</Type>
               </GlassButton>
               <Seam />
             </>
@@ -704,19 +681,15 @@ export default function EinstellungenScreen() {
           {geminiApiKey.length > 0 && (
             <>
               <Seam />
-              <Type variant="heading" style={sectionStyle}>App-Überblick</Type>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
+            <View style={{ flex: 1 }}><Type variant="heading" style={sectionStyle}>App-Überblick</Type></View>
+            <Schalter an={assistantContextEnabled} accessibilityLabel="App-Überblick für den Assistenten" onWechsel={() => setAssistantContextEnabled(!assistantContextEnabled)} />
+          </View>
               <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
                 Der Assistent sieht bei jeder Frage Termine (~5 Wochen), offene Aufgaben, Listen und
                 Notiz-Titel — so kann er „Was steht diese Woche an?" direkt beantworten. Die
                 Abendbetrachtung bleibt immer außen vor.
               </Type>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.sm }}>
-                <Chip
-                  label={assistantContextEnabled ? 'An' : 'Aus'}
-                  active={assistantContextEnabled}
-                  onPress={() => setAssistantContextEnabled(!assistantContextEnabled)}
-                />
-              </View>
 
               <Seam />
               <Type variant="heading" style={sectionStyle}>Merkzettel</Type>

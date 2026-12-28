@@ -8,11 +8,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { CalendarMonth, type MonthAnchor, monthGridRange } from '@/components/CalendarMonth';
-import { Chip } from '@/components/Chip';
 import { DayTimeAxis } from '@/components/DayTimeAxis';
 import { EventEditorSheet } from '@/components/EventEditorSheet';
 import { WeekStrip } from '@/components/WeekStrip';
 import { EventRow } from '@/components/EventRow';
+import { Segment } from '@/components/Segment';
 import { GlassPanel } from '@/components/GlassPanel';
 import { NeuKnopf } from '@/components/NeuKnopf';
 import { useZeileDraft } from '@/lib/zeileDraft';
@@ -37,8 +37,8 @@ import { buildDayTimeline } from '@/lib/dayTimeline';
 import { deadlineLabel, formatDayHeading, parseDateStr } from '@/lib/dates';
 import { deviceCalendarAvailable, type DeviceEvent, ensureCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
-import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
@@ -46,6 +46,7 @@ type Permission = 'unknown' | 'granted' | 'denied';
 
 export default function KalenderScreen() {
   const colors = useColors();
+  const ton = useListenTon();
   const router = useRouter();
   const today = useToday();
   const t = parseDateStr(today);
@@ -135,7 +136,7 @@ export default function KalenderScreen() {
     for (const [day, dayEvents] of eventsByDay) {
       const colorsForDay: string[] = [];
       for (const ev of dayEvents) {
-        const c = calendarById.get(ev.calendarId)?.color ?? colors.indigo;
+        const c = ton(calendarById.get(ev.calendarId)?.color ?? colors.teal);
         if (!colorsForDay.includes(c)) colorsForDay.push(c);
       }
       map.set(day, colorsForDay);
@@ -144,13 +145,13 @@ export default function KalenderScreen() {
     for (const day of openTaskDays.keys()) {
       map.set(day, [colors.teal, ...(map.get(day) ?? [])]);
     }
-    // Projekt-Deadlines als Oliv-Punkt (zweiter Akzent, ruhig — kein Alarm).
+    // Projekt-Deadlines als eigener Punkt neben den Aufgaben.
     for (const day of deadlineDays.keys()) {
       const cur = map.get(day) ?? [];
-      if (!cur.includes(colors.indigo)) map.set(day, [...cur, colors.indigo]);
+      if (!cur.includes(colors.warning)) map.set(day, [...cur, colors.warning]);
     }
     return map;
-  }, [eventsByDay, openTaskDays, deadlineDays, calendarById, colors.teal, colors.indigo]);
+  }, [eventsByDay, openTaskDays, deadlineDays, calendarById, colors.teal, colors.warning]);
 
   const dayEvents = eventsByDay.get(selected) ?? [];
   const dayTasks = useMemo(
@@ -182,7 +183,7 @@ export default function KalenderScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen contentContainerStyle={{ paddingBottom: TAB_BAR_SAFE_BOTTOM + QUICK_ADD_CLEARANCE }}>
+    <Screen mitZeile>
       <Reveal>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
           <View style={{ gap: Spacing.xs, flex: 1 }}>
@@ -213,9 +214,15 @@ export default function KalenderScreen() {
       <Reveal delay={80}>
         <GlassPanel>
           {/* Monat ↔ Woche — die Woche zeigt unten die Stundenachse des Tags. */}
-          <View style={{ flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm }}>
-            <Chip label="Monat" active={view === 'monat'} accessibilityLabel="Monatsansicht" onPress={() => setView('monat')} />
-            <Chip label="Woche" active={view === 'woche'} accessibilityLabel="Wochenansicht" onPress={() => setView('woche')} />
+          <View style={{ marginBottom: Spacing.md }}>
+            <Segment
+              werte={[
+                { value: 'monat', label: 'Monat', accessibilityLabel: 'Monatsansicht' },
+                { value: 'woche', label: 'Woche', accessibilityLabel: 'Wochenansicht' },
+              ]}
+              wert={view}
+              onWahl={setView}
+            />
           </View>
           {view === 'monat' ? (
             <CalendarMonth anchor={anchor} onAnchorChange={setAnchor} selected={selected} onSelect={setSelected} markers={markers} onDayLongPress={handleDayLongPress} />
@@ -247,12 +254,12 @@ export default function KalenderScreen() {
               onPress={() => router.push(`/liste/${l.id}`)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm }}
             >
-              <Target size={15} color={colors.indigo} strokeWidth={2} />
+              <Target size={15} color={colors.warning} strokeWidth={2} />
               <View style={{ flex: 1 }}>
                 <Type variant="body" numberOfLines={1}>{l.name}</Type>
                 <Type variant="caption" tone="text3">{l.goal ? l.goal : 'Projekt-Deadline'}</Type>
               </View>
-              <Type variant="caption" tone="indigo">{deadlineLabel(l.deadline!, today)}</Type>
+              <Type variant="caption" tone="warning">{deadlineLabel(l.deadline!, today)}</Type>
             </PressableScale>
           ))}
           {/* Termine des Tages */}
@@ -332,7 +339,7 @@ export default function KalenderScreen() {
           {/* Erinnerungen des Tages */}
           {dayTasks.length > 0 && (
             <>
-              {(dayEvents.length > 0 || permission === 'denied') && <Seam variant="ornament" marginVertical={Spacing.md} />}
+              {(dayEvents.length > 0 || permission === 'denied') && <Seam marginVertical={Spacing.md} />}
               <Type variant="eyebrow" tone="teal">Erinnerungen</Type>
               <View style={{ marginTop: Spacing.xs }}>
                 {dayTasks.map((task) => (

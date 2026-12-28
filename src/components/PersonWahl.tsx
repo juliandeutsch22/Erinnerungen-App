@@ -11,10 +11,11 @@
 // wäre ein Umweg, den niemand geht.
 import { Check, Plus, UserRound } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { PressableScale } from '@/components/PressableScale';
 import { Group, RowDivider } from '@/components/SheetParts';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCreatePerson, usePeople } from '@/data/personQueries';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';

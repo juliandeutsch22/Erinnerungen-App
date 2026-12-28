@@ -26,6 +26,7 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { GlassButton } from '@/components/GlassButton';
+import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { useCreateAssistantEvents } from '@/data/calendarQueries';
@@ -75,7 +76,7 @@ function MicOrb({ active, label, onPress }: { active: boolean; label: string; on
           borderRadius: 42,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: active ? `${colors.teal}26` : colors.bg2,
+          backgroundColor: active ? colors.auswahl : colors.bg3,
         }}
       >
         <Mic size={34} color={active ? colors.teal : colors.text3} strokeWidth={2} />
@@ -146,7 +147,7 @@ export function QuickVoiceView({
           Für den Sprach-Schnellzugriff braucht Stoa Zugriff aufs Mikrofon. Du kannst ihn in den Einstellungen erlauben.
         </Type>
         <GlassButton accessibilityLabel="Einstellungen öffnen" onPress={onOpenSettings}>
-          <Type variant="label" style={{ color: '#FFFFFF' }}>Einstellungen öffnen</Type>
+          <Type variant="label" tone="auf">Einstellungen öffnen</Type>
         </GlassButton>
       </View>
     );
@@ -192,7 +193,7 @@ export function QuickVoiceView({
   if (phase === 'done') {
     return (
       <View style={{ gap: Spacing.md, paddingVertical: Spacing.xl, alignItems: 'center' }}>
-        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: `${colors.teal}26`, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.auswahl, alignItems: 'center', justifyContent: 'center' }}>
           <Check size={30} color={colors.teal} strokeWidth={2.4} />
         </View>
         <Type variant="body" tone="text" style={{ textAlign: 'center' }}>{summary}</Type>
@@ -213,12 +214,12 @@ export function QuickVoiceView({
   if (phase === 'error') {
     return (
       <View style={{ gap: Spacing.md, paddingVertical: Spacing.md }}>
-        <Type variant="caption" tone="indigo">{error ?? 'Das hat nicht geklappt.'}</Type>
+        <Type variant="caption" tone="danger">{error ?? 'Das hat nicht geklappt.'}</Type>
         {/* Beim Schlüssel hilft „noch einmal sprechen" nicht — nur der Weg dorthin. */}
         {betrifftSchluessel(error) && <SchluesselWeg onWeg={onSchluesselWeg} />}
         <GlassButton accessibilityLabel="Noch einmal sprechen" onPress={onSpeakAgain}>
-          <Mic size={17} color="#FFFFFF" strokeWidth={2.2} />
-          <Type variant="label" style={{ color: '#FFFFFF' }}>Noch einmal sprechen</Type>
+          <Mic size={17} color={colors.auf} strokeWidth={2.2} />
+          <Type variant="label" tone="auf">Noch einmal sprechen</Type>
         </GlassButton>
       </View>
     );
@@ -266,7 +267,6 @@ export function QuickVoiceView({
       <View style={{ gap: 2 }}>
         {items.map((it) => {
           const off = deselected.has(it.key);
-          const round = it.kind === 'Notiz';
           const zeile = (
             <>
               <Type variant="body" numberOfLines={1}>{it.title}</Type>
@@ -281,18 +281,9 @@ export function QuickVoiceView({
               <PressableScale
                 accessibilityLabel={`${it.kind} ${it.title} ${off ? 'wieder auswählen' : 'abwählen'}`}
                 onPress={() => onToggleItem?.(it.key)}
-                style={{
-                  width: 18,
-                  height: 18,
-                  borderRadius: round ? 9 : 5,
-                  borderWidth: 1.5,
-                  borderColor: off ? colors.border3 : colors.teal,
-                  backgroundColor: off ? 'transparent' : colors.teal,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
+                style={{ padding: 10, margin: -10 }}
               >
-                {!off && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                <Kaestchen an={!off} />
               </PressableScale>
               {it.editable ? (
                 <PressableScale
@@ -337,6 +328,7 @@ export function QuickVoiceView({
 }
 
 export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean; onClose: () => void; apiKey: string }) {
+  const colors = useColors();
   const memory = useSettings((s) => s.assistantMemory);
   const router = useRouter();
   const createTask = useCreateTask();
@@ -603,8 +595,8 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
   const footer =
     phase === 'result' ? (
       <GlassButton accessibilityLabel="Auswahl übernehmen" onPress={() => void confirm()} disabled={selectedCount === 0}>
-        <Sparkles size={16} color="#FFFFFF" strokeWidth={2.2} />
-        <Type variant="label" style={{ color: '#FFFFFF' }}>
+        <Sparkles size={16} color={colors.auf} strokeWidth={2.2} />
+        <Type variant="label" tone="auf">
           {selectedCount === 1 ? '1 übernehmen' : `${selectedCount} übernehmen`}
         </Type>
       </GlassButton>

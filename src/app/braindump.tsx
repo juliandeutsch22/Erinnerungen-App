@@ -4,13 +4,14 @@
 // übernimmt — nichts wird ohne Bestätigung angelegt. Der Braindump ist
 // bewusst KEIN Chat: einmal rein, sortiert, fertig.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { BrainCircuit, Camera, CalendarDays, Check, ChevronLeft, Image as ImageIcon, NotebookPen, X } from 'lucide-react-native';
+import { BrainCircuit, Camera, CalendarDays, ChevronLeft, Image as ImageIcon, NotebookPen, X } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop } from '@/components/Backdrop';
 import { GlassButton } from '@/components/GlassButton';
+import { Kaestchen } from '@/components/Kaestchen';
 import { GlassPanel } from '@/components/GlassPanel';
 import { InsetField } from '@/components/InsetField';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
@@ -20,6 +21,7 @@ import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { LoadingState } from '@/components/StateView';
 import { LIST_COLORS } from '@/components/listMeta';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCreateAssistantEvents } from '@/data/calendarQueries';
 import { useToggleEventPerson } from '@/data/eventPersonQueries';
@@ -34,7 +36,7 @@ import { RUN_BRAINDUMP, useAssistantRuns } from '@/lib/assistantRun';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
 import { formatDueDate, parseDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
-import { webNoOutline } from '@/theme/layout';
+import { webNoOutline, SPALTE } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
@@ -254,8 +256,8 @@ export default function BraindumpScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Backdrop columns={false} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <Backdrop />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={SPALTE}>
         <View style={{ paddingTop: insets.top + Spacing.sm, paddingHorizontal: Spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm }}>
@@ -316,10 +318,6 @@ export default function BraindumpScreen() {
             Aufgaben (mit erkannten Daten) und Notizen; du bestätigst, bevor etwas angelegt wird.
           </Type>
 
-          {/* Eingelassen statt umrandet — dieselbe Schreibfläche wie in der
-              Abendbetrachtung. Vorher stand hier ein gezeichnetes Rechteck mit
-              Haarlinie, im Merkzettel eines mit anderer Füllung: EIN Feld,
-              drei Fassungen. */}
           <InsetField radius={R.lg}>
             <TextInput
               value={text}
@@ -361,7 +359,7 @@ export default function BraindumpScreen() {
                       onPress={() => setImages((prev) => prev.filter((_, k) => k !== i))}
                       style={{ position: 'absolute', top: 2, right: 2, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: 3 }}
                     >
-                      <X size={12} color="#FFFFFF" strokeWidth={2.6} />
+                      <X size={12} color={colors.auf} strokeWidth={2.6} />
                     </PressableScale>
                   </View>
                 ))}
@@ -391,8 +389,8 @@ export default function BraindumpScreen() {
             </Type>
           ) : (
             <GlassButton accessibilityLabel="Sortieren lassen" onPress={() => void sort()} disabled={(text.trim().length === 0 && images.length === 0) || pending}>
-              <BrainCircuit size={17} color="#FFFFFF" strokeWidth={2.2} />
-              <Type variant="label" style={{ color: '#FFFFFF' }}>Sortieren lassen</Type>
+              <BrainCircuit size={17} color={colors.auf} strokeWidth={2.2} />
+              <Type variant="label" tone="auf">Sortieren lassen</Type>
             </GlassButton>
           )}
 
@@ -406,7 +404,7 @@ export default function BraindumpScreen() {
             ))}
           {error && (
             <View>
-              <Type variant="caption" tone="indigo">{error}</Type>
+              <Type variant="caption" tone="danger">{error}</Type>
               {/* Ein abgelehnter Schlüssel ist hier besonders bitter: der
                   Braindump ist voll, und der Weg zum Schlüssel darf nicht
                   aus einem Satz bestehen, den man selbst abtippen muss. */}
@@ -444,9 +442,7 @@ export default function BraindumpScreen() {
                       onPress={() => toggle(`l${i}`)}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}
                     >
-                      <View style={{ width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: off ? colors.border3 : colors.teal, backgroundColor: off ? 'transparent' : colors.teal, alignItems: 'center', justifyContent: 'center' }}>
-                        {!off && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
-                      </View>
+                      <Kaestchen an={!off} />
                       <View style={{ flex: 1 }}>
                         <Type variant="body" numberOfLines={1}>{l.name}</Type>
                         {(l.ziel || l.deadline) && (
@@ -469,9 +465,9 @@ export default function BraindumpScreen() {
                       <PressableScale
                         accessibilityLabel={`Aufgabe ${a.titel} ${off ? 'wieder auswählen' : 'abwählen'}`}
                         onPress={() => toggle(`a${i}`)}
-                        style={{ width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: off ? colors.border3 : colors.teal, backgroundColor: off ? 'transparent' : colors.teal, alignItems: 'center', justifyContent: 'center' }}
+                        style={{ padding: 10, margin: -10 }}
                       >
-                        {!off && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                        <Kaestchen an={!off} />
                       </PressableScale>
                       <PressableScale
                         accessibilityLabel={`Aufgabe ${a.titel} ändern`}
@@ -513,8 +509,8 @@ export default function BraindumpScreen() {
                       <PressableScale
                         accessibilityLabel={`Termin ${t.titel} ${off ? 'wieder auswählen' : 'abwählen'}`}
                         onPress={() => toggle(`t${i}`)}
-                        style={{ width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderColor: off ? colors.border3 : colors.teal, backgroundColor: off ? 'transparent' : colors.teal, alignItems: 'center', justifyContent: 'center' }}>
-                        {!off && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                        style={{ padding: 10, margin: -10 }}>
+                        <Kaestchen an={!off} />
                       </PressableScale>
                       <PressableScale
                         accessibilityLabel={`Termin ${t.titel} ändern`}
@@ -544,9 +540,9 @@ export default function BraindumpScreen() {
                       <PressableScale
                         accessibilityLabel={`Notiz ${n.split('\n')[0]} ${off ? 'wieder auswählen' : 'abwählen'}`}
                         onPress={() => toggle(`n${i}`)}
-                        style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: off ? colors.border3 : colors.teal, backgroundColor: off ? 'transparent' : colors.teal, alignItems: 'center', justifyContent: 'center' }}
+                        style={{ padding: 10, margin: -10 }}
                       >
-                        {!off && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+                        <Kaestchen an={!off} />
                       </PressableScale>
                       <PressableScale
                         accessibilityLabel={`Notiz ${n.split('\n')[0]} ändern`}
@@ -571,7 +567,7 @@ export default function BraindumpScreen() {
                 disabled={selectedCount === 0}
                 style={{ marginTop: Spacing.md }}
               >
-                <Type variant="label" style={{ color: '#FFFFFF' }}>
+                <Type variant="label" tone="auf">
                   {selectedCount === 1 ? '1 Vorschlag übernehmen' : `${selectedCount} Vorschläge übernehmen`}
                 </Type>
               </GlassButton>

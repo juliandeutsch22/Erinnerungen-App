@@ -28,11 +28,11 @@ function Row({
 }: {
   icon: LucideIcon;
   label: string;
-  tone: 'teal' | 'indigo' | 'text3';
+  tone: 'teal' | 'warning' | 'danger' | 'text3';
   onPress: () => void;
   colors: ReturnType<typeof useColors>;
 }) {
-  const color = tone === 'indigo' ? colors.indigo : tone === 'text3' ? colors.text3 : colors.teal;
+  const color = colors[tone];
   return (
     <PressableScale
       accessibilityLabel={label}
@@ -41,7 +41,7 @@ function Row({
       style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.md }}
     >
       <Icon size={18} color={color} strokeWidth={2} />
-      <Type variant="body" style={{ flex: 1, color: tone === 'text3' ? colors.text : colors.text }}>{label}</Type>
+      <Type variant="body" style={{ flex: 1, color: tone === 'danger' ? colors.danger : colors.text }}>{label}</Type>
     </PressableScale>
   );
 }
@@ -104,7 +104,7 @@ export function TaskQuickSheet({
               colors={colors}
               icon={PauseCircle}
               label={task.waiting ? 'Nicht mehr warten' : 'Ich warte darauf'}
-              tone={task.waiting ? 'indigo' : 'teal'}
+              tone="teal"
               onPress={() => {
                 hapticSelect();
                 // Beim Beenden auch den Text lösen: „wartet auf Angebot" an
@@ -124,7 +124,7 @@ export function TaskQuickSheet({
           colors={colors}
           icon={Flag}
           label={task.flagged ? 'Flagge entfernen' : 'Flagge setzen'}
-          tone={task.flagged ? 'indigo' : 'teal'}
+          tone={task.flagged ? 'warning' : 'teal'}
           onPress={() => {
             hapticSelect();
             update.mutate({ id: task.id, patch: { flagged: !task.flagged } });
@@ -153,7 +153,7 @@ export function TaskQuickSheet({
           colors={colors}
           icon={Trash2}
           label={confirmDelete ? 'Wirklich löschen? Tippe erneut.' : 'Löschen'}
-          tone={confirmDelete ? 'indigo' : 'text3'}
+          tone={confirmDelete ? 'danger' : 'text3'}
           onPress={() => {
             if (!confirmDelete) {
               setConfirmDelete(true);

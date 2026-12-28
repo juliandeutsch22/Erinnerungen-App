@@ -19,7 +19,7 @@ import { hapticSelect } from '@/lib/haptics';
 import { useSheetTor } from '@/lib/sheetPresence';
 import { useColors } from '@/theme/ThemeProvider';
 import { MAX_CONTENT_WIDTH } from '@/theme/layout';
-import { R, Shadow, Spacing } from '@/theme/theme.tokens';
+import { R, Spacing } from '@/theme/theme.tokens';
 
 export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () => void }) {
   const colors = useColors();
@@ -52,9 +52,9 @@ export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () =>
           paddingHorizontal: Spacing.md,
           marginBottom: Spacing.sm,
           borderRadius: R.lg,
-          backgroundColor: isActive ? `${colors.teal}22` : colors.chip,
+          backgroundColor: isActive ? colors.auswahl : colors.bg2,
           borderWidth: 1,
-          borderColor: isActive ? colors.teal : colors.chipBorder,
+          borderColor: isActive ? colors.auswahlKontur : colors.border,
         }}
       >
         <GripVertical size={18} color={colors.text3} strokeWidth={2} />
@@ -68,7 +68,7 @@ export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () =>
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <Backdrop columns={false} />
+        <Backdrop />
         <View style={{ flex: 1, paddingTop: insets.top + Spacing.lg, paddingHorizontal: Spacing.lg }}>
           <View style={{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: Spacing.md }}>
@@ -78,8 +78,8 @@ export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () =>
               </View>
               <PressableScale accessibilityLabel="Fertig" onPress={done}>
                 <GlassButton size="sm" accessibilityLabel="Reihenfolge sichern" onPress={done}>
-                  <Check size={16} color="#FFFFFF" strokeWidth={2.4} />
-                  <Type variant="label" style={{ color: '#FFFFFF' }}>Fertig</Type>
+                  <Check size={16} color={colors.auf} strokeWidth={2.4} />
+                  <Type variant="label" tone="auf">Fertig</Type>
                 </GlassButton>
               </PressableScale>
             </View>
@@ -92,7 +92,6 @@ export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () =>
               renderItem={renderItem}
               onDragEnd={({ data: next }) => setData(next)}
               contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xxl }}
-              style={[{ borderRadius: R.xl }, Shadow.sm]}
             />
           </View>
         </View>

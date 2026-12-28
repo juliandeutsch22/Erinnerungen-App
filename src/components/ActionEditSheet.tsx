@@ -11,15 +11,17 @@
 // Aufgabe — hier zählt Tempo.
 import { Clock } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { Chip } from '@/components/Chip';
 import { GlassButton } from '@/components/GlassButton';
 import { keyboardDoneProps } from '@/components/KeyboardDone';
 import { MiniCalendar } from '@/components/MiniCalendar';
+import { SchalterBild } from '@/components/Schalter';
 import { PressableScale } from '@/components/PressableScale';
 import { TimeField } from '@/components/TimeField';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import type { List } from '@/data/types';
 import type { AssistantAction } from '@/lib/assistant';
@@ -114,7 +116,7 @@ export function ActionEditSheet({
       title="Vorschlag ändern"
       footer={
         <GlassButton accessibilityLabel="Vorschlag sichern" onPress={speichern} disabled={titel.trim().length === 0}>
-          <Type variant="label" style={{ color: '#FFFFFF' }}>Übernehmen</Type>
+          <Type variant="label" tone="auf">Übernehmen</Type>
         </GlassButton>
       }
     >
@@ -168,7 +170,7 @@ export function ActionEditSheet({
               >
                 <Clock size={18} color={zeit !== null ? colors.teal : colors.text3} strokeWidth={2} />
                 <Type variant="body" style={{ flex: 1 }}>Uhrzeit</Type>
-                <Type variant="label" tone={zeit !== null ? 'teal' : 'text3'}>{zeit ?? 'Aus'}</Type>
+                <SchalterBild an={zeit !== null} />
               </PressableScale>
               {zeit !== null && <TimeField value={zeit} onChange={setZeit} accessibilityLabel="Uhrzeit wählen" />}
             </View>

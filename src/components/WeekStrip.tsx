@@ -79,17 +79,17 @@ export function WeekStrip({
                 flex: 1,
                 alignItems: 'center',
                 paddingVertical: Spacing.sm,
-                borderRadius: R.md,
-                backgroundColor: isSelected ? `${colors.teal}1A` : 'transparent',
+                borderRadius: R.sm,
+                backgroundColor: isSelected ? colors.fill : 'transparent',
               }}
             >
-              <Type variant="caption" tone={isToday ? 'teal' : 'text3'}>{DAY_LABELS[i]}</Type>
-              <Type variant="label" tone={isSelected ? 'teal' : isToday ? 'teal' : 'text'} tabular>
+              <Type variant="caption" tone={isSelected ? 'auf' : isToday ? 'teal' : 'text3'}>{DAY_LABELS[i]}</Type>
+              <Type variant="label" tone={isSelected ? 'auf' : isToday ? 'teal' : 'text'} tabular>
                 {String(parseDateStr(day).getDate())}
               </Type>
               <View style={{ flexDirection: 'row', gap: 2, height: 4, marginTop: 2 }}>
                 {dayMarkers.map((c, mi) => (
-                  <View key={mi} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c }} />
+                  <View key={mi} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: isSelected ? colors.auf : c }} />
                 ))}
               </View>
             </PressableScale>

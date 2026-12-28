@@ -1,11 +1,11 @@
 // heute.tsx — Startscreen (Fahrplan §4): Datum-Eyebrow + Begrüßung mit Tages-
-// Bilanz; darunter überfällig (Indigo, ruhig) → heute mit Uhrzeit → heute ohne
+// Bilanz; darunter überfällig → heute mit Uhrzeit → heute ohne
 // Uhrzeit auf EINER Glass-Fläche mit Seams, plus dünne Fortschrittslinie und
 // einklappbare „Erledigt heute"-Sektion. Abhaken = Teal-Puls + Haptik.
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarCheck, CalendarDays, Mic, Settings, Sparkles, Sun } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { EventEditorSheet } from '@/components/EventEditorSheet';
@@ -27,6 +27,7 @@ import { EmptyState, LoadingState } from '@/components/StateView';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
 import { TaskRow } from '@/components/TaskRow';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { WelcomeCard } from '@/components/WelcomeCard';
 import { BottomSheet } from '@/components/BottomSheet';
@@ -46,7 +47,7 @@ import { type DeviceEvent, hasCalendarPermission } from '@/lib/deviceCalendar';
 import { groupToday, groupUpcomingDays } from '@/lib/taskLogic';
 import { dictationAvailable } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
-import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM, webNoOutline } from '@/theme/layout';
+import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
@@ -302,7 +303,7 @@ export default function HeuteScreen() {
       node: (
       <View key="overdue">
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Type variant="eyebrow" tone="indigo">Überfällig · {groups.overdue.length}</Type>
+          <Type variant="eyebrow" tone="danger">Überfällig · {groups.overdue.length}</Type>
           {/* Auto-Übernahme: alle überfälligen mit einem Tipp auf heute holen. */}
           <PressableScale
             accessibilityLabel="Alle überfälligen auf heute holen"
@@ -310,8 +311,8 @@ export default function HeuteScreen() {
             pressedScale={0.97}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4, paddingHorizontal: 8, marginRight: -8 }}
           >
-            <CalendarCheck size={14} color={colors.indigo} strokeWidth={2} />
-            <Type variant="caption" tone="indigo">Auf heute</Type>
+            <CalendarCheck size={14} color={colors.teal} strokeWidth={2} />
+            <Type variant="label" tone="teal">Auf heute</Type>
           </PressableScale>
         </View>
         <View style={{ marginTop: Spacing.xs }}>{renderRows(groups.overdue)}</View>
@@ -432,7 +433,7 @@ export default function HeuteScreen() {
   return (
     <View style={{ flex: 1 }}>
     <Screen
-      contentContainerStyle={{ paddingBottom: TAB_BAR_SAFE_BOTTOM + QUICK_ADD_CLEARANCE }}
+      mitZeile
       automaticallyAdjustKeyboardInsets
       scrollHandle={scrollHandle}
     >
@@ -505,8 +506,8 @@ export default function HeuteScreen() {
                 pressedScale={0.99}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
               >
-                <Sun size={12} color={colors.indigo} strokeWidth={2} />
-                <Type variant="caption" tone={intention ? 'indigo' : 'text3'} numberOfLines={1} style={{ flex: 1 }}>
+                <Sun size={12} color={colors.teal} strokeWidth={2} />
+                <Type variant="caption" tone={intention ? 'teal' : 'text3'} numberOfLines={1} style={{ flex: 1 }}>
                   {intention ? intention.text : 'Worauf kommt es heute an?'}
                 </Type>
               </PressableScale>
@@ -558,8 +559,7 @@ export default function HeuteScreen() {
           ) : (
             sections.map((s, i) => (
               <React.Fragment key={s.id}>
-                {/* Mäander nur vor „Erledigt" — die eine Haupt-Trennung. */}
-                {i > 0 && <Seam variant={s.id === 'done' ? 'ornament' : 'line'} marginVertical={Spacing.md} />}
+                {i > 0 && <Seam marginVertical={Spacing.md} />}
                 {s.node}
               </React.Fragment>
             ))
@@ -693,7 +693,7 @@ export default function HeuteScreen() {
             setIntentionSheet(false);
           }}
         >
-          <Type variant="label" style={{ color: '#FFFFFF' }}>Sichern</Type>
+          <Type variant="label" tone="auf">Sichern</Type>
         </GlassButton>
       }
     >

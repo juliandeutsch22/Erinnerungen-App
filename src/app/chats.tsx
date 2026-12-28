@@ -30,12 +30,14 @@ import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { isOpen } from '@/lib/taskLogic';
 import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
 
 export default function ChatsScreen() {
   const colors = useColors();
+  const ton = useListenTon();
   const router = useRouter();
   const { data: chats } = useChats();
   const createChat = useCreateChat();
@@ -72,7 +74,7 @@ export default function ChatsScreen() {
   // gelöschte Liste bzw. ein gelöschter Person verschwindet von selbst.
   const { data: lists } = useLists();
   const { data: personen } = usePeople();
-  const listFarbe = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l.color])), [lists]);
+  const listFarbe = useMemo(() => new Map((lists ?? []).map((l) => [l.id, ton(l.color)])), [lists, ton]);
   const personenIds = useMemo(() => new Set((personen ?? []).map((p) => p.id)), [personen]);
   const [calGranted, setCalGranted] = useState(false);
   useEffect(() => {
@@ -233,7 +235,7 @@ export default function ChatsScreen() {
               ))}
               {trash.length > 0 && (
                 <>
-                  {active.length > 0 && <Seam variant="ornament" marginVertical={Spacing.md} />}
+                  {active.length > 0 && <Seam marginVertical={Spacing.md} />}
                   <PressableScale
                     accessibilityLabel={showTrash ? 'Zuletzt gelöschte ausblenden' : 'Zuletzt gelöschte anzeigen'}
                     onPress={() => {
@@ -318,8 +320,8 @@ function ChatRow({
       rightThreshold={56}
       overshootRight={false}
       renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={96} translation={translation} color={colors.indigo}>
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Löschen</Type>
+        <SwipeActionSlide side="right" width={96} translation={translation} color={colors.neutral}>
+          <Type variant="label" tone="auf">Löschen</Type>
         </SwipeActionSlide>
       )}
       onSwipeableWillOpen={() => {
@@ -348,8 +350,8 @@ function TrashChatRow({ chat, today }: { chat: Chat; today: string }) {
       rightThreshold={56}
       overshootRight={false}
       renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.indigo}>
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Endgültig löschen</Type>
+        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.neutral}>
+          <Type variant="label" tone="auf">Endgültig löschen</Type>
         </SwipeActionSlide>
       )}
       onSwipeableWillOpen={() => {

@@ -21,8 +21,7 @@
 // Weg-Chip oder, als Abkürzung, mit einem langen Druck auf den Knopf.
 import { Camera, CalendarDays, Check, Clock, Image as ImageIcon, Paperclip, Plus, Repeat, Sparkles, Undo2, X } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, View } from 'react-native';
 
 import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
 import { Glass } from '@/components/Glass';
@@ -30,6 +29,7 @@ import { MicButton } from '@/components/MicButton';
 import { OmniResult, omniZeilen } from '@/components/OmniResult';
 import { PopIn } from '@/components/PopIn';
 import { PressableScale } from '@/components/PressableScale';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { LIST_COLORS } from '@/components/listMeta';
 import { useCreateAssistantEvents, useDeviceEvents } from '@/data/calendarQueries';
@@ -38,7 +38,6 @@ import { useCreatePerson, usePeople } from '@/data/personQueries';
 import { useCreateNote, useDeleteNote, useNotes } from '@/data/noteQueries';
 import { useCompleteTask, useCreateList, useCreateTask, useDeleteList, useDeleteTask, useLists, useRestoreTask, useTasks, useUpdateTask } from '@/data/queries';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
-import type { ChatMessage } from '@/data/types';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { applyAssistantActions, undoAppliedActions } from '@/lib/applyActions';
 import { type AssistantAction, type AssistantImage, askAssistant, buildAppContext, extractActions, IMAGE_LIMIT, type ToolData } from '@/lib/assistant';
@@ -54,7 +53,7 @@ import { routeInput, zeileVorschlaege, type AssistentGrund } from '@/lib/inputRo
 import { parseQuickAdd } from '@/lib/quickAddParser';
 import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
 import { useSettings } from '@/theme/settings.store';
-import { MAX_CONTENT_WIDTH, TAB_BAR_HEIGHT, webNoOutline } from '@/theme/layout';
+import { MAX_CONTENT_WIDTH, useBreit, useFussraum, webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Shadow, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
@@ -79,19 +78,6 @@ const RRULE_LABEL: Record<string, string> = {
 const QUITTUNG_MS = 2400;
 const QUITTUNG_UNDO_MS = 4500;
 
-// Die Zeile liegt HÖHER als alles andere — sie ist die Tür, nicht eine Karte
-// unter vielen. Shadow.lg (9 %, Radius 12) verschwand auf dem cremefarbenen
-// Grund; das hier ist derselbe weiche, flache Charakter, nur weit genug
-// getrieben, dass die Kante trägt. Bewusst KEIN Token: sonst wandert der Wert
-// über die App und alles fängt an zu schweben.
-const SCHATTEN_ZEILE = {
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 6 },
-  shadowOpacity: 0.16,
-  shadowRadius: 18,
-  elevation: 6,
-} as const;
-
 export function QuickAdd({
   listId = DEFAULT_LIST_ID,
   /** Der Tag, den der Bildschirm gerade zeigt (Kalender). Findet der Parser
@@ -108,7 +94,7 @@ export function QuickAdd({
   ueberTabBar?: boolean;
 }) {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const breit = useBreit();
   const inputRef = useRef<TextInput>(null);
 
   const createTask = useCreateTask();
@@ -522,7 +508,7 @@ export function QuickAdd({
   );
 
   const keyboard = useKeyboardHeight();
-  const restingBottom = Math.max(insets.bottom, Spacing.md) + (ueberTabBar ? TAB_BAR_HEIGHT + Spacing.sm : 0);
+  const restingBottom = useFussraum({ insel: ueberTabBar, zeile: false }) - Spacing.lg + (ueberTabBar && !breit ? Spacing.xs : 0);
 
   // Liegt ein Sheet über dem Bildschirm, tritt die Zeile zurück. Sheets sind
   // RN-Modals in einer eigenen View-Hierarchie: die Zeile läge dahinter und
@@ -551,7 +537,7 @@ export function QuickAdd({
         pointerEvents="box-none"
         style={{
           alignItems: 'center',
-          paddingHorizontal: Spacing.lg,
+          paddingHorizontal: breit ? Spacing.xl : Spacing.sm,
           paddingBottom: keyboard > 0 ? keyboard + Spacing.sm : restingBottom,
         }}
       >
@@ -574,8 +560,7 @@ export function QuickAdd({
             >
               <Glass
                 variant="pill"
-                intensity={85}
-                style={[Shadow.sm, { alignSelf: 'flex-start' }]}
+                style={{ alignSelf: 'flex-start' }}
                 contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: Spacing.sm + 2 }}
               >
                 <Check size={13} color={colors.teal} strokeWidth={2.6} />
@@ -594,8 +579,8 @@ export function QuickAdd({
                     }}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: Spacing.xs }}
                   >
-                    <Undo2 size={12} color={colors.indigo} strokeWidth={2.4} />
-                    <Type variant="caption" tone="indigo">Rückgängig</Type>
+                    <Undo2 size={12} color={colors.teal} strokeWidth={2.4} />
+                    <Type variant="caption" tone="teal">Rückgängig</Type>
                   </PressableScale>
                 )}
               </Glass>
@@ -635,9 +620,9 @@ export function QuickAdd({
                     <PressableScale
                       accessibilityLabel={`Bild ${i + 1} entfernen`}
                       onPress={() => setBilder((prev) => prev.filter((_, k) => k !== i))}
-                      style={{ position: 'absolute', top: 2, right: 2, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: 3 }}
+                      style={{ position: 'absolute', top: 2, right: 2, backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 999, padding: 4 }}
                     >
-                      <X size={11} color="#FFFFFF" strokeWidth={2.6} />
+                      <X size={11} color={colors.auf} strokeWidth={2.6} />
                     </PressableScale>
                   </View>
                 ))}
@@ -666,7 +651,6 @@ export function QuickAdd({
                   >
                     <Glass
                       variant="pill"
-                      style={Shadow.sm}
                       contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: 6, paddingHorizontal: Spacing.sm + 2 }}
                     >
                       <Camera size={12} color={colors.teal} strokeWidth={2.2} />
@@ -681,7 +665,6 @@ export function QuickAdd({
                   >
                     <Glass
                       variant="pill"
-                      style={Shadow.sm}
                       contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: 6, paddingHorizontal: Spacing.sm + 2 }}
                     >
                       <ImageIcon size={12} color={colors.teal} strokeWidth={2.2} />
@@ -707,7 +690,6 @@ export function QuickAdd({
                   >
                     <Glass
                       variant="pill"
-                      style={Shadow.sm}
                       contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: 6, paddingHorizontal: Spacing.sm + 2 }}
                     >
                       <Sparkles size={11} color={colors.teal} strokeWidth={2.2} />
@@ -738,7 +720,6 @@ export function QuickAdd({
                   >
                     <Glass
                       variant="pill"
-                      style={Shadow.sm}
                       contentStyle={{
                         flexDirection: 'row',
                         alignItems: 'center',
@@ -771,7 +752,6 @@ export function QuickAdd({
                 <PopIn>
                   <Glass
                     variant="pill"
-                    style={Shadow.sm}
                     contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: 6, paddingHorizontal: Spacing.sm + 2 }}
                   >
                     <Type variant="caption" tone="text3">→</Type>
@@ -787,7 +767,6 @@ export function QuickAdd({
                   >
                     <Glass
                       variant="pill"
-                      style={Shadow.sm}
                       contentStyle={{
                         flexDirection: 'row',
                         alignItems: 'center',
@@ -807,8 +786,8 @@ export function QuickAdd({
           )}
           <Glass
             variant="pill"
-            intensity={85}
-            style={SCHATTEN_ZEILE}
+            radius={R.xxl}
+            style={Shadow.insel}
             contentStyle={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -926,18 +905,19 @@ export function QuickAdd({
                       : undefined
                   }
                   style={{
-                    width: 30,
-                    height: 30,
+                    width: 36,
+                    height: 36,
+                    margin: -4,
                     borderRadius: R.pill,
-                    backgroundColor: colors.teal,
+                    backgroundColor: colors.fill,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
                   {zeigtLokal ? (
-                    <Plus size={17} color="#FFFFFF" strokeWidth={2.6} />
+                    <Plus size={17} color={colors.auf} strokeWidth={2.6} />
                   ) : (
-                    <Sparkles size={16} color="#FFFFFF" strokeWidth={2.4} />
+                    <Sparkles size={16} color={colors.auf} strokeWidth={2.4} />
                   )}
                 </PressableScale>
               </PopIn>

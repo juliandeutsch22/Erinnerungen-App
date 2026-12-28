@@ -183,7 +183,7 @@ export default function PersonScreen() {
                   hapticSelect();
                   void Linking.openURL(`tel:${person.phone!.replace(/\s+/g, '')}`);
                 }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: Spacing.md, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: Spacing.md, minHeight: 40, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
               >
                 <Phone size={14} color={colors.teal} strokeWidth={2} />
                 <Type variant="label" tone="teal" tabular>{person.phone}</Type>
@@ -196,7 +196,7 @@ export default function PersonScreen() {
                   hapticSelect();
                   void oeffneMail(person.email!);
                 }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: Spacing.md, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: Spacing.md, minHeight: 40, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
               >
                 <Mail size={14} color={colors.teal} strokeWidth={2} />
                 <Type variant="label" tone="teal" numberOfLines={1} style={{ maxWidth: 200 }}>{person.email}</Type>
@@ -306,7 +306,7 @@ export default function PersonScreen() {
                   längste Abschnitt hier, und der uninteressanteste. */}
               {erledigt.length > 0 && (
                 <View>
-                  <Seam variant="ornament" marginVertical={Spacing.md} />
+                  <Seam marginVertical={Spacing.md} />
                   <PressableScale
                     accessibilityLabel={zeigeErledigt ? 'Erledigte ausblenden' : 'Erledigte anzeigen'}
                     onPress={() => {

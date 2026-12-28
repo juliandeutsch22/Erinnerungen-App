@@ -10,8 +10,8 @@ import { CalendarDays, Check, ChevronLeft, Sparkles } from 'lucide-react-native'
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
-import { Backdrop } from '@/components/Backdrop';
 import { GlassButton } from '@/components/GlassButton';
+import { Kaestchen } from '@/components/Kaestchen';
 import { GlassPanel } from '@/components/GlassPanel';
 import { LIST_COLORS } from '@/components/listMeta';
 import { MarkdownText } from '@/components/MarkdownText';
@@ -196,21 +196,7 @@ export default function VerwalterScreen() {
         onPress={() => toggle(key)}
         style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}
       >
-        <View
-          style={{
-            width: 18,
-            height: 18,
-            marginTop: 2,
-            borderRadius: 5,
-            borderWidth: 1.5,
-            borderColor: off ? colors.border3 : colors.teal,
-            backgroundColor: off ? 'transparent' : colors.teal,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {!off && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
-        </View>
+        <View style={{ marginTop: 2 }}><Kaestchen an={!off} /></View>
         <View style={{ flex: 1 }}>
           <Type variant="body" numberOfLines={2}>{titel}</Type>
           {unter && <Type variant="caption" tone="text3" numberOfLines={2}>{unter}</Type>}
@@ -223,30 +209,28 @@ export default function VerwalterScreen() {
 
   return (
     <Screen withTabBar={false}>
-      <Backdrop columns={false} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, marginBottom: Spacing.sm }}>
-        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ padding: Spacing.sm, marginLeft: -Spacing.sm }}>
+      <View>
+        <PressableScale accessibilityLabel="Zurück" onPress={() => zurueck(router)} style={{ alignSelf: 'flex-start', padding: Spacing.sm, marginLeft: -Spacing.sm }}>
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
-        <CalendarDays size={20} color={colors.teal} strokeWidth={2} />
-        <Type variant="heading">Die Woche</Type>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+          <CalendarDays size={24} color={colors.teal} strokeWidth={2} />
+          <Type variant="hero">Die Woche</Type>
+        </View>
+        <Type variant="caption" tone="text3" style={{ marginTop: Spacing.xs }}>{label}</Type>
       </View>
-
-      <Reveal>
-        <Type variant="caption" tone="text3">{label}</Type>
-      </Reveal>
 
       {apiKey.length === 0 ? (
         <Reveal delay={40}>
-          <View style={{ marginTop: Spacing.md }}>
-            <Type variant="caption" tone="text3">
+          <GlassPanel>
+            <Type variant="body" tone="text2">
               Dafür brauchst du den Assistenten. Er nutzt deinen eigenen Google-Schlüssel und bleibt
               aus, bis du einen hinterlegst.
             </Type>
             {/* Die letzte Stelle, die die Wege-Runde (§8.56) übersehen hat: hier
                 stand ein Verweis auf die Einstellungen ohne Weg dorthin. */}
             <SchluesselWeg />
-          </View>
+          </GlassPanel>
         </Reveal>
       ) : (
         <>
@@ -258,8 +242,8 @@ export default function VerwalterScreen() {
                 einem Tipp — von allein passiert nichts.
               </Type>
               <GlassButton accessibilityLabel="Die Woche ansehen" onPress={() => void ansehen()} disabled={pending} style={{ marginTop: Spacing.lg }}>
-                <Sparkles size={17} color="#FFFFFF" strokeWidth={2.2} />
-                <Type variant="label" style={{ color: '#FFFFFF' }}>Die Woche ansehen</Type>
+                <Sparkles size={17} color={colors.auf} strokeWidth={2.2} />
+                <Type variant="label" tone="auf">Die Woche ansehen</Type>
               </GlassButton>
             </Reveal>
           )}
@@ -318,8 +302,8 @@ export default function VerwalterScreen() {
                   disabled={anzahl === 0}
                   style={{ marginTop: Spacing.md }}
                 >
-                  <Check size={17} color="#FFFFFF" strokeWidth={2.4} />
-                  <Type variant="label" style={{ color: '#FFFFFF' }}>
+                  <Check size={17} color={colors.auf} strokeWidth={2.4} />
+                  <Type variant="label" tone="auf">
                     {anzahl === 1 ? '1 übernehmen' : `${anzahl} übernehmen`}
                   </Type>
                 </GlassButton>

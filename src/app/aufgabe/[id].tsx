@@ -26,7 +26,7 @@ export default function AufgabeScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Backdrop columns={false} />
+      <Backdrop />
       {task && <TaskEditorSheet task={task} onClose={close} />}
     </View>
   );

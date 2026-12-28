@@ -1,4 +1,5 @@
-// orphanDocuments.ts — stiller Aufräumer für Termin-Dokumente. Löscht der
+// orphanDocuments.ts — stiller Aufräumer für Termin-Dokumente und die
+// Zuordnung „Wer ist dabei“. Löscht der
 // Nutzer einen Termin im Kalender, werden seine Dokumente unerreichbar (sie
 // leben nur im Termin-Editor) und lägen für immer im Container. Der Sweep
 // beim App-Start merkt sich, seit wann ein Termin fehlt, und entsorgt die
@@ -9,7 +10,7 @@
 // die vergangener/gelöschter Termine — sie sind freischwebende Erinnerungen.
 import { Platform } from 'react-native';
 
-import { getDocumentRepository } from '@/data/index';
+import { getDocumentRepository, getEventPersonRepository } from '@/data/index';
 import { kvStorage } from '@/data/kvStorage';
 import { hasCalendarPermission, listDeviceEvents } from '@/lib/deviceCalendar';
 import { deleteStoredDocument } from '@/lib/documents';
@@ -51,7 +52,8 @@ export async function runOrphanDocumentSweep(now: Date = new Date()): Promise<nu
     if (!(await hasCalendarPermission())) return 0;
     const repo = getDocumentRepository();
     const docs = await repo.getAll();
-    if (docs.length === 0) {
+    const dabei = await getEventPersonRepository().getAll();
+    if (docs.length === 0 && dabei.length === 0) {
       await kvStorage.removeItem(MISSING_KEY);
       return 0;
     }
@@ -66,14 +68,14 @@ export async function runOrphanDocumentSweep(now: Date = new Date()): Promise<nu
     for (const [from, to] of windows) {
       for (const e of await listDeviceEvents(from, to)) present.add(e.id);
     }
-    // Gar keine Termine sichtbar, aber Dokumente vorhanden? Riecht nach
+    // Gar keine Termine sichtbar, aber Verknüpftes vorhanden? Riecht nach
     // Sync-/Berechtigungs-Panne — dann lieber gar nichts beurteilen.
     if (present.size === 0) return 0;
 
     const raw = await kvStorage.getItem(MISSING_KEY);
     const missingSince = raw ? (JSON.parse(raw) as Record<string, string>) : {};
     const { nextMissingSince, deleteEventIds } = sweepDecision(
-      docs.map((d) => d.eventId),
+      [...docs.map((d) => d.eventId), ...dabei.map((l) => l.eventId)],
       present,
       missingSince,
       now,
@@ -88,6 +90,9 @@ export async function runOrphanDocumentSweep(now: Date = new Date()): Promise<nu
         await repo.remove(d.id);
         removed += 1;
       }
+    }
+    for (const l of dabei) {
+      if (deleteEventIds.includes(l.eventId)) await getEventPersonRepository().unlink(l.eventId, l.personId);
     }
     await kvStorage.setItem(MISSING_KEY, JSON.stringify(nextMissingSince));
     return removed;

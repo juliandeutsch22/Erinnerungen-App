@@ -10,6 +10,7 @@ import { Type } from '@/components/Type';
 import type { DeviceCalendar } from '@/lib/deviceCalendar';
 import type { TimelineEntry } from '@/lib/dayTimeline';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 
 const PX_PER_MIN = 0.8; // 48 px pro Stunde
@@ -32,6 +33,7 @@ export function DayTimeAxis({
   onPressTask: (e: TimelineEntry & { kind: 'task' }) => void;
 }) {
   const colors = useColors();
+  const ton = useListenTon();
 
   // Fenster: volle Stunden um die Einträge, mindestens 08–20 Uhr.
   let startMin = 8 * 60;
@@ -67,7 +69,7 @@ export function DayTimeAxis({
         const top = (s - startMin) * PX_PER_MIN + 7;
         const blockHeight = Math.max((end - s) * PX_PER_MIN, 26);
         const cal = calendarById.get(e.event.calendarId);
-        const color = cal?.color ?? colors.indigo;
+        const color = ton(cal?.color ?? colors.teal);
         return (
           <PressableScale
             key={e.key}
@@ -81,15 +83,18 @@ export function DayTimeAxis({
               top,
               height: blockHeight,
               borderRadius: R.sm,
-              backgroundColor: `${color}22`,
-              borderLeftWidth: 3,
-              borderLeftColor: color,
+              backgroundColor: colors.auswahl,
+              borderWidth: 1,
+              borderColor: colors.auswahlKontur,
               paddingHorizontal: Spacing.sm,
               paddingVertical: 3,
               overflow: 'hidden',
             }}
           >
-            <Type variant="caption" numberOfLines={1} style={{ fontWeight: '600' }}>{e.event.title}</Type>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs + 2 }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
+              <Type variant="label" numberOfLines={1} style={{ flex: 1 }}>{e.event.title}</Type>
+            </View>
             {blockHeight >= 40 && (
               <Type variant="caption" tone="text3" tabular>{e.time}{e.end ? `–${e.end}` : ''}</Type>
             )}
@@ -116,9 +121,9 @@ export function DayTimeAxis({
               alignItems: 'center',
               gap: Spacing.xs,
               backgroundColor: colors.bg2,
-              borderRadius: R.pill,
+              borderRadius: R.sm,
               borderWidth: 1,
-              borderColor: colors.chipBorder,
+              borderColor: colors.border2,
               paddingVertical: 2,
               paddingHorizontal: Spacing.sm,
               alignSelf: 'flex-start',

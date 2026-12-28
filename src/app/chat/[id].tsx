@@ -8,7 +8,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowUp, CalendarDays, Check, ChevronLeft, Link2, ListTodo, NotebookPen, Pencil, Sparkles, Trash2 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,9 +20,11 @@ import { keyboardDoneProps, KeyboardDoneBar } from '@/components/KeyboardDone';
 import { Appear } from '@/components/Appear';
 import { MarkdownText } from '@/components/MarkdownText';
 import { MicButton } from '@/components/MicButton';
+import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { LIST_COLORS } from '@/components/listMeta';
 import * as Clipboard from 'expo-clipboard';
@@ -42,7 +44,7 @@ import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { noteTitle } from '@/lib/noteLogic';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
-import { webNoOutline } from '@/theme/layout';
+import { webNoOutline, SPALTE } from '@/theme/layout';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { Dur } from '@/theme/motion.tokens';
 import { R, Spacing, T } from '@/theme/theme.tokens';
@@ -171,23 +173,7 @@ function ActionCard({
         pressedScale={0.99}
         style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, paddingVertical: 4 }}
       >
-        <View
-          style={{
-            width: 18,
-            height: 18,
-            // Einheitliche Grammatik über Chat/Braindump/Sprach-Sheet: Handlungen
-            // (Aufgabe/Termin) eckig, Gedanken (Checkliste/Notiz) rund.
-            borderRadius: key.startsWith('a') || key.startsWith('t') || key.startsWith('x') ? 5 : 9,
-            marginTop: 1,
-            borderWidth: 1.5,
-            borderColor: on ? colors.teal : colors.border2,
-            backgroundColor: on ? colors.teal : 'transparent',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {on && <Check size={11} color="#FFFFFF" strokeWidth={3} />}
-        </View>
+        <View style={{ marginTop: 1 }}><Kaestchen an={on} /></View>
         <View style={{ flex: 1, opacity: on || applied ? 1 : 0.45 }}>
           <Type variant="body" style={{ fontSize: T.sm, lineHeight: T.sm * 1.4 }}>{label}</Type>
           {sub && (
@@ -202,7 +188,9 @@ function ActionCard({
     <View
       style={{
         marginTop: Spacing.sm,
-        backgroundColor: `${colors.teal}12`,
+        backgroundColor: colors.bg2,
+        borderWidth: 1,
+        borderColor: colors.border,
         borderRadius: R.lg,
         padding: Spacing.md,
         gap: 2,
@@ -266,7 +254,7 @@ function ActionCard({
           disabled={count === 0}
           style={{ marginTop: Spacing.sm }}
         >
-          <Type variant="label" style={{ color: '#FFFFFF' }}>
+          <Type variant="label" tone="auf">
             {count === 1 ? '1 Vorschlag übernehmen' : `${count} Vorschläge übernehmen`}
           </Type>
         </GlassButton>
@@ -296,7 +284,7 @@ function RenameSheet({ chat, onClose, onRenamed }: { chat: Chat; onClose: () => 
       onClose={onClose}
       footer={
         <GlassButton accessibilityLabel="Titel sichern" onPress={save} disabled={title.trim().length === 0}>
-          <Type variant="label" style={{ color: '#FFFFFF' }}>Sichern</Type>
+          <Type variant="label" tone="auf">Sichern</Type>
         </GlassButton>
       }
     >
@@ -311,7 +299,7 @@ function RenameSheet({ chat, onClose, onRenamed }: { chat: Chat; onClose: () => 
         onSubmitEditing={save}
         accessibilityLabel="Titel des Chats"
         style={[
-          { fontSize: T.xl, fontWeight: '600', color: colors.text, paddingVertical: Spacing.sm, marginBottom: Spacing.sm },
+          { fontSize: T.xl, fontWeight: '500', color: colors.text, paddingVertical: Spacing.sm, marginBottom: Spacing.sm },
           webNoOutline,
         ]}
       />
@@ -624,8 +612,8 @@ function ChatInhalt() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Backdrop columns={false} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <Backdrop />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={SPALTE}>
         {/* Kopf */}
         <View
           style={{
@@ -686,7 +674,7 @@ function ChatInhalt() {
               style={{ padding: Spacing.sm }}
             >
               {confirmDelete ? (
-                <Type variant="label" tone="indigo">Löschen?</Type>
+                <Type variant="label" tone="danger">Löschen?</Type>
               ) : (
                 <Trash2 size={20} color={colors.text3} strokeWidth={2} />
               )}
@@ -730,9 +718,12 @@ function ChatInhalt() {
                       accessibilityLabel={`Vorschlag senden: ${chip}`}
                       onPress={() => void sendText(chip)}
                       style={{
-                        backgroundColor: colors.chip,
-                        borderRadius: R.pill,
-                        paddingVertical: Spacing.sm,
+                        backgroundColor: colors.bg2,
+                        borderWidth: 1,
+                        borderColor: colors.border2,
+                        borderRadius: R.md,
+                        minHeight: 40,
+                        justifyContent: 'center',
                         paddingHorizontal: Spacing.md,
                       }}
                     >
@@ -756,19 +747,19 @@ function ChatInhalt() {
                   </Type>
                 )}
                 {m.role === 'user' ? (
-                  // Nutzer: editorialer Dialog — rechtsbündiger Text an einem
-                  // schmalen Teal-Rand, keine Blase (Manuskript statt Messenger).
-                  // Tritt leicht von rechts auf (kommt aus der Eingabezeile).
+                  // Die eigene Nachricht: getönte Fläche, rechts. Tritt leicht von rechts auf (kommt aus der Eingabezeile).
                   <Appear tx={12} skip={!isNewMessage(m.id)} style={{ alignSelf: 'flex-end', maxWidth: '86%' }}>
                     <PressableScale
                       accessibilityLabel="Nachricht kopieren"
                       onLongPress={() => void copyMessage(clean)}
                       pressedScale={0.99}
                       style={{
-                        borderRightWidth: 2,
-                        borderRightColor: colors.teal,
-                        paddingRight: Spacing.md,
-                        paddingVertical: 2,
+                        backgroundColor: colors.auswahl,
+                        borderWidth: 1,
+                        borderColor: colors.auswahlKontur,
+                        borderRadius: R.lg,
+                        paddingHorizontal: Spacing.md,
+                        paddingVertical: Spacing.sm,
                       }}
                     >
                       <UserText content={clean} color={colors.teal} />
@@ -826,7 +817,7 @@ function ChatInhalt() {
           {pending && (streamVisible === null || streamVisible.length === 0) && <ThinkingDots />}
           {(error || unbeantwortet) && (
             <View style={{ gap: Spacing.xs, paddingHorizontal: Spacing.sm }}>
-              <Type variant="caption" tone="indigo">{error ?? 'Diese Frage blieb ohne Antwort — Stoa wurde vorher geschlossen.'}</Type>
+              <Type variant="caption" tone="danger">{error ?? 'Diese Frage blieb ohne Antwort — Stoa wurde vorher geschlossen.'}</Type>
               <PressableScale accessibilityLabel="Erneut versuchen" onPress={retry} style={{ alignSelf: 'flex-start' }}>
                 <Type variant="label" tone="teal">Erneut versuchen</Type>
               </PressableScale>
@@ -853,7 +844,9 @@ function ChatInhalt() {
             style={{
               flex: 1,
               backgroundColor: colors.bg2,
-              borderRadius: R.xl,
+              borderRadius: R.md,
+              borderWidth: 1,
+              borderColor: colors.border2,
               paddingHorizontal: Spacing.md,
               paddingVertical: Spacing.sm,
             }}
@@ -892,13 +885,13 @@ function ChatInhalt() {
             style={{
               width: 40,
               height: 40,
-              borderRadius: 20,
-              backgroundColor: draft.trim().length > 0 && !pending && apiKey ? colors.teal : colors.bg3,
+              borderRadius: R.md,
+              backgroundColor: draft.trim().length > 0 && !pending && apiKey ? colors.fill : colors.bg3,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <ArrowUp size={20} color={draft.trim().length > 0 && !pending && apiKey ? '#FFFFFF' : colors.text3} strokeWidth={2.4} />
+            <ArrowUp size={20} color={draft.trim().length > 0 && !pending && apiKey ? colors.auf : colors.text3} strokeWidth={2.4} />
           </PressableScale>
         </View>
       </KeyboardAvoidingView>

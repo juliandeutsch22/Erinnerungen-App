@@ -6,7 +6,7 @@ export function isOpen(t: Task): boolean {
   return t.completedAt === null;
 }
 
-/** Überfällig = offen, Fälligkeitsdatum vor heute (Indigo-Akzent, kein Alarm-Rot). */
+/** Überfällig = offen, Fälligkeitsdatum vor heute. */
 export function isOverdue(t: Task, today: string): boolean {
   // `isCurrent` steht hier bewusst MIT drin, nicht erst bei den Aufrufern:
   // Verfallen heißt „gegenstandslos", nicht „zu spät" — eine Aufgabe, deren

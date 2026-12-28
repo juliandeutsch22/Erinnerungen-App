@@ -1,5 +1,6 @@
-// Chip.tsx — die Chip-Sprache der App (wie Cairns Experiment-Start): Auswahl-
-// Pillen für Listen, Datum, Uhrzeit, Wiederholung. Aktiv = Teal-Füllung.
+// Chip.tsx — eine Wahl aus mehreren (Liste, Datum, Wiederholung). Gewählt heißt
+// getönte Fläche mit feiner Kontur; die satte Füllung bleibt dem einen
+// Hauptknopf der Ansicht. Für „genau eines von zwei, drei" gibt es <Segment/>.
 import type { LucideIcon } from 'lucide-react-native';
 import React from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
@@ -39,19 +40,20 @@ export function Chip({
         {
           flexDirection: 'row',
           alignItems: 'center',
+          justifyContent: 'center',
           gap: Spacing.xs,
-          paddingVertical: Spacing.sm,
-          paddingHorizontal: Spacing.md,
-          borderRadius: R.pill,
-          backgroundColor: active ? colors.teal : colors.chip,
+          minHeight: 40,
+          paddingHorizontal: Spacing.md - 2,
+          borderRadius: R.md,
+          backgroundColor: active ? colors.auswahl : colors.bg2,
           borderWidth: 1,
-          borderColor: active ? colors.teal : colors.chipBorder,
+          borderColor: active ? colors.auswahlKontur : colors.border2,
         },
         style,
       ]}
     >
-      {Icon && <Icon size={14} color={active ? '#FFFFFF' : colors.text3} strokeWidth={2} />}
-      <Type variant="label" style={{ color: active ? '#FFFFFF' : colors.text2 }}>
+      {Icon && <Icon size={14} color={active ? colors.teal : colors.text3} strokeWidth={2} />}
+      <Type variant="label" tone={active ? 'teal' : 'text2'}>
         {label}
       </Type>
     </PressableScale>

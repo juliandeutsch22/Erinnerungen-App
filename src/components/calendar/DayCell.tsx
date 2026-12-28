@@ -8,6 +8,7 @@ import { View } from 'react-native';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { useColors } from '@/theme/ThemeProvider';
+import { R } from '@/theme/theme.tokens';
 
 export function DayCell({
   day,
@@ -31,7 +32,7 @@ export function DayCell({
   disabled: boolean;
   /** Punkt-Farben (max. 3). undefined = keine Marker-Zeile (kompakter Editor-Kalender). */
   dots?: string[];
-  /** Maximaler Kreisdurchmesser in pt (responsiv nach unten). */
+  /** Maximale Kantenlänge in pt (responsiv nach unten). */
   size: number;
   onSelect: (date: string) => void;
   /** Langes Drücken auf den Tag (z. B. „Neuer Termin an diesem Tag"). */
@@ -51,11 +52,11 @@ export function DayCell({
           width: '88%',
           maxWidth: size,
           aspectRatio: 1,
-          borderRadius: 999,
+          borderRadius: R.sm,
           alignItems: 'center',
           justifyContent: 'center',
           opacity: disabled ? 0.32 : 1,
-          backgroundColor: selected ? colors.teal : 'transparent',
+          backgroundColor: selected ? colors.fill : 'transparent',
           borderWidth: today && !selected ? 1.5 : 0,
           borderColor: colors.teal,
         }}
@@ -63,7 +64,7 @@ export function DayCell({
         <Type
           variant="label"
           tabular
-          style={{ color: selected ? '#FFFFFF' : today ? colors.teal : inMonth ? colors.text : colors.text3 }}
+          style={{ color: selected ? colors.auf : today ? colors.teal : inMonth ? colors.text : colors.text3 }}
         >
           {day}
         </Type>

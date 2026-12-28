@@ -5,7 +5,7 @@
 // Primär-Button sitzt fest im Sheet-Footer. Löschen zweistufig.
 import { CalendarDays, CalendarX2, Clock, Flag, Hourglass, ListChecks, Minus, Moon, MoreHorizontal, PauseCircle, Plus, Repeat, Tag as TagIcon, Trash2, UserRound, X, type LucideIcon } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
@@ -18,10 +18,12 @@ import { listIcon } from '@/components/listMeta';
 import { Seam } from '@/components/Seam';
 import { MiniCalendar } from '@/components/MiniCalendar';
 import { PersonWahl } from '@/components/PersonWahl';
+import { SchalterBild } from '@/components/Schalter';
 import { PressableScale } from '@/components/PressableScale';
 import { Expanded, Group, RowDivider } from '@/components/SheetParts';
 import { TaskCheck } from '@/components/TaskCheck';
 import { TimeField } from '@/components/TimeField';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { usePeople } from '@/data/personQueries';
 import { useCreateTask, useDeleteTask, useLists, useTasks, useUpdateTask } from '@/data/queries';
@@ -32,6 +34,7 @@ import { tagCounts } from '@/lib/taskFilters';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
@@ -77,6 +80,7 @@ export function TaskEditorSheet({
   onSaved?: () => void;
 }) {
   const colors = useColors();
+  const ton = useListenTon();
   const today = useToday();
   const { data: lists } = useLists();
   const createTask = useCreateTask();
@@ -234,7 +238,7 @@ export function TaskEditorSheet({
   const footer = (
     <View>
       <GlassButton accessibilityLabel={isEdit ? 'Änderungen sichern' : 'Aufgabe hinzufügen'} onPress={save} disabled={!canSave}>
-        <Type variant="label" style={{ color: '#FFFFFF' }}>{isEdit ? 'Sichern' : 'Hinzufügen'}</Type>
+        <Type variant="label" tone="auf">{isEdit ? 'Sichern' : 'Hinzufügen'}</Type>
       </GlassButton>
       {isEdit && (
         <PressableScale
@@ -249,8 +253,8 @@ export function TaskEditorSheet({
           }}
           style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, marginTop: Spacing.xs }}
         >
-          <Trash2 size={15} color={confirmDelete ? colors.indigo : colors.text3} strokeWidth={2} />
-          <Type variant="label" tone={confirmDelete ? 'indigo' : 'text3'}>
+          <Trash2 size={15} color={confirmDelete ? colors.danger : colors.text3} strokeWidth={2} />
+          <Type variant="label" tone={confirmDelete ? 'danger' : 'text3'}>
             {confirmDelete ? 'In den Papierkorb? Tippe erneut.' : 'Löschen'}
           </Type>
         </PressableScale>
@@ -273,7 +277,7 @@ export function TaskEditorSheet({
         onSubmitEditing={save}
         accessibilityLabel="Titel"
         style={[
-          { fontSize: T.xl, fontWeight: '600', color: colors.text, paddingVertical: Spacing.sm },
+          { fontSize: T.xl, fontWeight: '500', color: colors.text, paddingVertical: Spacing.sm },
           webNoOutline,
         ]}
       />
@@ -339,7 +343,7 @@ export function TaskEditorSheet({
           <>
             <DetailRow
               icon={ListIcon ?? CalendarDays}
-              iconColor={currentList?.color ?? colors.text3}
+              iconColor={currentList ? ton(currentList.color) : colors.text3}
               label="Liste"
               value={currentList?.name ?? '—'}
               valueTone="text2"
@@ -389,7 +393,7 @@ export function TaskEditorSheet({
                 >
                   <Clock size={18} color={dueTime !== null ? colors.teal : colors.text3} strokeWidth={2} />
                   <Type variant="body" style={{ flex: 1 }}>Uhrzeit</Type>
-                  <Type variant="label" tone={dueTime !== null ? 'teal' : 'text3'}>{dueTime !== null ? 'An' : 'Aus'}</Type>
+                  <SchalterBild an={dueTime !== null} />
                 </PressableScale>
                 {dueTime !== null && (
                   <TimeField value={dueTime} onChange={setDueTime} accessibilityLabel="Uhrzeit wählen" />
@@ -409,7 +413,7 @@ export function TaskEditorSheet({
                   >
                     <Moon size={18} color={evening ? colors.teal : colors.text3} strokeWidth={2} />
                     <Type variant="body" style={{ flex: 1 }}>Abends</Type>
-                    <Type variant="label" tone={evening ? 'teal' : 'text3'}>{evening ? 'An' : 'Aus'}</Type>
+                    <SchalterBild an={evening} />
                   </PressableScale>
                 )}
               </View>
@@ -586,7 +590,7 @@ export function TaskEditorSheet({
                 >
                   <PauseCircle size={18} color={waiting ? colors.teal : colors.text3} strokeWidth={2} />
                   <Type variant="body" style={{ flex: 1 }}>Ich warte darauf</Type>
-                  <Type variant="label" tone={waiting ? 'teal' : 'text3'}>{waiting ? 'An' : 'Aus'}</Type>
+                  <SchalterBild an={waiting} />
                 </PressableScale>
                 {waiting && (
                   <TextInput
@@ -748,12 +752,12 @@ export function TaskEditorSheet({
           >
             <Flag
               size={18}
-              color={flagged ? colors.indigo : colors.text3}
-              fill={flagged ? colors.indigo : 'transparent'}
+              color={flagged ? colors.warning : colors.text3}
+              fill={flagged ? colors.warning : 'transparent'}
               strokeWidth={2}
             />
             <Type variant="body" style={{ flex: 1 }}>Flagge</Type>
-            <Type variant="label" tone={flagged ? 'indigo' : 'text3'}>{flagged ? 'Gesetzt' : 'Aus'}</Type>
+            <SchalterBild an={flagged} />
           </PressableScale>
           </>
         )}

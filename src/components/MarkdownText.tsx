@@ -1,12 +1,13 @@
 // MarkdownText.tsx — setzt Assistenten-Antworten als ruhigen Text statt als
 // Rohtext mit Sternchen: Absätze, Aufzählungen mit hängendem Einzug,
-// nummerierte Listen, Zwischenüberschriften in der Antiqua, tappbare Links.
+// nummerierte Listen, Zwischenüberschriften in der Titelschrift, tappbare Links.
 // Das Parsen übernimmt lib/markdown.ts (rein, getestet).
 import React, { useMemo } from 'react';
 import { Linking, Text, View } from 'react-native';
 
 import { Type } from '@/components/Type';
 import { type InlinePart, parseMarkdownLight } from '@/lib/markdown';
+import { Schrift } from '@/theme/schrift';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing, T } from '@/theme/theme.tokens';
 
@@ -26,8 +27,7 @@ function InlineRun({ parts, linkColor }: { parts: InlinePart[]; linkColor: strin
           <Text
             key={i}
             style={{
-              fontWeight: p.bold ? '700' : undefined,
-              fontStyle: p.italic ? 'italic' : undefined,
+              fontFamily: p.bold ? Schrift.fett : p.italic ? Schrift.kursiv : undefined,
             }}
           >
             {p.text}

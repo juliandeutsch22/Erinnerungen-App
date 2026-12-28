@@ -1,6 +1,5 @@
-// Screen.tsx — Standard-Screen-Wrapper: BG aus Tokens, horizontales lg-Padding,
-// Safe-Area oben, Tab-Bar-Clearance unten, zentrierte max. Inhaltsbreite.
-// Scroll-Offset wird an den Backdrop gereicht → Aurora-Parallax (Tiefe hinter Glas).
+// Screen.tsx — der Rahmen jeder Seite: Raster im Grund, Safe-Area oben, Fußraum
+// unten, begrenzte Inhaltsbreite.
 import { useScrollToTop } from 'expo-router';
 import React, { useRef } from 'react';
 import { RefreshControl, ScrollViewProps, StyleSheet, View } from 'react-native';
@@ -8,17 +7,18 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop } from '@/components/Backdrop';
+import { useNachOben } from '@/lib/nachOben';
 import { useColors } from '@/theme/ThemeProvider';
-import { MAX_CONTENT_WIDTH, TAB_BAR_SAFE_BOTTOM, webAbschneiden } from '@/theme/layout';
+import { MAX_CONTENT_WIDTH, useBreit, useFussraum } from '@/theme/layout';
 import { Spacing } from '@/theme/theme.tokens';
 
 export type ScreenProps = ScrollViewProps & {
   children: React.ReactNode;
-  /** Tab-Bar-Clearance am unteren Rand einrechnen (für Screens innerhalb der Tabs). */
+  /** Unten schwebt die Fußinsel (Bildschirme der fünf Bereiche). */
   withTabBar?: boolean;
-  /** Zusätzliche Top-Padding-Stufe (Default: Safe-Area + lg). */
-  scroll?: boolean;
-  /** Pull-to-Refresh (§D.2): Zustand + Handler. */
+  /** Unten schwebt die Eingabezeile. */
+  mitZeile?: boolean;
+  /** Pull-to-Refresh: Zustand + Handler. */
   refreshing?: boolean;
   onRefresh?: () => void;
   /** Zugriff auf die Scroll-Methoden (z. B. scrollToEnd, wenn die Tastatur
@@ -26,42 +26,26 @@ export type ScreenProps = ScrollViewProps & {
   scrollHandle?: React.MutableRefObject<{ scrollToEnd: (o?: { animated?: boolean }) => void } | null>;
 };
 
-export function Screen({ children, withTabBar = true, scroll = true, refreshing, onRefresh, scrollHandle, style, contentContainerStyle, ...rest }: ScreenProps) {
+export function Screen({ children, withTabBar = true, mitZeile = false, refreshing, onRefresh, scrollHandle, style, contentContainerStyle, ...rest }: ScreenProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const bottomPad = (withTabBar ? TAB_BAR_SAFE_BOTTOM : insets.bottom) + Spacing.lg;
+  const breit = useBreit();
+  const fussraum = useFussraum({ insel: withTabBar, zeile: mitZeile });
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.value = e.contentOffset.y;
   });
 
-  // Tippen auf den bereits aktiven Tab scrollt nach oben (iOS-Standard).
+  // Tippen auf den bereits aktiven Bereich rollt nach oben (iOS-Standard).
   // Aus expo-router (SDK 56: vendored, KEIN @react-navigation-Import).
   const scrollRef = useRef<Animated.ScrollView>(null);
   useScrollToTop(scrollRef);
-
-  const inner = (
-    <View style={styles.center}>
-      <View style={{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, gap: Spacing.lg }}>{children}</View>
-    </View>
-  );
-
-  if (!scroll) {
-    return (
-      <View style={[{ flex: 1, paddingTop: insets.top + Spacing.lg, paddingBottom: bottomPad, paddingHorizontal: Spacing.lg }, webAbschneiden, style as any]}>
-        <Backdrop columns={withTabBar} />
-        {inner}
-      </View>
-    );
-  }
+  useNachOben(() => scrollRef.current?.scrollTo({ y: 0, animated: true }));
 
   return (
-    <View style={[{ flex: 1 }, webAbschneiden]}>
-      {/* Tab-Screens tragen den vollen Tempel; aufgeschobene Screens
-          (withTabBar={false}) nur den Marmor → beim Zurück-Wischen wandert
-          keine zweite Säule über das Bild. */}
-      <Backdrop scrollY={scrollY} columns={withTabBar} />
+    <View style={{ flex: 1 }}>
+      <Backdrop scrollY={scrollY} />
       <Animated.ScrollView
         ref={(node: React.ElementRef<typeof Animated.ScrollView> | null) => {
           (scrollRef as React.MutableRefObject<unknown>).current = node;
@@ -69,7 +53,7 @@ export function Screen({ children, withTabBar = true, scroll = true, refreshing,
         }}
         style={[{ backgroundColor: 'transparent' }, style]}
         contentContainerStyle={[
-          { paddingTop: insets.top + Spacing.lg, paddingBottom: bottomPad, paddingHorizontal: Spacing.lg },
+          { paddingTop: insets.top + (breit ? Spacing.xl : Spacing.md), paddingBottom: fussraum, paddingHorizontal: breit ? Spacing.xl : Spacing.md },
           contentContainerStyle,
         ]}
         keyboardShouldPersistTaps="handled"
@@ -80,7 +64,9 @@ export function Screen({ children, withTabBar = true, scroll = true, refreshing,
         }
         {...rest}
       >
-        {inner}
+        <View style={styles.center}>
+          <View style={{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, gap: Spacing.md }}>{children}</View>
+        </View>
       </Animated.ScrollView>
     </View>
   );

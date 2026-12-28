@@ -1,18 +1,20 @@
-// ProgressLine.tsx — die dünne Fortschrittslinie als roter Faden der App
-// (Tages-Bilanz auf Heute, Projekt-Karten, Projekt-Kopf). Die Füllung gleitet
-// animiert zum Zielwert statt hart zu springen. Reduced-Motion → sofort da.
+// ProgressLine.tsx — die Messlatte: wie weit etwas gediehen ist. Eine Maßlinie mit
+// zwei Endstrichen, die gegangene Strecke kräftig. Den Stand sagt immer auch ein
+// Text daneben, nie die Latte allein.
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 
-export function ProgressLine({ ratio, color, height = 3 }: {
+const HOCH = 7;
+const STRICH = 3;
+
+export function ProgressLine({ ratio, color }: {
   /** Füllstand 0–1. */
   ratio: number;
-  /** Füllfarbe (Default: Teal). */
+  /** Farbe der Strecke (sonst Petrol). */
   color?: string;
-  height?: number;
 }) {
   const colors = useColors();
   const reduced = useReducedMotion();
@@ -25,14 +27,14 @@ export function ProgressLine({ ratio, color, height = 3 }: {
   }, [target, reduced, p]);
 
   const fill = useAnimatedStyle(() => ({ width: `${p.value * 100}%` }));
+  const ende = { position: 'absolute', top: 0, width: 1, height: HOCH, backgroundColor: colors.border3 } as const;
 
-  // Die Rinne ist eine Kerbe im Stein (`sunk`), die Füllung liegt DARIN und ist
-  // tonal statt vollfarbig. Vorher war der Balken bei 100 % ein satter Farbblock
-  // über die volle Breite — auf einer Marmortafel liest sich das wie Farbe, die
-  // jemand aufgetragen hat, nicht wie ein Teil der Platte.
   return (
-    <View style={{ height, borderRadius: 999, backgroundColor: colors.sunk, overflow: 'hidden' }}>
-      <Animated.View style={[{ height, borderRadius: 999, backgroundColor: `${color ?? colors.teal}B3` }, fill]} />
+    <View style={{ height: HOCH, justifyContent: 'center' }}>
+      <View style={{ height: 1, backgroundColor: colors.border2 }} />
+      <Animated.View style={[{ position: 'absolute', left: 0, top: (HOCH - STRICH) / 2, height: STRICH, backgroundColor: color ?? colors.teal }, fill]} />
+      <View style={[ende, { left: 0 }]} />
+      <View style={[ende, { right: 0 }]} />
     </View>
   );
 }

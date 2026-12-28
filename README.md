@@ -1,6 +1,6 @@
 # Erinnerungen
 
-Persönliche Erinnerungen-App im Cairn-Design (Liquid Glass, Teal/Indigo) —
+Persönliche Erinnerungen-App im Senklot-Design (weißer Plan mit Raster, Petrol) —
 am iPhone alles lokal ohne Konto; als Web-App hinter einer Anmeldung, mit
 Firebase als Speicher.
 

@@ -1,15 +1,16 @@
 // ListEditorSheet.tsx — Liste anlegen/bearbeiten: Name, Icon (kuratiert),
-// Akzentfarbe (Teal/Indigo-Familie). Löschen zweistufig, Standardliste nie.
+// Farbe. Löschen zweistufig, Standardliste nie.
 import { CalendarClock, CalendarX2, CopyPlus, Trash2 } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { GlassButton } from '@/components/GlassButton';
 import { LIST_COLORS, LIST_ICONS } from '@/components/listMeta';
 import { MiniCalendar } from '@/components/MiniCalendar';
 import { PressableScale } from '@/components/PressableScale';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { getListRepository, getTaskRepository } from '@/data';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
@@ -20,11 +21,13 @@ import { duplicateListWithTasks } from '@/lib/duplicateList';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 export function ListEditorSheet({ list, onClose }: { list: List | null; onClose: () => void }) {
   const colors = useColors();
+  const ton = useListenTon();
   const createList = useCreateList();
   const updateList = useUpdateList();
   const deleteList = useDeleteList();
@@ -76,7 +79,7 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
         onSubmitEditing={save}
         accessibilityLabel="Name der Liste"
         style={[
-          { fontSize: T.xl, fontWeight: '600', color: colors.text, paddingVertical: Spacing.sm, marginBottom: Spacing.md },
+          { fontSize: T.xl, fontWeight: '500', color: colors.text, paddingVertical: Spacing.sm, marginBottom: Spacing.md },
           webNoOutline,
         ]}
       />
@@ -100,12 +103,12 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
                 borderRadius: R.md,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: on ? `${color}1F` : colors.chip,
-                borderWidth: 1.5,
-                borderColor: on ? color : colors.chipBorder,
+                backgroundColor: on ? colors.auswahl : colors.bg2,
+                borderWidth: 1,
+                borderColor: on ? colors.auswahlKontur : colors.border2,
               }}
             >
-              <Icon size={20} color={on ? color : colors.text3} strokeWidth={2} />
+              <Icon size={20} color={on ? ton(color) : colors.text3} strokeWidth={2} />
             </PressableScale>
           );
         })}
@@ -128,7 +131,7 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
                 width: 32,
                 height: 32,
                 borderRadius: R.pill,
-                backgroundColor: c,
+                backgroundColor: ton(c),
                 borderWidth: 2.5,
                 borderColor: on ? colors.text : 'transparent',
               }}
@@ -159,9 +162,9 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
             hapticSelect();
             setShowCalendar((v) => !v);
           }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, borderRadius: R.pill, backgroundColor: deadline ? `${color}1F` : colors.chip, borderWidth: 1, borderColor: deadline ? color : colors.chipBorder }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, minHeight: 44, borderRadius: R.md, backgroundColor: deadline ? colors.auswahl : colors.bg2, borderWidth: 1, borderColor: deadline ? colors.auswahlKontur : colors.border2 }}
         >
-          <CalendarClock size={15} color={deadline ? color : colors.text3} strokeWidth={2} />
+          <CalendarClock size={15} color={deadline ? colors.teal : colors.text3} strokeWidth={2} />
           <Type variant="label" tone={deadline ? 'text' : 'text3'}>
             {deadline ? deadlineLabel(deadline, today) : 'Keine Deadline'}
           </Type>
@@ -194,7 +197,7 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
       )}
 
       <GlassButton accessibilityLabel={isEdit ? 'Änderungen sichern' : 'Liste anlegen'} onPress={save} disabled={!canSave}>
-        <Type variant="label" style={{ color: '#FFFFFF' }}>{isEdit ? 'Sichern' : 'Anlegen'}</Type>
+        <Type variant="label" tone="auf">{isEdit ? 'Sichern' : 'Anlegen'}</Type>
       </GlassButton>
 
       {/* Vorlagen: Liste samt Aufgaben frisch duplizieren („Packliste Reise"). */}
@@ -222,8 +225,8 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
           }}
           style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, padding: Spacing.md, marginTop: Spacing.sm }}
         >
-          <Trash2 size={15} color={confirmDelete ? colors.indigo : colors.text3} strokeWidth={2} />
-          <Type variant="label" tone={confirmDelete ? 'indigo' : 'text3'}>
+          <Trash2 size={15} color={confirmDelete ? colors.danger : colors.text3} strokeWidth={2} />
+          <Type variant="label" tone={confirmDelete ? 'danger' : 'text3'}>
             {confirmDelete ? 'Samt Aufgaben in den Papierkorb? Tippe erneut.' : 'Löschen'}
           </Type>
         </PressableScale>

@@ -4,10 +4,11 @@
 // bleibt offen, damit mehrere Notizen zügig nacheinander wandern können.
 import { ClipboardPaste } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { GlassButton } from '@/components/GlassButton';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCreateNote } from '@/data/noteQueries';
 import { hapticSuccess } from '@/lib/haptics';
@@ -46,8 +47,8 @@ export function PasteNoteSheet({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       footer={
         <GlassButton accessibilityLabel="Als Notiz speichern" onPress={save} disabled={text.trim().length === 0}>
-          <ClipboardPaste size={17} color="#FFFFFF" strokeWidth={2.2} />
-          <Type variant="label" style={{ color: '#FFFFFF' }}>Als Notiz speichern</Type>
+          <ClipboardPaste size={17} color={colors.auf} strokeWidth={2.2} />
+          <Type variant="label" tone="auf">Als Notiz speichern</Type>
         </GlassButton>
       }
     >

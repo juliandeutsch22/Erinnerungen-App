@@ -8,7 +8,7 @@
 import { useRouter } from 'expo-router';
 import { ChevronLeft, MoonStar, RotateCcw, Trash2 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -19,6 +19,7 @@ import { Reveal } from '@/components/Reveal';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { EmptyState } from '@/components/StateView';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import {
   JOURNAL_TRASH_DAYS,
@@ -136,7 +137,7 @@ export default function JournalScreen() {
           <ChevronLeft size={24} color={colors.text2} strokeWidth={2} />
         </PressableScale>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>
-          <MoonStar size={24} color={colors.indigo} strokeWidth={2} />
+          <MoonStar size={24} color={colors.teal} strokeWidth={2} />
           <Type variant="title">Abendbetrachtung</Type>
         </View>
         <Type variant="caption" tone="text3" style={{ marginTop: 2 }} tabular>{subtitle}</Type>
@@ -146,7 +147,7 @@ export default function JournalScreen() {
         {list.length === 0 ? (
           <GlassPanel>
             <EmptyState
-              icon={<MoonStar size={20} color={colors.indigo} strokeWidth={2} />}
+              icon={<MoonStar size={20} color={colors.teal} strokeWidth={2} />}
               title="Noch keine Betrachtungen"
               body={'Abends erscheint auf „Heute" die Frage des Tages — ein paar ehrliche Zeilen genügen.'}
             />
@@ -190,7 +191,7 @@ export default function JournalScreen() {
                         pressedScale={0.99}
                         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: Spacing.xs }}
                       >
-                        <Type variant="eyebrow" tone={monatOffen ? 'indigo' : 'text3'}>{monat.label}</Type>
+                        <Type variant="eyebrow" tone={monatOffen ? 'teal' : 'text3'}>{monat.label}</Type>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
                           <Type variant="caption" tone="text3" tabular>{monat.eintraege.length}</Type>
                           <DisclosureChevron open={monatOffen} color={colors.text3} size={14} />
@@ -235,7 +236,7 @@ export default function JournalScreen() {
                         onPress={() => deleteEntry(e.id)}
                         style={{ paddingVertical: Spacing.xs }}
                       >
-                        <Type variant="caption" tone="indigo">
+                        <Type variant="caption" tone="danger">
                           {confirmDelete ? 'In den Papierkorb? Nochmal tippen.' : 'Eintrag löschen'}
                         </Type>
                       </PressableScale>
@@ -343,9 +344,9 @@ export default function JournalScreen() {
                         style={{ padding: Spacing.xs }}
                       >
                         {confirmPurge === e.id ? (
-                          <Type variant="caption" tone="indigo">Endgültig?</Type>
+                          <Type variant="caption" tone="danger">Endgültig?</Type>
                         ) : (
-                          <Trash2 size={17} color={colors.indigo} strokeWidth={2} />
+                          <Trash2 size={17} color={colors.danger} strokeWidth={2} />
                         )}
                       </PressableScale>
                     </View>

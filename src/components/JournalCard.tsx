@@ -4,13 +4,14 @@
 import { useRouter } from 'expo-router';
 import { ChevronRight, MoonStar } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { GlassPanel } from '@/components/GlassPanel';
 import { InsetField } from '@/components/InsetField';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { PressableScale } from '@/components/PressableScale';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useJournal, useSaveJournal } from '@/data/journalQueries';
 import { getJournalRepository } from '@/data/index';
@@ -116,7 +117,7 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 }}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-          <MoonStar size={14} color={colors.indigo} strokeWidth={2} />
+          <MoonStar size={14} color={colors.teal} strokeWidth={2} />
           <Type variant="eyebrow" tone="text3">Abendbetrachtung</Type>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
@@ -156,13 +157,7 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
         </PressableScale>
       )}
       <Type variant="caption" tone="text3" style={{ marginTop: Spacing.xs }}>{JOURNAL_PROMPT}</Type>
-      {/* Die Schreibfläche liegt IN der Platte (siehe InsetField) — das war der
-          eigentliche Fehler, nicht ihre Breite: vorher lag sie OBEN AUF.
-          Sie fluchtet mit Überschrift und Frage und lässt der Platte ringsum
-          ihren Rand. Bündig bis an die Kante wäre stärker, überdeckte aber die
-          seitliche Fase der Platte (Inhalt wird über den Fasen gezeichnet,
-          Glass.tsx) — der Stein verlöre dort sichtbar seine Dicke.
-          Der Zeilenabstand ist bewusst großzügig: hier entsteht eine Seite,
+      {/* Der Zeilenabstand ist bewusst großzügig: hier entsteht eine Seite,
           kein Formularfeld. */}
       <InsetField radius={R.lg} style={{ marginTop: Spacing.sm }}>
         <TextInput

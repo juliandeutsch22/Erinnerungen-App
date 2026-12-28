@@ -1,4 +1,4 @@
-// AppLockGate.tsx — legt bei aktivierter Sperre einen Marmor-Vorhang über die
+// AppLockGate.tsx — legt bei aktivierter Sperre einen Vorhang über die
 // App: beim Kaltstart und immer, wenn die App aus dem Hintergrund zurückkommt.
 // Entsperrt wird mit Face ID (Gerätecode als Fallback). Web/ohne Hardware:
 // die Sperre greift nie — die App bleibt offen wie bisher.
@@ -74,7 +74,7 @@ export function AppLockGate({ children }: { children: React.ReactNode }) {
               Deine Erinnerungen bleiben privat.
             </Type>
             <GlassButton accessibilityLabel="Mit Face ID entsperren" size="sm" onPress={() => void unlock()} style={{ marginTop: Spacing.md }}>
-              <Type variant="label" style={{ color: '#FFFFFF' }}>Entsperren</Type>
+              <Type variant="label" tone="auf">Entsperren</Type>
             </GlassButton>
           </View>
         </View>

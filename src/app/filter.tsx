@@ -4,7 +4,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Bookmark, BookmarkCheck, ChevronLeft, Flag, Trash2 } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Chip } from '@/components/Chip';
 import { GlassButton } from '@/components/GlassButton';
@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/StateView';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
 import { TaskRow } from '@/components/TaskRow';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
@@ -186,7 +187,7 @@ export default function FilterScreen() {
                     style={[{ flex: 1, fontSize: T.md, color: colors.text, borderBottomWidth: 1, borderColor: colors.border2, paddingVertical: Spacing.xs }, webNoOutline]}
                   />
                   <GlassButton size="sm" accessibilityLabel="Filter sichern" onPress={saveFilter} disabled={!nameDraft.trim()}>
-                    <Type variant="label" style={{ color: '#FFFFFF' }}>Sichern</Type>
+                    <Type variant="label" tone="auf">Sichern</Type>
                   </GlassButton>
                 </View>
               ) : (

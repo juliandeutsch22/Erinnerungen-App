@@ -29,13 +29,14 @@ import type { Note } from '@/data/types';
 import { formatDueDate, toDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { activeNotes, checklistProgress, expiredTrash, groupNotes, notePreview, noteTitle, trashedNotes } from '@/lib/noteLogic';
-import { QUICK_ADD_CLEARANCE, TAB_BAR_SAFE_BOTTOM } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
+import { useListenTon } from '@/theme/useListenTon';
 import { Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 export default function NotizenScreen() {
   const colors = useColors();
+  const ton = useListenTon();
   const router = useRouter();
   const { data: notes, isLoading } = useNotes();
   const createNote = useCreateNote();
@@ -45,7 +46,7 @@ export default function NotizenScreen() {
   // Nur die FARBE je Liste — mehr braucht die Zeile nicht, und eine gelöschte
   // Liste steht nicht in `lists`, also verschwindet ihr Punkt von selbst.
   const { data: lists } = useLists();
-  const listFarbe = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l.color])), [lists]);
+  const listFarbe = useMemo(() => new Map((lists ?? []).map((l) => [l.id, ton(l.color)])), [lists, ton]);
 
   const active = useMemo(() => activeNotes(notes ?? []), [notes]);
   const groups = useMemo(() => groupNotes(active, today), [active, today]);
@@ -80,7 +81,7 @@ export default function NotizenScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen contentContainerStyle={{ paddingBottom: TAB_BAR_SAFE_BOTTOM + QUICK_ADD_CLEARANCE }}>
+    <Screen mitZeile>
       <Reveal>
         <ScreenKopf
           titel={<Type variant="title">Notizen</Type>}
@@ -132,7 +133,7 @@ export default function NotizenScreen() {
               {/* Zuletzt gelöscht — einklappbar, 30-Tage-Fenster wie Erledigt. */}
               {trash.length > 0 && (
                 <>
-                  {groups.length > 0 && <Seam variant="ornament" marginVertical={Spacing.md} />}
+                  {groups.length > 0 && <Seam marginVertical={Spacing.md} />}
                   <PressableScale
                     accessibilityLabel={showTrash ? 'Zuletzt gelöschte ausblenden' : 'Zuletzt gelöschte anzeigen'}
                     onPress={() => {
@@ -222,14 +223,14 @@ function NoteRow({ note, today, listColor, onPress }: { note: Note; today: strin
       overshootLeft={false}
       overshootRight={false}
       renderLeftActions={(_progress, translation) => (
-        <SwipeActionSlide side="left" width={100} translation={translation} color={colors.teal}>
-          <Pin size={17} color="#FFFFFF" strokeWidth={2.2} />
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>{note.pinned ? 'Lösen' : 'Anheften'}</Type>
+        <SwipeActionSlide side="left" width={100} translation={translation} color={colors.fill}>
+          <Pin size={17} color={colors.auf} strokeWidth={2.2} />
+          <Type variant="label" tone="auf">{note.pinned ? 'Lösen' : 'Anheften'}</Type>
         </SwipeActionSlide>
       )}
       renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={96} translation={translation} color={colors.indigo}>
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Löschen</Type>
+        <SwipeActionSlide side="right" width={96} translation={translation} color={colors.neutral}>
+          <Type variant="label" tone="auf">Löschen</Type>
         </SwipeActionSlide>
       )}
       onSwipeableWillOpen={(direction) => {
@@ -280,8 +281,8 @@ function TrashRow({ note, today }: { note: Note; today: string }) {
       rightThreshold={56}
       overshootRight={false}
       renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.indigo}>
-          <Type variant="label" style={{ color: '#FFFFFF', fontSize: T.sm }}>Endgültig löschen</Type>
+        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.neutral}>
+          <Type variant="label" tone="auf">Endgültig löschen</Type>
         </SwipeActionSlide>
       )}
       onSwipeableWillOpen={() => {

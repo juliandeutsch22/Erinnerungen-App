@@ -8,11 +8,13 @@
 // EventKit nur lesend heraus, und sie zu setzen hieße, die Einladungs-
 // Verwaltung des Systems anzufassen (die verschickt Mails). Das hier ist
 // Stoas eigene Verknüpfung — wie Fotos und Dokumente am Termin.
-import { Check, Plus, UserRound } from 'lucide-react-native';
+import { Plus, UserRound } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
+import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useEventPeople, useToggleEventPerson } from '@/data/eventPersonQueries';
 import { useCreatePerson, usePeople } from '@/data/personQueries';
@@ -115,20 +117,7 @@ export function EventPersonen({
             pressedScale={0.99}
             style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 2 }}
           >
-            <View
-              style={{
-                width: 18,
-                height: 18,
-                borderRadius: 5,
-                borderWidth: 1.5,
-                borderColor: ist ? colors.teal : colors.border3,
-                backgroundColor: ist ? colors.teal : 'transparent',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {ist && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
-            </View>
+            <Kaestchen an={ist} />
             <UserRound size={15} color={colors.text3} strokeWidth={2} />
             {/* Die Notiz steht mit — sie ist das, was zwei Annas unterscheidet.
                 Im Aufgaben-Editor (`PersonWahl`) und im Listen-Tab stand sie

@@ -36,7 +36,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
 import { useColors } from '@/theme/ThemeProvider';
-import { Spacing } from '@/theme/theme.tokens';
+import { R, Spacing } from '@/theme/theme.tokens';
 
 /**
  * Das Plus der Kopfzeile. Gehört auf TITELHÖHE und als LETZTES Element nach
@@ -61,13 +61,24 @@ export function NeuKnopf({
         hapticSelect();
         onPress();
       }}
-      // Das negative Margin gehört HIERHIN, nicht an die Aufrufstellen: die
-      // Trefferfläche ist rundum 8 px größer als die Glyphe, und ohne den
-      // Ausgleich stünde das Plus optisch 8 px vor dem Inhaltsrand — auf
-      // manchen Bildschirmen so, auf anderen anders. Genau das war der Fall.
-      style={[{ padding: Spacing.sm, marginRight: -Spacing.sm }, style]}
+      // Allein stehend ist ein Plus immer rund. Gerahmt, nicht gefüllt: der
+      // Hauptweg ist die Eingabezeile unten.
+      style={[
+        {
+          width: 40,
+          height: 40,
+          marginLeft: Spacing.xs,
+          borderRadius: R.pill,
+          borderWidth: 1,
+          borderColor: colors.border2,
+          backgroundColor: colors.bg2,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        style,
+      ]}
     >
-      <Plus size={22} color={colors.teal} strokeWidth={2.2} />
+      <Plus size={20} color={colors.teal} strokeWidth={2} />
     </PressableScale>
   );
 }
@@ -95,7 +106,7 @@ export function NeuLink({
         hapticSelect();
         onPress();
       }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.xs }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minHeight: 40 }}
     >
       <Icon size={16} color={colors.teal} strokeWidth={2.2} />
       <Type variant="label" tone="teal">{label}</Type>

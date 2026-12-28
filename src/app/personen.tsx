@@ -10,7 +10,7 @@
 import { useRouter } from 'expo-router';
 import { ChevronLeft, Search, UserRound } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassPanel } from '@/components/GlassPanel';
@@ -22,6 +22,7 @@ import { Reveal } from '@/components/Reveal';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { EmptyState } from '@/components/StateView';
+import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { usePeople, usePersonenLast } from '@/data/personQueries';
 import type { Person } from '@/data/types';
