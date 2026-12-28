@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.86.0 (Build 131)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.87.0 (Build 132)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2345,9 +2345,42 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · **Grenzen:** Geprüft gegen ein nachgestelltes Google; die Form der Anfrage
       zusätzlich gegen den echten Dienst (er prüft sie VOR dem Schlüssel). Wie gut
       und schnell die Modelle antworten, zeigt nur der Alltag. Das Gratis-Kontingent
-      setzt Google. Bestehende Termine kann der Assistent wie bisher nur lesen,
-      nicht verschieben oder löschen — noch nicht gebaut (Termine brauchten dafür
-      ein Kürzel wie Aufgaben und ein eigenes Rückgängig).
+      setzt Google. Bestehende Termine ändert er seit v1.87.0.
+
+92. **Der Assistent arbeitet im Bestand** (v1.87.0).
+    · **Was er jetzt kann:** Termine verschieben, umbenennen, absagen, Personen
+      daran ändern; Notizen ergänzen, umschreiben, Stellen ersetzen, Punkte
+      abhaken, anheften, umhängen; Listen und Projekte umbenennen, abschließen,
+      wegräumen; Personen anlegen und ergänzen; bei Aufgaben alle Felder des
+      Editors. Alles als Karte, alles mit „Rückgängig“.
+    · **Kürzel** (`aenderungen.ts`): Termine `T-…`, Notizen `N-…`, stets aus der
+      Kennung gerechnet. `mitBezug` heftet beim Antworten das wirkliche Ziel an
+      die Karte (`bezug`) — ein Bezug aus dem Modell gilt nie. Unbekanntes, nur
+      Lesbares und Ungelesenes geht EINMAL ans Modell zurück und fällt dann weg.
+    · **Eine Notiz ganz neu schreiben** darf er nur, wenn er sie gelesen hat, und
+      nur auf dem Stand von damals (`stand`). Hat sie sich inzwischen geändert,
+      bleibt sie, wie sie ist, und die Quittung sagt es.
+    · **Übernehmen ist ganz oder gar nicht:** scheitert ein Schritt, nimmt
+      `beiFehler` das schon Geschriebene zurück. `ApplyUndo.schritte` läuft beim
+      Zurücknehmen rückwärts und zuerst.
+    · **Eine Karte, eine Datei:** `vorschlagZeilen.ts` liefert Zeilen und Auswahl
+      für Zeile, Chat und Woche.
+    · **Löschen von Hand** bietet bei Terminen und Listen jetzt ebenfalls
+      „Rückgängig“. Im Web warten die Dateien der Dokumente dafür fünf Minuten
+      (`dateiabfall`). Am iPhone legt EventKit den Termin neu an; Verknüpftes
+      zieht auf die neue Kennung um.
+    · **Die Weiche der Zeile** kennt auch „Sag … ab“, „Ergänz …“, „Schreib …
+      dazu“, „Trag … ein“. Verben, die oft etwas draußen meinen („Räum die Küche
+      auf“), zählen nur, wenn sie etwas aus Stoa nennen.
+    · **Nebenbei behoben:** Der Notiz-Editor überschrieb, was der Chat gerade
+      geändert hatte. „22 bis 2 Uhr“ wurde ein Termin von einer Stunde. Das Ende
+      einer Wiederholung ging bei neuen Aufgaben verloren.
+    · **Grenzen:** Abonnierte Kalender sind nur lesbar. Bei einer Serie gilt eine
+      Änderung für das eine Mal — die ganze Serie umzuschreiben träfe auch
+      Vergangenes. Endgültig löschen kann er nicht; nur ein abgesagter Termin
+      verschwindet, denn der Kalender kennt keinen Papierkorb. Einstellungen,
+      Fotos, Dokumente und Abendbetrachtung rührt er nicht an. EventKit ist ohne
+      Gerät ungeprüft.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

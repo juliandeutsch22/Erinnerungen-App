@@ -2,13 +2,15 @@
 // Weg zurück. Fünf Bildschirme (Zeile, Braindump, Woche, Sprechen, Chat) hatten
 // dieselbe Verdrahtung je für sich, und nur einer davon konnte zurücknehmen.
 import { LIST_COLORS } from '@/components/listMeta';
-import { useCreateAssistantEvents } from '@/data/calendarQueries';
+import { terminEntfernen, useCreateAssistantEvents, useTermineAuffrischen } from '@/data/calendarQueries';
 import { useToggleEventPerson } from '@/data/eventPersonQueries';
+import { getEventPersonRepository, getNoteRepository } from '@/data/index';
 import { useCreateNote, useUpdateNote } from '@/data/noteQueries';
-import { useCreatePerson, usePeople } from '@/data/personQueries';
-import { useCompleteTask, useCreateList, useCreateTask, useDeleteList, useDeleteTask, useLists, useRestoreTask, useTasks, useUpdateTask } from '@/data/queries';
-import { applyAssistantActions, type ApplyResult, undoAppliedActions } from '@/lib/applyActions';
+import { useCreatePerson, useDeletePerson, usePeople, useUpdatePerson } from '@/data/personQueries';
+import { useCompleteTask, useCreateList, useCreateTask, useDeleteList, useDeleteTask, useLists, useRestoreTask, useTasks, useUpdateList, useUpdateTask } from '@/data/queries';
+import { applyAssistantActions, type ApplyResult, type ApplyUndo, undoAppliedActions } from '@/lib/applyActions';
 import type { AssistantAction } from '@/lib/assistant';
+import { terminZumBezug, updateDeviceEvent } from '@/lib/deviceCalendar';
 import { useUndo } from '@/lib/undo';
 import { useToday } from '@/lib/useToday';
 
@@ -23,7 +25,7 @@ export type Herkunft = {
 const zahl = (n: number, eins: string, viele: string) => (n > 0 ? [`${n} ${n === 1 ? eins : viele}`] : []);
 
 /** „2 Aufgaben, 1 Termin“ — leer, wenn nichts dabei war. */
-export function uebernommenText(r: Omit<ApplyResult, 'rueckgaengig'>): string {
+export function uebernommenText(r: Omit<ApplyResult, 'rueckgaengig' | 'uebersprungen'>): string {
   return [
     ...zahl(r.projekte, 'Projekt', 'Projekte'),
     ...zahl(r.aenderungen, 'Änderung', 'Änderungen'),
@@ -50,6 +52,19 @@ export function useUebernehmen() {
   const deleteList = useDeleteList();
   const createEvents = useCreateAssistantEvents();
   const linkEventPerson = useToggleEventPerson();
+  const updateList = useUpdateList();
+  const updatePerson = useUpdatePerson();
+  const deletePerson = useDeletePerson();
+  const auffrischen = useTermineAuffrischen();
+
+  const zuruecknehmen = (u: ApplyUndo) =>
+    undoAppliedActions(u, {
+      trashTask: (id) => deleteTask.mutateAsync(id),
+      restoreTask: (id) => restoreTask.mutateAsync(id),
+      updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
+      trashNote: (id) => updateNote.mutateAsync({ id, patch: { deletedAt: new Date().toISOString() } }),
+      trashList: (id) => deleteList.mutateAsync(id),
+    });
 
   return async (a: AssistantAction, her: Herkunft = {}) => {
     // Eine Liste, die es nicht mehr gibt, ist kein Ort — dann der Eingang.
@@ -72,27 +87,51 @@ export function useUebernehmen() {
       colorAt: (i) => LIST_COLORS[i % LIST_COLORS.length],
       taskEventId: her.eventId ?? null,
       defaultListId: listId ?? undefined,
+      beiFehler: zuruecknehmen,
+      bestand: {
+        findeTermin: terminZumBezug,
+        updateTermin: async (ev, draft) => {
+          await updateDeviceEvent(ev, draft);
+          auffrischen();
+        },
+        entferneTermin: async (ev) => {
+          const wieder = await terminEntfernen(ev);
+          auffrischen();
+          return async () => {
+            await wieder();
+            auffrischen();
+          };
+        },
+        dabei: async (eventId) => (await getEventPersonRepository().getAll()).filter((l) => l.eventId === eventId).map((l) => l.personId),
+        unlinkEventPerson: (eventId, personId) => linkEventPerson.mutateAsync({ eventId, personId, dran: true }),
+        getNote: async (id) => (await getNoteRepository().getAll()).find((n) => n.id === id) ?? null,
+        updateNote: (id, patch) => updateNote.mutateAsync({ id, patch }),
+        updateList: (id, patch) => updateList.mutateAsync({ id, patch }),
+        trashList: (id) => deleteList.mutateAsync(id),
+        updatePerson: (id, patch) => updatePerson.mutateAsync({ id, patch }),
+        removePerson: (id) => deletePerson.mutateAsync(id),
+      },
     });
     // Abhaken und Papierkorb merken sich je ihr eigenes Rückgängig — das stünde
     // für EINEN Schritt des Durchgangs da und böte das Falsche an.
     useUndo.getState().clear();
 
     const u = res.rueckgaengig;
-    const etwas = u.aufgaben.length + u.notizen.length + u.listen.length + u.aenderungen.length + u.entsorgt.length + u.abgehakt.length > 0;
-    const zurueck = async () => {
-      await undoAppliedActions(u, {
-        trashTask: (id) => deleteTask.mutateAsync(id),
-        restoreTask: (id) => restoreTask.mutateAsync(id),
-        updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
-        trashNote: (id) => updateNote.mutateAsync({ id, patch: { deletedAt: new Date().toISOString() } }),
-        trashList: (id) => deleteList.mutateAsync(id),
-      });
-      useUndo.getState().clear();
+    const etwas = Object.values(u).some((x) => x.length > 0);
+    const text = uebernommenText(res);
+    return {
+      ...res,
+      text,
+      /** Der ganze Satz für die Quittung — auch was nicht ging, steht darin. */
+      quittung: [text ? `${text} übernommen.` : 'Nichts übernommen.', ...res.uebersprungen].join(' '),
+      /** Nimmt alles zurück und sagt, wie es ausging. */
+      zurueck: etwas
+        ? async () => {
+            const hinweise = await zuruecknehmen(u);
+            useUndo.getState().clear();
+            return ['Zurückgenommen.', ...hinweise].join(' ');
+          }
+        : undefined,
     };
-    return { ...res, text: uebernommenText(res), zurueck: etwas ? zurueck : undefined };
   };
 }
-
-/** Termine liegen im Kalender und bleiben beim Zurücknehmen stehen. */
-export const zurueckgenommen = (termine: number) =>
-  termine > 0 ? 'Zurückgenommen — Termine bleiben im Kalender.' : 'Zurückgenommen.';

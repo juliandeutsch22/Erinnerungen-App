@@ -7,7 +7,7 @@
 import { newId } from '../types';
 import type { EventDocument } from '../DocumentRepository';
 import type { EventPerson } from '../EventPersonRepository';
-import { aendere, alle, ersetze, flicke, loesche, schreibe } from './idb';
+import { aendere, alle, ersetze, flicke, hole, loesche, nurHier, schreibe } from './idb';
 import { dateiLoeschen } from './dateien';
 
 export const WEB_KALENDER_ID = 'stoa-web';
@@ -50,26 +50,58 @@ export const terminAendern = (id: string, patch: Partial<Omit<WebTermin, 'id'>>)
   flicke<WebTermin>('events', id, patch);
 
 /**
- * Löscht den Termin samt Dokumenten und Personen-Verknüpfungen. Auf dem iPhone
- * wartet dafür eine Schonfrist (EventKit-IDs flackern beim Sync); hier ist das
- * Löschen eindeutig gewollt. Fotos bleiben — sie gehören dem Rückblick.
+ * Löscht den Termin samt Dokumenten und Personen-Verknüpfungen und gibt den Weg
+ * zurück mit. Auf dem iPhone wartet dafür eine Schonfrist (EventKit-IDs flackern
+ * beim Sync); hier ist das Löschen eindeutig gewollt. Fotos bleiben — sie
+ * gehören dem Rückblick.
+ *
+ * Die DATEIEN der Dokumente gehen erst beim nächsten Aufräumen: sie lägen sonst
+ * schon nicht mehr im Konto, wenn jemand „Rückgängig“ tippt.
  */
-export async function terminLoeschen(zeile: string): Promise<void> {
+export async function terminLoeschen(zeile: string): Promise<() => Promise<void>> {
   const alle = await alleTermine();
-  const id = alle.find((t) => t.id === zeile)?.serie ?? zeile;
+  const termin = alle.find((t) => t.id === zeile);
+  const id = termin?.serie ?? zeile;
   await loesche('events', zeile);
+  let personen: EventPerson[] = [];
+  let dokumente: EventDocument[] = [];
   // Andere Termine derselben Serie teilen sich die Anhänge — dann bleiben sie.
-  if (alle.some((t) => t.id !== zeile && t.serie === id)) return;
-  await aendere<EventPerson>('eventPeople', (da) => ({
-    loeschen: da.filter((l) => l.eventId === id).map((l) => l.id),
-  }));
-  let uris: string[] = [];
-  await aendere<EventDocument>('documents', (da) => {
-    const weg = da.filter((d) => d.eventId === id);
-    uris = weg.map((d) => d.uri);
-    return { loeschen: weg.map((d) => d.id) };
-  });
-  for (const uri of uris) await dateiLoeschen(uri);
+  if (!alle.some((t) => t.id !== zeile && t.serie === id)) {
+    await aendere<EventPerson>('eventPeople', (da) => {
+      personen = da.filter((l) => l.eventId === id);
+      return { loeschen: personen.map((l) => l.id) };
+    });
+    await aendere<EventDocument>('documents', (da) => {
+      dokumente = da.filter((d) => d.eventId === id);
+      return { loeschen: dokumente.map((d) => d.id) };
+    });
+    if (dokumente.length > 0) await merkeAbfall(dokumente.map((d) => d.uri));
+  }
+  return async () => {
+    if (termin) await schreibe('events', [termin]);
+    if (personen.length > 0) await aendere<EventPerson>('eventPeople', () => ({ schreiben: personen }));
+    if (dokumente.length > 0) await aendere<EventDocument>('documents', () => ({ schreiben: dokumente }));
+  };
+}
+
+type Abfall = { id: 'dateiabfall'; uris: { uri: string; seit: number }[] };
+const ABFALL_RUHE_MS = 5 * 60_000;
+const abfall = async (): Promise<Abfall['uris']> => (await hole<Abfall>('meta', 'dateiabfall'))?.uris ?? [];
+const setzeAbfall = (uris: Abfall['uris']) => nurHier('meta', { id: 'dateiabfall', uris } as Abfall);
+
+async function merkeAbfall(uris: string[]): Promise<void> {
+  await setzeAbfall([...(await abfall()), ...uris.map((uri) => ({ uri, seit: Date.now() }))]);
+}
+
+/** Dateien gelöschter Termine entsorgen — außer denen, die wieder an einem
+ *  Dokument hängen, weil das Löschen zurückgenommen wurde. */
+export async function abfallEntsorgen(now = Date.now()): Promise<void> {
+  const liste = await abfall();
+  const reif = liste.filter((x) => now - x.seit >= ABFALL_RUHE_MS);
+  if (reif.length === 0) return;
+  const gebraucht = new Set((await alle<EventDocument>('documents')).map((d) => d.uri));
+  for (const { uri } of reif) if (!gebraucht.has(uri)) await dateiLoeschen(uri);
+  await setzeAbfall((await abfall()).filter((x) => !reif.some((r) => r.uri === x.uri)));
 }
 
 export const termineErsetzen = (termine: WebTermin[]) => ersetze('events', termine);

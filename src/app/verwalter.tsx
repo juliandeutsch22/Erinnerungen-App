@@ -25,20 +25,15 @@ import { useTasks } from '@/data/queries';
 import type { ChatMessage } from '@/data/types';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { rememberUndo } from '@/lib/undo';
-import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
+import { useUebernehmen } from '@/lib/useUebernehmen';
 import { RUN_VERWALTER, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import {
   askAssistant,
-  describeAenderung,
-  describeExtras,
-  describeSchritte,
   extractActions,
   mitlesen,
-  resolveTaskHandle,
-  type AssistantAction,
 } from '@/lib/assistant';
-import { formatDueDate } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { anzahlVorschlaege, nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
 import { buildWeekPlanContext, weekWindow } from '@/lib/verwalter';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
@@ -113,14 +108,7 @@ export default function VerwalterScreen() {
   const uebernehmen = async () => {
     if (!actions) return;
     hapticSuccess();
-    const gewaehlt: AssistantAction = {
-      ...actions,
-      aenderungen: actions.aenderungen.filter((_, i) => !deselected.has(`x${i}`)),
-      aufgaben: actions.aufgaben.filter((_, i) => !deselected.has(`a${i}`)),
-      termine: actions.termine.filter((_, i) => !deselected.has(`t${i}`)),
-      notizen: actions.notizen.filter((_, i) => !deselected.has(`n${i}`)),
-      listen: actions.listen.filter((_, i) => !deselected.has(`l${i}`)),
-    };
+    const gewaehlt = nurGewaehlte(actions, deselected);
     // Scheitert eine Mutation, MUSS das sichtbar werden — sonst tut der Knopf
     // scheinbar nichts und niemand erfährt, warum.
     let res;
@@ -131,18 +119,15 @@ export default function VerwalterScreen() {
       return;
     }
     clearRun(RUN_VERWALTER);
-    setDone(res.text ? `${res.text} übernommen. Die Woche steht.` : 'Nichts übernommen.');
+    setDone(res.uebersprungen.length > 0 || !res.text ? res.quittung : `${res.text} übernommen. Die Woche steht.`);
     if (res.zurueck) {
       rememberUndo(`${res.text} übernommen`, async () => {
-        await res.zurueck!();
-        setDone(zurueckgenommen(res.termine));
+        setDone(await res.zurueck!());
       });
     }
   };
 
-  const anzahl = actions
-    ? actions.aenderungen.length + actions.aufgaben.length + actions.termine.length + actions.notizen.length + actions.listen.length - deselected.size
-    : 0;
+  const anzahl = actions ? anzahlVorschlaege(nurGewaehlte(actions, deselected)) : 0;
 
   /** Eine Vorschlagszeile — dieselbe Grammatik wie im Braindump. */
   const zeile = (key: string, titel: string, unter: string | null) => {
@@ -157,7 +142,7 @@ export default function VerwalterScreen() {
         <View style={{ marginTop: 2 }}><Kaestchen an={!off} /></View>
         <View style={{ flex: 1 }}>
           <Type variant="body" numberOfLines={2}>{titel}</Type>
-          {unter && <Type variant="caption" tone="text3" numberOfLines={2}>{unter}</Type>}
+          {unter && <Type variant="caption" tone="text3" numberOfLines={4}>{unter}</Type>}
         </View>
       </PressableScale>
     );
@@ -228,32 +213,7 @@ export default function VerwalterScreen() {
               <GlassPanel style={{ marginTop: Spacing.md }}>
                 <Type variant="eyebrow" tone="teal">Vorschläge — antippen wählt ab</Type>
                 <View style={{ marginTop: Spacing.sm, gap: 2 }}>
-                  {actions.aenderungen.map((c, i) => {
-                    const t = resolveTaskHandle(c.handle, tasks ?? []);
-                    return zeile(
-                      `x${i}`,
-                      t ? t.title : 'Unbekannte Aufgabe',
-                      t ? describeAenderung(c, (d) => formatDueDate(d, today)) : 'Nicht mehr gefunden — wird übersprungen',
-                    );
-                  })}
-                  {actions.listen.map((l, i) => zeile(`l${i}`, l.name, 'Neues Projekt'))}
-                  {actions.aufgaben.map((a, i) =>
-                    zeile(
-                      `a${i}`,
-                      a.titel,
-                      [
-                        a.datum ? formatDueDate(a.datum, today) : '',
-                        describeSchritte(a.schritte) ?? '',
-                        describeExtras(a) ?? '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || 'Neue Aufgabe',
-                    ),
-                  )}
-                  {actions.termine.map((t, i) =>
-                    zeile(`t${i}`, t.titel, `Termin · ${formatDueDate(t.datum, today)}${t.start ? ` · ${t.start} Uhr` : ''}`),
-                  )}
-                  {actions.notizen.map((n, i) => zeile(`n${i}`, n.split('\n')[0], 'Notiz'))}
+                  {vorschlagZeilen(actions, tasks ?? [], today).map((z) => zeile(z.key, z.titel, [z.art, z.unter].filter(Boolean).join(' · ')))}
                 </View>
                 <GlassButton
                   accessibilityLabel="Auswahl übernehmen"

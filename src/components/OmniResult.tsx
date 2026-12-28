@@ -22,60 +22,13 @@ import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { Type } from '@/components/Type';
 import type { Task } from '@/data/types';
-import { type AssistantAction, describeAenderung, describeExtras, describeSchritte, mitlesen, terminUnter, resolveTaskHandle } from '@/lib/assistant';
+import { mitlesen } from '@/lib/assistant';
 import type { AssistantRun } from '@/lib/assistantRun';
-import { formatDueDate } from '@/lib/dates';
 import { warteText, type AssistentGrund } from '@/lib/inputRoute';
+import { vorschlagZeilen } from '@/lib/vorschlagZeilen';
 import { MAX_CONTENT_WIDTH } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { Shadow, Spacing } from '@/theme/theme.tokens';
-
-export type OmniZeile = {
-  /** Schlüssel für die Abwahl — gleiche Sprache wie im Braindump. */
-  key: string;
-  titel: string;
-  unter?: string;
-  art: string;
-  /** Projekte und Änderungen haben keinen Schnell-Editor. */
-  editierbar: boolean;
-};
-
-/** Die Vorschläge als lesbare Zeilen — dieselbe Sprache wie im Braindump. */
-export function omniZeilen(a: AssistantAction, tasks: Task[], today: string): OmniZeile[] {
-  return [
-    ...a.listen.map((l, i) => ({ key: `l${i}`, titel: l.name, unter: l.ziel ?? undefined, art: 'Projekt', editierbar: false })),
-    ...a.aenderungen.map((c, i) => {
-      const t = resolveTaskHandle(c.handle, tasks);
-      // Unbekanntes Handle ehrlich anzeigen — es wird beim Übernehmen
-      // übersprungen, statt still zu verschwinden.
-      return {
-        key: `x${i}`,
-        titel: t ? t.title : 'Unbekannte Aufgabe',
-        unter: t ? describeAenderung(c, (d) => formatDueDate(d, today)) : 'Nicht mehr gefunden — wird übersprungen',
-        art: 'Änderung',
-        editierbar: false,
-      };
-    }),
-    ...a.aufgaben.map((t, i) => ({
-      key: `a${i}`,
-      titel: t.titel,
-      unter:
-        [t.datum ? formatDueDate(t.datum, today) : '', t.zeit ?? '', t.liste ? `→ ${t.liste}` : '', describeSchritte(t.schritte) ?? '', describeExtras(t) ?? '']
-          .filter(Boolean)
-          .join(' · ') || undefined,
-      art: 'Aufgabe',
-      editierbar: true,
-    })),
-    ...a.termine.map((t, i) => ({
-      key: `t${i}`,
-      titel: t.titel,
-      unter: terminUnter(t, (d) => formatDueDate(d, today)),
-      art: 'Termin',
-      editierbar: true,
-    })),
-    ...a.notizen.map((n, i) => ({ key: `n${i}`, titel: n.split('\n')[0], art: 'Notiz', editierbar: true })),
-  ];
-}
 
 export function OmniResult({
   run,
@@ -92,7 +45,7 @@ export function OmniResult({
   grund: AssistentGrund;
   tasks: Task[];
   today: string;
-  /** Abgewählte Vorschläge (Schlüssel aus `omniZeilen`). */
+  /** Abgewählte Vorschläge (Schlüssel aus `vorschlagZeilen`). */
   deselected: Set<string>;
   onToggle: (key: string) => void;
   onEdit: (key: string) => void;
@@ -101,7 +54,7 @@ export function OmniResult({
 }) {
   const colors = useColors();
   const actions = run.status === 'done' ? run.actions : null;
-  const zeilen = actions ? omniZeilen(actions, tasks, today) : [];
+  const zeilen = actions ? vorschlagZeilen(actions, tasks, today) : [];
   const gewaehlt = zeilen.filter((z) => !deselected.has(z.key)).length;
 
   const schliessen = (
@@ -147,7 +100,7 @@ export function OmniResult({
               gar keinen Scrollbereich und lief unter die Eingabezeile. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm }}>
             <Type variant="eyebrow" tone="teal" numberOfLines={1} style={{ flex: 1 }}>
-              {zeilen.length > 0 ? 'Vorschlag — Kästchen wählt ab, Text ändert' : 'Antwort'}
+              {zeilen.length === 0 ? 'Antwort' : zeilen.some((z) => z.editierbar) ? 'Vorschlag — Kästchen wählt ab, Text ändert' : 'Vorschlag — Kästchen wählt ab'}
             </Type>
             {schliessen}
           </View>

@@ -26,10 +26,11 @@ import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCreateNote } from '@/data/noteQueries';
 import { useLists } from '@/data/queries';
-import { type AssistantImage, IMAGE_LIMIT, describeExtras, describeSchritte, erfasse, terminUnter, type AssistantAction } from '@/lib/assistant';
+import { type AssistantImage, IMAGE_LIMIT, describeExtras, describeSchritte, erfasse, terminUnter } from '@/lib/assistant';
 import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
 import { rememberUndo } from '@/lib/undo';
-import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
+import { anzahlVorschlaege, nurGewaehlte } from '@/lib/vorschlagZeilen';
+import { useUebernehmen } from '@/lib/useUebernehmen';
 import { RUN_BRAINDUMP, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
 import { formatDueDate } from '@/lib/dates';
@@ -157,15 +158,7 @@ export default function BraindumpScreen() {
     hapticSuccess();
     // Anwenden liegt zentral in lib/applyActions — die Reihenfolge (Projekte →
     // Änderungen → Neues) und die Schutzregeln gelten damit überall gleich.
-    const gewaehlt: AssistantAction = {
-      ...actions,
-      listen: actions.listen.filter((_, i) => !deselected.has(`l${i}`)),
-      aufgaben: actions.aufgaben.filter((_, i) => !deselected.has(`a${i}`)),
-      termine: actions.termine.filter((_, i) => !deselected.has(`t${i}`)),
-      notizen: actions.notizen.filter((_, i) => !deselected.has(`n${i}`)),
-      // Der Braindump kann keine Änderungen anwenden (keine Handles).
-      aenderungen: [],
-    };
+    const gewaehlt = nurGewaehlte(actions, deselected);
     // Scheitert eine Mutation, MUSS das sichtbar werden. Vorher lief die
     // Zusage einfach ins Leere: der Knopf tat scheinbar nichts, die Karte blieb
     // stehen, und niemand erfuhr warum (so blieb ein kaputtes SQL acht
@@ -181,18 +174,15 @@ export default function BraindumpScreen() {
     setText('');
     setImages([]);
     setDoneEvents(res.termine);
-    setDone(`${res.text || 'Nichts'} angelegt. Kopf frei.`);
+    setDone([`${res.text || 'Nichts'} angelegt.`, ...res.uebersprungen, ...(res.uebersprungen.length ? [] : ['Kopf frei.'])].join(' '));
     if (res.zurueck) {
       rememberUndo(`${res.text} angelegt`, async () => {
-        await res.zurueck!();
-        setDone(zurueckgenommen(res.termine));
+        setDone(await res.zurueck!());
       });
     }
   };
 
-  const selectedCount = actions
-    ? actions.listen.length + actions.aufgaben.length + actions.termine.length + actions.notizen.length - deselected.size
-    : 0;
+  const selectedCount = actions ? anzahlVorschlaege(nurGewaehlte(actions, deselected)) : 0;
 
   return (
     <View style={{ flex: 1 }}>

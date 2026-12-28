@@ -7,6 +7,7 @@ import {
   leseZeit, MAX_TOOL_ROUNDS, MEMORY_LIMIT, mitAktionen, mitlesen, ortZusatz, promptChips, pruefeVorschlag, resolveListId, resolveTaskHandle, runAssistantTool,
   sanitizeChatTitle, SCHRITTE_LIMIT, subtasksFromSchritte, systemPrompt, taskHandle, terminDatum, terminUnter, type ToolData, vorschlagen, zeitangabe,
 } from './assistant';
+import { notizKuerzel, terminKuerzel } from './aenderungen';
 import { MODEL_CHAIN, setzeFetch, vergissModelle } from './gemini';
 import { google, ruf, text } from './geminiAttrappe';
 
@@ -509,7 +510,7 @@ describe('Änderungen an bestehenden Aufgaben', () => {
   });
 
   it('der Prompt verbietet endgültiges Löschen und erfundene Handles', () => {
-    expect(SYSTEM_PROMPT).toContain('Endgültig löschen kannst du nicht');
+    expect(SYSTEM_PROMPT).toContain('höchstens in den Papierkorb');
     expect(SYSTEM_PROMPT).toContain('Verwende nur Kürzel, die du gesehen hast');
   });
 
@@ -966,14 +967,14 @@ describe('Änderungen: Wiederholung, Notiz, Schritte, entfernen', () => {
     const wort = describeAenderung(a.aenderungen[0], (d) => d);
     expect(wort).toContain('Wöchentlich');
     expect(wort).toContain('2 Schritte: Kleber, Pinsel');
-    expect(wort).toContain('Notiz: Baumarkt');
+    expect(wort).toContain('Notiz dazu: Baumarkt');
     expect(describeAenderung(a.aenderungen[1], (d) => d)).toContain('nicht mehr wiederholen');
   });
 });
 
 describe('Kontexte für den Chat', () => {
   it('ganztägige Termine: örtliche Tage für die Such-Links, der letzte Tag ist der letzte', () => {
-    const ctx = buildEventContext({ title: 'Rom', start: new Date(2026, 7, 3), end: new Date(2026, 7, 6), allDay: true, location: null, notes: null } as Parameters<typeof buildEventContext>[0]);
+    const ctx = buildEventContext({ key: 'rom', title: 'Rom', start: new Date(2026, 7, 3), end: new Date(2026, 7, 6), allDay: true, location: null, notes: null } as Parameters<typeof buildEventContext>[0]);
     expect(ctx).toContain('Check-in-Datum (ISO): 2026-08-03');
     expect(ctx).toContain('Check-out-Datum (ISO): 2026-08-05');
     expect(ctx).toContain('Beginn: Mo');
@@ -1096,5 +1097,127 @@ describe('askAssistant — eine Antwort von Anfang bis Ende', () => {
     expect(JSON.stringify(an[1].body)).toContain('WICHTIG: Deine letzte');
     google({ [A]: [{ teile: [text('Hm.')] }, { teile: [text('Weiß nicht.')] }] });
     expect(await erfasse('k', 'milch', null, { listen: [] })).toEqual({ actions: null, antwort: 'Weiß nicht.' });
+  });
+});
+
+describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
+  const heute = '2026-07-27';
+  const zahnarzt = { key: 'z1', id: 'z1', title: 'Zahnarzt', notes: null, location: 'Wien', allDay: false, start: new Date(2026, 6, 28, 15), end: new Date(2026, 6, 28, 16), recurring: false, personen: ['Anna'] };
+  const feiertag = { ...zahnarzt, key: 'f1', id: 'f1', title: 'Feiertag', nurLesen: true };
+  const notiz = { id: 'xxxxxxnotiz1', body: 'Rezept\n200 g Mehl\n- [ ] Eier', deletedAt: null, pinned: false, updatedAt: 'S1', listId: null, personId: null } as unknown as ToolData['notes'][number];
+  const daten = (gesehen = [zahnarzt, feiertag]): ToolData => ({
+    today: heute,
+    tasks: [],
+    lists: [{ id: 'default', name: 'Erinnerungen' }, { id: 'u', name: 'Umzug' }] as ToolData['lists'],
+    notes: [notiz],
+    people: [{ id: 'p', name: 'Anna' }] as ToolData['people'],
+    termine: async () => [zahnarzt],
+    gesehen: { termine: [...gesehen], notizen: new Set() },
+  });
+  const T = terminKuerzel('z1');
+  const N = notizKuerzel(notiz.id);
+  const [A] = MODEL_CHAIN;
+  const frag = (d: ToolData | null, extra = {}) => askAssistant('k', [msg('user', 'mach', '1')], 'Überblick', null, { toolData: d, ...extra });
+  beforeEach(() => vergissModelle());
+  afterEach(() => setzeFetch(null));
+
+  it('der Überblick nennt Kürzel, wer dabei ist und was nur lesbar ist', () => {
+    const ctx = buildAppContext({ events: [zahnarzt, feiertag], tasks: [], lists: [], notes: [notiz], people: [], today: heute, bis: '2026-08-31' });
+    expect(ctx).toContain(`[${T}]`);
+    expect(ctx).toContain('mit Anna');
+    expect(ctx).toContain('nur lesbar');
+    expect(ctx).toContain(`[${N}] „Rezept“`);
+  });
+
+  it('die Karte trägt ihr Ziel — auch durch Speichern und Lesen hindurch', async () => {
+    google({ [A]: [{ teile: [ruf('vorschlagen', { terminAenderungen: [{ handle: `[${T}]`, datum: '2026-07-30' }] })] }] });
+    const { actions } = extractActions(await frag(daten()));
+    expect(actions!.terminAenderungen[0]).toMatchObject({ datum: '2026-07-30', bezug: { key: 'z1', titel: 'Zahnarzt', ganztags: false } });
+  });
+
+  it('ein Bezug aus dem Modell gilt nie — nur der eigene', async () => {
+    const falsch = { key: 'fremd', id: 'fremd', titel: 'X', start: '2026-01-01T00:00:00Z', ende: '2026-01-01T01:00:00Z' };
+    google({ [A]: [{ teile: [ruf('vorschlagen', { terminAenderungen: [{ handle: T, titel: 'Neu', bezug: falsch }] })] }] });
+    expect(extractActions(await frag(daten())).actions!.terminAenderungen[0].bezug!.key).toBe('z1');
+  });
+
+  it('unbekannt oder nur lesbar: einmal zurück ans Modell, dann fällt es weg', async () => {
+    const vorschlag = { terminAenderungen: [{ handle: 'T-000000', absagen: true }, { handle: terminKuerzel('f1'), absagen: true }, { handle: T, absagen: true }] };
+    const anfragen = google({ [A]: [{ teile: [ruf('vorschlagen', vorschlag)] }, { teile: [ruf('vorschlagen', vorschlag)] }] });
+    const { actions } = extractActions(await frag(daten()));
+    expect(JSON.stringify(anfragen[1].body.contents)).toContain('nur lesen');
+    expect(actions!.terminAenderungen.map((c) => c.bezug!.key)).toEqual(['z1']);
+  });
+
+  it('ein Termin außerhalb des Überblicks wird durch Nachsehen änderbar', async () => {
+    google({ [A]: [{ teile: [ruf('termine_suchen', { text: 'zahn' })] }, { teile: [ruf('vorschlagen', { terminAenderungen: [{ handle: T, start: '10:00' }] })] }] });
+    expect(extractActions(await frag(daten([]))).actions!.terminAenderungen).toHaveLength(1);
+  });
+
+  it('der ganze Text einer Notiz ist nur ersetzbar, wenn sie gelesen wurde', async () => {
+    const neu = { notizAenderungen: [{ handle: N, text: 'Rezept\nneu' }] };
+    google({ [A]: [{ teile: [ruf('vorschlagen', neu)] }, { teile: [ruf('vorschlagen', neu)] }] });
+    await expect(frag(daten())).rejects.toThrow('nicht eindeutig gefunden');
+    google({ [A]: [{ teile: [ruf('vorschlagen', neu)] }, { teile: [ruf('notiz_lesen', { titel: N })] }, { teile: [ruf('vorschlagen', neu)] }] });
+    expect(extractActions(await frag(daten())).actions!.notizAenderungen[0]).toMatchObject({ text: 'Rezept\nneu', bezug: { id: notiz.id, stand: 'S1' } });
+  });
+
+  it('die Notiz, an der der Chat hängt, gilt als gelesen — auch ohne Überblick', async () => {
+    google({ [A]: [{ teile: [ruf('vorschlagen', { notizAenderungen: [{ handle: N, text: 'Rezept\nneu' }] })] }] });
+    expect(extractActions(await frag(null, { aenderbar: { notes: [notiz] } })).actions!.notizAenderungen).toHaveLength(1);
+  });
+
+  it('beanstandet, was in einer Notiz so nicht steht, und den Eingang als Ziel', () => {
+    const roh = { notizAenderungen: [{ handle: N, ersetzen: [{ alt: '300 g', neu: '1' }], punkte_abhaken: ['Milch'] }], listenAenderungen: [{ name: 'Erinnerungen', papierkorb: true }, { name: 'Garten', neuer_name: 'G' }] };
+    const m = pruefeVorschlag(roh, leseVorschlag(roh), { tasks: [], lists: daten().lists, notes: [notiz] }).join(' ');
+    expect(m).toContain('„300 g“ steht so nicht');
+    expect(m).toContain('„Milch“ gibt es');
+    expect(m).toContain('Eingang');
+    expect(m).toContain('„Garten“ gibt es nicht');
+  });
+
+  it('sagt, welches Feld zu welchem Kürzel gehört', () => {
+    const roh = { aenderungen: [{ handle: T, datum: '2026-07-30' }, { handle: N, titel: 'x' }] };
+    const m = pruefeVorschlag(roh, leseVorschlag(roh), { tasks: [], lists: null }).join(' ');
+    expect(m).toContain('terminAenderungen');
+    expect(m).toContain('notizAenderungen');
+  });
+
+  it('liest „entfernen“ und null gleich, und wirft leere Änderungen weg', () => {
+    const a = leseVorschlag({
+      terminAenderungen: [{ handle: T, entfernen: ['ort', 'notiz'] }, { handle: 'T-leer00' }],
+      notizAenderungen: [{ handle: N, liste: null }, { handle: N, anhaengen: 'a' }, { handle: N, anhaengen: 'b' }],
+      listenAenderungen: [{ name: 'Umzug', entfernen: ['deadline'] }, { name: 'Umzug' }],
+    })!;
+    expect(a.terminAenderungen).toHaveLength(1);
+    expect(a.terminAenderungen[0]).toMatchObject({ ort: null, notiz_neu: null });
+    expect(a.notizAenderungen).toHaveLength(1);
+    expect(a.notizAenderungen[0]).toMatchObject({ liste: null, anhaengen: 'a\nb' });
+    expect(a.listenAenderungen).toEqual([expect.objectContaining({ deadline: null })]);
+  });
+
+  it('eine bloß genannte, bekannte Person ist keine Änderung', async () => {
+    google({ [A]: [{ teile: [text('Gut.'), ruf('vorschlagen', { personen: [{ name: 'anna' }] })] }] });
+    expect(extractActions(await frag(daten())).actions).toBeNull();
+  });
+
+  it('ein Vorschlag als Textblock (Modell ohne Werkzeuge) bekommt ebenso sein Ziel', async () => {
+    const block = '```stoa-aktionen\n' + JSON.stringify({ terminAenderungen: [{ handle: T, titel: 'Neu' }] }) + '\n```';
+    google({ [A]: [{ teile: [text(`Gern.\n\n${block}`)] }] });
+    const { clean, actions } = extractActions(await frag(daten()));
+    expect(clean).toBe('Gern.');
+    expect(actions!.terminAenderungen[0].bezug!.id).toBe('z1');
+  });
+
+  it('eine Karte aus der Zeit davor bleibt lesbar', () => {
+    const { actions } = extractActions('Hier.\n\n```stoa-aktionen\n{"aufgaben":[{"titel":"A"}],"aenderungen":[]}\n```');
+    expect(actions).toMatchObject({ terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [] });
+  });
+
+  it('Braindump und Sprechen ändern nichts Bestehendes', async () => {
+    google({ [A]: [{ teile: [text(JSON.stringify({ aufgaben: [{ titel: 'A' }], terminAenderungen: [{ handle: T, absagen: true }] }))] }] });
+    const { actions } = await erfasse('k', 'A', null, { listen: [] });
+    expect(actions!.aufgaben).toHaveLength(1);
+    expect(actions!.terminAenderungen).toEqual([]);
   });
 });

@@ -45,6 +45,7 @@ export function buildWeekPlanContext(today: string): string {
     'darum, wie der Nutzer ist. Wenn die Woche ruhig aussieht, sag genau das in einem Satz. ' +
     'Schreib zuerst diesen Text und rufe danach „vorschlagen“ auf, wenn du konkret etwas vorschlägst: ' +
     '"aenderungen" für Verschiebungen bestehender Aufgaben (nur Kürzel aus dem Überblick), ' +
+    '"terminAenderungen" nur, wenn sich zwei Termine überschneiden oder der Nutzer es wollte, ' +
     '"aufgaben" nur für Dinge, die offensichtlich fehlen. ' +
     'Schlage NICHTS vor, was du nicht begründet hast — jede Änderung muss zu einer ' +
     'deiner Zeilen gehören. Erledigtes hakt der Nutzer selbst ab; schlage kein "erledigt" vor. ' +

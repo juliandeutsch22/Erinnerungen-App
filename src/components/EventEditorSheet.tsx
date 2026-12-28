@@ -197,7 +197,7 @@ export function EventEditorSheet({
       </GlassButton>
       {isEdit && !nurLesen && (
         <PressableScale
-          accessibilityLabel={confirmDelete ? 'Endgültig löschen' : 'Termin löschen'}
+          accessibilityLabel={confirmDelete ? 'Wirklich löschen' : 'Termin löschen'}
           onPress={() => {
             if (!confirmDelete) {
               setConfirmDelete(true);

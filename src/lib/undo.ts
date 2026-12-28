@@ -15,8 +15,7 @@
 // Vorschlagskarte ja schon eine Bremse sei — das war zu kurz gedacht: die Karte
 // verhindert das VERSEHENTLICHE Übernehmen, gegen ein bereutes half sie nie.
 // Und ein Durchgang schreibt bis zu einem Dutzend Einträge auf einmal, deren
-// Aufräumen über vier Bildschirme führt. Termine bleiben ausgenommen (Grund
-// steht in `applyActions.ts` bei `ApplyUndo`).
+// Aufräumen über vier Bildschirme führt. Seit v1.87.0 gehören auch Termine dazu.
 import { create } from 'zustand';
 
 /** Wie lange das Angebot stehen bleibt. Lang genug zum Lesen, kurz genug,

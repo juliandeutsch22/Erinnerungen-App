@@ -7,12 +7,42 @@
 // Die Mutationen werden als Funktionen hereingereicht — dadurch ist das hier
 // reine, testbare Logik, und die Bildschirme behalten ihre eigenen Hooks (und
 // damit die Wiederholungs-Logik und die Notification-Neuplanung).
-import { resolveListId, resolveTaskHandle, subtasksFromSchritte, actionDueDate, type AssistantAction } from '@/lib/assistant';
-import type { List, NewList, NewPerson, NewTask, Person, Subtask, Task } from '@/data/types';
+import type { List, NewList, NewPerson, NewTask, Note, Person, Subtask, Task } from '@/data/types';
+import { type NotizBezug, notizNach, notizText, schritteNach, tagsNach, type TerminBezug, terminEntwurf } from '@/lib/aenderungen';
+import { actionDueDate, type AssistantAction, resolveListId, resolveTaskHandle, subtasksFromSchritte } from '@/lib/assistant';
+import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { normalizePersonName } from '@/data/types';
-import { abhakstand, type Abhakstand, mitNeuemDatum } from '@/lib/taskLogic';
+import { abhakstand, type Abhakstand, mitNeuemDatum, mitNeuerSpanne } from '@/lib/taskLogic';
+
+/**
+ * Ein Schritt zurück. Gibt einen Satz zurück, wenn er nicht ging, ohne
+ * Neueres zu überschreiben — dann bleibt das Neuere, und der Nutzer erfährt es.
+ */
+export type Zurueck = () => Promise<string | void>;
+
+/** Zugriff auf Bestehendes. Gelesen wird im Moment des Übernehmens — zwischen
+ *  Vorschlag und Tipp können im Chat Tage liegen. */
+export type Bestand = {
+  findeTermin: (b: TerminBezug) => Promise<DeviceEvent | null>;
+  updateTermin: (ev: DeviceEvent, draft: EventDraft) => Promise<unknown>;
+  /** Löscht den Termin samt Verknüpfungen und gibt den Weg zurück mit. */
+  entferneTermin: (ev: DeviceEvent) => Promise<Zurueck>;
+  /** Wer gerade dabei ist (Personen-IDs). */
+  dabei: (eventId: string) => Promise<string[]>;
+  unlinkEventPerson: (eventId: string, personId: string) => Promise<unknown>;
+  /** Auch aus dem Papierkorb — ob sie noch gilt, entscheidet das Anwenden. */
+  getNote: (id: string) => Promise<Note | null>;
+  updateNote: (id: string, patch: Partial<Omit<Note, 'id'>>) => Promise<unknown>;
+  updateList: (id: string, patch: Partial<Omit<List, 'id'>>) => Promise<unknown>;
+  /** Papierkorb samt Aufgaben; der Rückweg holt genau diese wieder. */
+  trashList: (id: string) => Promise<Zurueck>;
+  updatePerson: (id: string, patch: Partial<Omit<Person, 'id'>>) => Promise<unknown>;
+  /** Nur für den Rückweg: eine eben erst angelegte Person wieder entfernen. */
+  removePerson: (id: string) => Promise<unknown>;
+};
 
 export type ApplyDeps = {
+  bestand: Bestand;
   lists: List[];
   /** Nur zum Auflösen der Handles in „aenderungen" — darf leer sein. */
   tasks: Task[];
@@ -45,6 +75,9 @@ export type ApplyDeps = {
   colorAt: (index: number) => string;
   /** Verknüpfung für neu angelegte Aufgaben (Chat an einem Termin). */
   taskEventId?: string | null;
+  /** Scheitert ein Schritt, geht das bereits Geschriebene hierhin zurück: sonst
+   *  legte der zweite Tipp auf „Übernehmen“ die erste Hälfte doppelt an. */
+  beiFehler?: (u: ApplyUndo) => Promise<unknown>;
   /**
    * Wohin Aufgaben gehen, für die das Modell KEINE Liste genannt hat.
    *
@@ -59,13 +92,6 @@ export type ApplyDeps = {
 /**
  * Was sich von einem Durchgang zurücknehmen lässt — genug, um den Bestand
  * wieder herzustellen, ohne den Durchgang zweimal zu rechnen.
- *
- * Termine fehlen hier BEWUSST: sie liegen im Gerätekalender, und dessen
- * Lösch-Weg braucht das native Event-Objekt, das `createAssistantEvent` gar
- * nicht zurückgibt. Ihn dafür umzubauen hieße, einen Löschpfad zu bauen, den
- * die Web-Verifikation nie ausführt — genau die Konstellation, aus der der
- * SQL-Fehler von v1.42 entstanden ist. Die Leiste sagt deshalb ehrlich, dass
- * Termine stehen bleiben.
  */
 export type ApplyUndo = {
   /** IDs neu angelegter Aufgaben → in den Papierkorb. */
@@ -87,6 +113,9 @@ export type ApplyUndo = {
    * stehen — genau davor warnt schon der Kommentar in `useCompleteTask`.
    */
   abgehakt: ({ id: string } & Abhakstand)[];
+  /** Alles an Terminen, Notizen, Listen und Personen — in der Reihenfolge des
+   *  Anwendens, zurückgenommen wird von hinten. */
+  schritte: Zurueck[];
 };
 
 export type ApplyResult = {
@@ -95,6 +124,8 @@ export type ApplyResult = {
   notizen: number;
   termine: number;
   aenderungen: number;
+  /** Was es nicht mehr gibt oder inzwischen anders lautet — je ein Satz. */
+  uebersprungen: string[];
   rueckgaengig: ApplyUndo;
 };
 
@@ -108,14 +139,19 @@ export type UndoDeps = {
 
 /**
  * Einen Durchgang zurücknehmen. Die Reihenfolge ist die UMGEKEHRTE des
- * Anwendens: erst das Neue weg, dann das Geänderte zurück, zuletzt die
- * Projekte — sonst läge eine Aufgabe in einem Projekt, das es schon nicht
+ * Anwendens: erst Listen, Termine, Notizen (`schritte`), dann das Neue weg,
+ * dann das Geänderte zurück, zuletzt die Projekte — sonst läge eine Aufgabe in einem Projekt, das es schon nicht
  * mehr gibt.
  *
  * Nichts wird endgültig gelöscht: alles geht in den Papierkorb, so wie
  * überall sonst in dieser App.
  */
-export async function undoAppliedActions(u: ApplyUndo, deps: UndoDeps): Promise<void> {
+export async function undoAppliedActions(u: ApplyUndo, deps: UndoDeps): Promise<string[]> {
+  const hinweise: string[] = [];
+  for (const schritt of [...u.schritte].reverse()) {
+    const h = await schritt();
+    if (h) hinweise.push(h);
+  }
   for (const id of u.aufgaben) await deps.trashTask(id);
   for (const id of u.notizen) await deps.trashNote(id);
   // Der ganze Stand zurück, nicht nur `completedAt` — siehe `ApplyUndo.abgehakt`.
@@ -123,27 +159,44 @@ export async function undoAppliedActions(u: ApplyUndo, deps: UndoDeps): Promise<
   for (const id of u.entsorgt) await deps.restoreTask(id);
   for (const { id, vorher } of u.aenderungen) await deps.updateTask(id, vorher);
   for (const id of u.listen) await deps.trashList(id);
+  return hinweise;
 }
 
 /** Leerer Rückgängig-Block — für Aufrufer, die (noch) keinen brauchen. */
-export const KEIN_UNDO: ApplyUndo = { aufgaben: [], notizen: [], listen: [], aenderungen: [], entsorgt: [], abgehakt: [] };
+export const keinUndo = (): ApplyUndo => ({ aufgaben: [], notizen: [], listen: [], aenderungen: [], entsorgt: [], abgehakt: [], schritte: [] });
 
 /**
  * Wendet einen (bereits gefilterten) Aktions-Block an. Reihenfolge ist
  * bedeutsam und darf nicht getauscht werden:
- *  1. Projekte — danach kann „liste" einer Aufgabe darauf zeigen.
+ *  1. Projekte und Umbenennungen — danach kann „liste" einer Aufgabe darauf
+ *     zeigen, mit altem wie neuem Namen. Personen ebenso.
  *  2. Änderungen — VOR dem Anlegen, sonst könnte ein Handle auf eine gerade
  *     erst erzeugte Aufgabe treffen.
  *  3. Neue Aufgaben, Notizen, Termine.
+ *  4. Listen abschließen oder wegräumen — zuletzt, damit vorher noch etwas aus
+ *     ihnen heraus verschoben werden kann.
  */
 export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps): Promise<ApplyResult> {
+  const rueckgaengig = keinUndo();
+  try {
+    return await anwenden(a, deps, rueckgaengig);
+  } catch (e) {
+    // Scheitert auch das Aufräumen, zählt trotzdem der erste Fehler.
+    await deps.beiFehler?.(rueckgaengig).catch(() => {});
+    throw e;
+  }
+}
+
+async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: ApplyUndo): Promise<ApplyResult> {
+  const { bestand } = deps;
+  const uebersprungen: string[] = [];
+  let aenderungen = 0;
   // 1. Projekte. Existiert der Name schon, wird die vorhandene Liste
   //    wiederverwendet — das Modell schlägt trotz Prompt gelegentlich eine
   //    bereits vorhandene vor.
   const frisch: { id: string; name: string }[] = [];
   // NUR die wirklich neu angelegten — `frisch` enthält auch wiederverwendete
   // Listen, und die darf ein Rückgängig niemals wegräumen.
-  const neueListen: string[] = [];
   let projekte = 0;
   for (const l of a.listen) {
     const bestehend = resolveListId(l.name, deps.lists, '');
@@ -159,10 +212,29 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
       deadline: l.deadline ?? null,
     });
     frisch.push({ id: created.id, name: created.name });
-    neueListen.push(created.id);
+    rueckgaengig.listen.push(created.id);
     projekte += 1;
   }
-  const alleListen = [...deps.lists, ...frisch];
+  const alleListen: { id: string; name: string }[] = [...deps.lists, ...frisch];
+  const listenAnders = a.listenAenderungen.flatMap((c) => {
+    const l = deps.lists.find((x) => x.id === resolveListId(c.name, deps.lists, ''));
+    if (!l) uebersprungen.push(`Die Liste „${c.name}“ gibt es nicht mehr.`);
+    return l ? [{ c, l }] : [];
+  });
+  for (const { c, l } of listenAnders) {
+    if (c.papierkorb) continue;
+    const patch: Partial<Omit<List, 'id'>> = {};
+    if (c.neuer_name) {
+      patch.name = c.neuer_name;
+      alleListen.push({ id: l.id, name: c.neuer_name });
+    }
+    if (c.ziel !== undefined) patch.goal = c.ziel;
+    if (c.deadline !== undefined) patch.deadline = c.deadline;
+    if (Object.keys(patch).length === 0) continue;
+    await bestand.updateList(l.id, patch);
+    rueckgaengig.schritte.push(async () => void (await bestand.updateList(l.id, vorherVon(l, patch))));
+    if (c.abgeschlossen === undefined) aenderungen += 1;
+  }
 
   // 1b. Personen. Ein Name aus dem Vorschlag zeigt entweder auf eine
   //     vorhandene Person (Groß-/Kleinschreibung egal) oder legt eine an.
@@ -172,7 +244,8 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
   //     Bewusst NICHT im Rückgängig-Block: eine Person ist kein Vorschlag,
   //     sondern eine Person, die es ab jetzt gibt. Sie beim Zurücknehmen
   //     wieder zu löschen, würde auch die Zuordnungen mitreißen, die inzwischen
-  //     von Hand gesetzt wurden.
+  //     von Hand gesetzt wurden. (Anders bei „personen“: dort IST sie der
+  //     Vorschlag.)
   const personenCache = new Map<string, string | null>();
   const resolvePerson = async (name: string | undefined | null): Promise<string | null> => {
     if (!name) return null;
@@ -194,12 +267,39 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
     return neu.id;
   };
 
+  // Ausdrücklich genannte Personen: ergänzen, umbenennen oder neu anlegen.
+  for (const p of a.personen) {
+    const da = (deps.people ?? []).find((x) => normalizePersonName(x.name) === normalizePersonName(p.name));
+    if (!da) {
+      if (!deps.createPerson) continue;
+      const neu = await deps.createPerson({ name: p.neuer_name ?? p.name, phone: p.telefon, email: p.email, note: p.notiz });
+      // Gibt es sie unter dem neuen Namen schon, kam die vorhandene zurück —
+      // die darf ein Rückgängig nicht löschen.
+      if (!(deps.people ?? []).some((x) => x.id === neu.id)) rueckgaengig.schritte.push(async () => void (await bestand.removePerson(neu.id)));
+      for (const n of [p.name, p.neuer_name]) if (n) personenCache.set(normalizePersonName(n), neu.id);
+      aenderungen += 1;
+      continue;
+    }
+    const patch: Partial<Omit<Person, 'id'>> = {};
+    if (p.neuer_name) patch.name = p.neuer_name;
+    if (p.telefon) patch.phone = p.telefon;
+    if (p.email) patch.email = p.email;
+    if (p.notiz) patch.note = notizNach(da.note, { notiz: p.notiz });
+    if (Object.keys(patch).length === 0) continue;
+    await bestand.updatePerson(da.id, patch);
+    rueckgaengig.schritte.push(async () => void (await bestand.updatePerson(da.id, vorherVon(da, patch))));
+    if (p.neuer_name) personenCache.set(normalizePersonName(p.neuer_name), da.id);
+    aenderungen += 1;
+  }
+
   // 2. Änderungen an Bestehendem.
-  let aenderungen = 0;
-  const rueckgaengig: ApplyUndo = { aufgaben: [], notizen: [], listen: neueListen, aenderungen: [], entsorgt: [], abgehakt: [] };
   for (const c of a.aenderungen) {
     const t = resolveTaskHandle(c.handle, deps.tasks);
-    if (!t) continue; // unbekannt oder mehrdeutig → nie raten
+    if (!t) {
+      // Unbekannt oder mehrdeutig → nie raten.
+      uebersprungen.push('Eine Aufgabe gibt es nicht mehr.');
+      continue;
+    }
     if (c.papierkorb) {
       await deps.trashTask(t.id);
       rueckgaengig.entsorgt.push(t.id);
@@ -227,21 +327,29 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
       const datum = patch.dueDate === undefined ? t.dueDate : patch.dueDate;
       if (!datum) patch.dueDate = actionDueDate({ wiederholung: c.wiederholung }, deps.today);
     }
-    // Notiz und Schritte kommen dazu — überschrieben wird nichts.
-    if (c.notiz) patch.note = t.note?.trim() ? `${t.note.trimEnd()}\n${c.notiz}` : c.notiz;
-    if (c.schritte) patch.subtasks = [...t.subtasks, ...subtasksFromSchritte(c.schritte)];
+    if (c.wiederholung_bis !== undefined && (patch.rrule ?? t.rrule)) patch.rruleUntil = c.wiederholung_bis;
+    if (c.notiz !== undefined || c.notiz_neu !== undefined) patch.note = notizNach(t.note, c);
+    if (c.schritte || c.schritte_abhaken || c.schritte_weg)
+      patch.subtasks = [...schritteNach(t, c.schritte_abhaken, c.schritte_weg), ...subtasksFromSchritte(c.schritte)];
+    if (c.tags || c.tags_weg) patch.tags = tagsNach(t.tags, c.tags, c.tags_weg);
+    if (c.markiert !== undefined) patch.flagged = c.markiert;
+    if (c.nicht_vor !== undefined) patch.startDate = c.nicht_vor;
+    if (c.verfaellt !== undefined) patch.expiresOn = c.verfaellt;
+    // „Am Abend“ und eine feste Uhrzeit schließen sich aus — das zuletzt
+    // Gesagte gilt, wie im Editor.
+    if (c.abends !== undefined) patch.evening = c.abends && !c.zeit;
+    if (c.abends && !c.zeit && t.dueTime) patch.dueTime = null;
+    if (c.zeit && t.evening) patch.evening = false;
+    if (c.termin === null) patch.eventId = null;
+    else if (c.terminBezug) patch.eventId = c.terminBezug.id;
+    if (c.erledigt === false) patch.completedAt = null;
     // Was ein neues Datum mit verändert (Lebensspanne), muss ins „vorher“.
-    patch = mitNeuemDatum(t, patch);
+    // Eine Uhrzeit ohne Tag gibt es nicht — dann ist heute gemeint.
+    if (patch.dueTime && !(patch.dueDate === undefined ? t.dueDate : patch.dueDate)) patch.dueDate = deps.today;
+    patch = mitNeuemDatum(t, mitNeuerSpanne(t, patch));
     if (Object.keys(patch).length > 0) {
-      // Den Stand VORHER merken — und nur die Felder, die wirklich angefasst
-      // werden. Ein vollständiger Task als „vorher" würde beim Zurücknehmen
-      // auch überschreiben, was inzwischen woanders geändert wurde.
-      const vorher: Partial<Omit<Task, 'id'>> = {};
-      for (const k of Object.keys(patch) as (keyof Omit<Task, 'id'>)[]) {
-        (vorher as Record<string, unknown>)[k] = t[k];
-      }
-      rueckgaengig.aenderungen.push({ id: t.id, vorher });
       await deps.updateTask(t.id, patch);
+      rueckgaengig.aenderungen.push({ id: t.id, vorher: vorherVon(t, patch) });
     }
     // Abhaken zuletzt: bei einer Wiederholung wandert dabei das Datum — das
     // soll auf dem bereits geänderten Stand geschehen.
@@ -255,6 +363,80 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
     aenderungen += 1;
   }
 
+  for (const c of a.terminAenderungen) {
+    const ev = c.bezug ? await bestand.findeTermin(c.bezug) : null;
+    if (!ev) {
+      uebersprungen.push(`Der Termin „${c.bezug?.titel ?? c.handle}“ war nicht mehr zu finden.`);
+      continue;
+    }
+    if (c.absagen) {
+      rueckgaengig.schritte.push(await bestand.entferneTermin(ev));
+      aenderungen += 1;
+      continue;
+    }
+    const alt: EventDraft = { title: ev.title, notes: ev.notes, location: ev.location, allDay: ev.allDay, start: ev.start, end: ev.end };
+    const neu = terminEntwurf(alt, c);
+    if (JSON.stringify(neu) !== JSON.stringify(alt)) {
+      await bestand.updateTermin(ev, neu);
+      rueckgaengig.schritte.push(async () => void (await bestand.updateTermin(ev, alt)));
+    }
+    const dabei = new Set(await bestand.dabei(ev.id));
+    for (const name of c.personen ?? []) {
+      const p = await resolvePerson(name);
+      if (!p || dabei.has(p) || !deps.linkEventPerson) continue;
+      await deps.linkEventPerson(ev.id, p);
+      rueckgaengig.schritte.push(async () => void (await bestand.unlinkEventPerson(ev.id, p)));
+    }
+    for (const name of c.personen_weg ?? []) {
+      // Wer nicht dabei sein soll, wird dafür nicht erst angelegt.
+      const p = (deps.people ?? []).find((x) => normalizePersonName(x.name) === normalizePersonName(name))?.id;
+      if (!p || !dabei.has(p)) continue;
+      await bestand.unlinkEventPerson(ev.id, p);
+      rueckgaengig.schritte.push(async () => void (await deps.linkEventPerson?.(ev.id, p)));
+    }
+    aenderungen += 1;
+  }
+
+  for (const c of a.notizAenderungen) {
+    const b: NotizBezug | undefined = c.bezug;
+    const n = b ? await bestand.getNote(b.id) : null;
+    if (!b || !n || n.deletedAt !== null) {
+      uebersprungen.push(`Die Notiz „${b?.titel ?? c.handle}“ gibt es nicht mehr.`);
+      continue;
+    }
+    // Ganz neu geschrieben wurde sie auf dem Stand von damals. Steht inzwischen
+    // etwas anderes da, ginge genau das verloren.
+    if (c.text && n.updatedAt !== b.stand) {
+      uebersprungen.push(`„${b.titel}“ wurde inzwischen geändert und bleibt, wie sie ist. Frag noch einmal.`);
+      continue;
+    }
+    const patch: Partial<Omit<Note, 'id'>> = {};
+    if (c.papierkorb) patch.deletedAt = new Date().toISOString();
+    else {
+      const body = notizText(n.body, c);
+      if (body !== n.body) patch.body = body;
+      if (c.angeheftet !== undefined) patch.pinned = c.angeheftet;
+      if (c.liste !== undefined) patch.listId = c.liste === null ? null : resolveListId(c.liste, alleListen, '') || n.listId;
+      if (c.person !== undefined) patch.personId = await resolvePerson(c.person);
+      if (c.termin === null) patch.eventId = null;
+      else if (c.terminBezug) patch.eventId = c.terminBezug.id;
+    }
+    if (Object.keys(patch).length === 0) {
+      uebersprungen.push(`An „${b.titel}“ gab es nichts mehr zu ändern.`);
+      continue;
+    }
+    await bestand.updateNote(n.id, patch);
+    rueckgaengig.schritte.push(async () => {
+      const { body, ...rest } = vorherVon(n, patch);
+      const jetzt = await bestand.getNote(n.id);
+      const anders = body !== undefined && jetzt?.body !== patch.body;
+      const zurueck = { ...rest, ...(body === undefined || anders ? {} : { body }) };
+      if (Object.keys(zurueck).length > 0) await bestand.updateNote(n.id, zurueck);
+      return anders ? `„${b.titel}“ hat inzwischen neuen Text und bleibt so.` : undefined;
+    });
+    aenderungen += 1;
+  }
+
   // 3. Neues.
   let aufgaben = 0;
   for (const t of a.aufgaben) {
@@ -263,9 +445,12 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
       listId: resolveListId(t.liste, alleListen, deps.defaultListId ?? 'default'),
       title: t.titel,
       note: t.notiz ?? null,
-      dueDate: actionDueDate(t, deps.today),
+      ...mitNeuerSpanne({}, { dueDate: actionDueDate(t, deps.today), startDate: t.nicht_vor ?? null, expiresOn: t.verfaellt ?? null }),
       dueTime: t.zeit ?? null,
       rrule: t.wiederholung ?? null,
+      rruleUntil: t.wiederholung ? (t.wiederholung_bis ?? null) : null,
+      evening: t.abends === true && !t.zeit,
+      flagged: t.markiert ?? false,
       tags: t.tags ?? [],
       eventId: deps.taskEventId ?? null,
       waiting: t.wartet_auf !== undefined,
@@ -287,6 +472,20 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
   // Termine zuletzt — und gleich danach die Personen daran. Erst hier gibt es
   // die Event-IDs; vorher existiert der Termin im Gerätekalender noch nicht.
   const eventIds = a.termine.length > 0 ? await deps.createEvents(a.termine) : [];
+  // Auch sie lassen sich zurücknehmen — an einem eben angelegten Termin hängt
+  // noch nichts, was der Weg über `entferneTermin` nicht mitnähme.
+  for (const [i, id] of eventIds.entries()) {
+    if (!id) {
+      uebersprungen.push(`Der Termin „${a.termine[i].titel}“ ließ sich nicht im Kalender anlegen.`);
+      continue;
+    }
+    rueckgaengig.schritte.push(async () => {
+      const t = a.termine[i];
+      const start = new Date(`${t.datum}T${t.start ?? '00:00'}:00`).toISOString();
+      const ev = await bestand.findeTermin({ key: id, id, titel: t.titel, start, ende: start, ganztags: !t.start });
+      if (ev) await bestand.entferneTermin(ev);
+    });
+  }
   if (deps.linkEventPerson) {
     for (let i = 0; i < a.termine.length; i += 1) {
       const eventId = eventIds[i];
@@ -299,5 +498,22 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
   }
   const termine = eventIds.filter(Boolean).length;
 
-  return { projekte, aufgaben, notizen, termine, aenderungen, rueckgaengig };
+  // 4. Listen zur Ruhe legen oder wieder aufnehmen.
+  for (const { c, l } of listenAnders) {
+    if (c.papierkorb) rueckgaengig.schritte.push(await bestand.trashList(l.id));
+    else if (c.abgeschlossen !== undefined) {
+      await bestand.updateList(l.id, { completedAt: c.abgeschlossen ? new Date().toISOString() : null });
+      rueckgaengig.schritte.push(async () => void (await bestand.updateList(l.id, { completedAt: l.completedAt ?? null })));
+    } else continue;
+    aenderungen += 1;
+  }
+
+  return { projekte, aufgaben, notizen, termine, aenderungen, uebersprungen, rueckgaengig };
+}
+
+/** Nur die Felder, die wirklich angefasst werden, mit ihrem Stand VORHER: ein
+ *  vollständiger Eintrag überschriebe beim Zurücknehmen auch, was inzwischen
+ *  woanders geändert wurde. Was es noch nie gab, geht auf leer zurück. */
+function vorherVon<T extends object, P extends Partial<T>>(x: T, patch: P): P {
+  return Object.fromEntries(Object.keys(patch).map((k) => [k, (x as Record<string, unknown>)[k] ?? null])) as P;
 }

@@ -24,7 +24,7 @@ type ZeileDraft = {
   removed: Removed;
   bilder: AssistantImage[];
   /**
-   * Abgewählte Vorschläge der Antwortkarte (Schlüssel aus `omniZeilen`).
+   * Abgewählte Vorschläge der Antwortkarte (Schlüssel aus `vorschlagZeilen`).
    *
    * Gehört aus demselben Grund hierher wie der Text: der LAUF liegt global
    * (`RUN_ZEILE`), die Karte steht also auf jedem Tab. Lag die Abwahl im

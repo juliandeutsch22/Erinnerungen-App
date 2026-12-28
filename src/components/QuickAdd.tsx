@@ -26,7 +26,7 @@ import { Image, View } from 'react-native';
 import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
 import { Glass } from '@/components/Glass';
 import { MicButton } from '@/components/MicButton';
-import { OmniResult, omniZeilen } from '@/components/OmniResult';
+import { OmniResult } from '@/components/OmniResult';
 import { PopIn } from '@/components/PopIn';
 import { PressableScale } from '@/components/PressableScale';
 import { TextInput } from '@/components/TextInput';
@@ -34,14 +34,15 @@ import { Type } from '@/components/Type';
 import { useAssistentWissen } from '@/data/assistentWissen';
 import { useCreateTask, useDeleteTask, useLists, useTasks } from '@/data/queries';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
-import { type AssistantAction, type AssistantImage, askAssistant, extractActions, IMAGE_LIMIT } from '@/lib/assistant';
+import { type AssistantImage, askAssistant, extractActions, IMAGE_LIMIT } from '@/lib/assistant';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
 import { RUN_ZEILE, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { formatDueDate } from '@/lib/dates';
 import { useSheetOffen } from '@/lib/sheetPresence';
 import { NOTHING_REMOVED, type Removed, useZeileDraft } from '@/lib/zeileDraft';
+import { nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
 import { verlaufErweitern, verlaufNachrichten, type Wechsel } from '@/lib/zeileVerlauf';
-import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
+import { useUebernehmen } from '@/lib/useUebernehmen';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useUndo } from '@/lib/undo';
 import { routeInput, zeileVorschlaege, type AssistentGrund } from '@/lib/inputRoute';
@@ -191,7 +192,7 @@ export function QuickAdd({
   const verlaufFuerNaechste = (): Wechsel[] => {
     if (!run) return [];
     if (run.status !== 'done') return run.verlauf;
-    const zeilen = run.actions ? omniZeilen(run.actions, tasks ?? [], today) : [];
+    const zeilen = run.actions ? vorschlagZeilen(run.actions, tasks ?? [], today) : [];
     return verlaufErweitern(run.verlauf, run.input, run.clean, zeilen);
   };
 
@@ -358,20 +359,13 @@ export function QuickAdd({
     const actions = run?.status === 'done' ? run.actions : null;
     if (!actions) return;
     hapticSuccess();
-    const gewaehlt: AssistantAction = {
-      ...actions,
-      listen: actions.listen.filter((_, i) => !deselected.has(`l${i}`)),
-      aenderungen: actions.aenderungen.filter((_, i) => !deselected.has(`x${i}`)),
-      aufgaben: actions.aufgaben.filter((_, i) => !deselected.has(`a${i}`)),
-      termine: actions.termine.filter((_, i) => !deselected.has(`t${i}`)),
-      notizen: actions.notizen.filter((_, i) => !deselected.has(`n${i}`)),
-    };
+    const gewaehlt = nurGewaehlte(actions, deselected);
     let res;
     try {
       // Der Bildschirm ist der Kontext — sonst löge der „→ Liste"-Chip.
       res = await uebernehmeVorschlaege(gewaehlt, { listId });
     } catch (e) {
-      failRun(RUN_ZEILE, `Konnte es nicht anlegen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
+      failRun(RUN_ZEILE, `Konnte es nicht übernehmen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
     }
     clearRun(RUN_ZEILE);
@@ -387,12 +381,11 @@ export function QuickAdd({
     // schlimmer als eine. Außerdem schaut man nach dem Tippen ohnehin genau
     // dorthin.
     zeigeQuittung(
-      res.text ? `${res.text} übernommen.` : 'Nichts zu übernehmen.',
+      res.quittung,
       res.zurueck &&
         (async () => {
           hapticSelect();
-          await res.zurueck!();
-          zeigeQuittung(zurueckgenommen(res.termine));
+          zeigeQuittung(await res.zurueck!());
         }),
     );
   };

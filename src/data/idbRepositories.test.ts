@@ -15,7 +15,7 @@ import { InMemoryPhotoRepository } from './PhotoRepository';
 import { InMemoryTaskRepository } from './TaskRepository';
 import type { Chat, ChatMessage, List, Note, Person, Task } from './types';
 import * as idb from './web/IdbRepositories';
-import { alleTermine, terminAendern, terminAnlegen, termineErsetzen, termineImFenster, terminLoeschen } from './web/termine';
+import { abfallEntsorgen, alleTermine, terminAendern, terminAnlegen, termineErsetzen, termineImFenster, terminLoeschen } from './web/termine';
 import { parseWebEvents } from './backup';
 
 const zeit = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
@@ -173,6 +173,29 @@ describe('Termine der Web-App', () => {
     expect(await new idb.IdbEventPersonRepository().getAll()).toEqual([]);
     expect((await new idb.IdbDocumentRepository().getAll()).map((d) => d.id)).toEqual(['fremd']);
     expect(await new idb.IdbPhotoRepository().getAll()).toHaveLength(1);
+  });
+
+  it('ein gelöschter Termin kommt mit allem zurück; seine Dateien warten so lange', async () => {
+    const dateien = jest.requireActual<typeof import('./web/dateien')>('./web/dateien');
+    const id = await t('weg', '2026-03-02T08:00:00', '2026-03-02T09:00:00');
+    const vorher = await alleTermine();
+    const uri = await dateien.dateiAblegen(new Blob(['x']), 'pdf');
+    await new idb.IdbEventPersonRepository().link(id, 'p');
+    await new idb.IdbDocumentRepository().add({ id: 'd', eventId: id, name: 'A', uri, addedAt: zeit(1) });
+    const zurueck = await terminLoeschen(id);
+    await zurueck();
+    expect(await alleTermine()).toEqual(vorher);
+    expect((await new idb.IdbEventPersonRepository().getAll()).map((l) => l.personId)).toEqual(['p']);
+    expect(await new idb.IdbDocumentRepository().getAll()).toHaveLength(1);
+    // Zurückgeholt: die Datei wird wieder gebraucht und bleibt.
+    const spaeter = Date.now() + 600_000;
+    await abfallEntsorgen(spaeter);
+    expect(await dateien.dateiLesen(uri)).not.toBeNull();
+    await terminLoeschen(id);
+    await abfallEntsorgen();
+    expect(await dateien.dateiLesen(uri)).not.toBeNull();
+    await abfallEntsorgen(spaeter);
+    expect(await dateien.dateiLesen(uri)).toBeNull();
   });
 
   it('Backup: unlesbare Termine fallen weg, der Rest kommt heil zurück', () => {

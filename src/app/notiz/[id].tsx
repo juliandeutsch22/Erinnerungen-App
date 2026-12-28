@@ -113,11 +113,15 @@ function NotizEditor() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<string | null>(null);
   const saved = useRef<string | null>(null);
+  // Alles, was dieser Editor selbst geschrieben hat: kommt es verspätet zurück,
+  // ist es keine fremde Änderung.
+  const eigene = useRef(new Set<string>());
   const flush = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     if (latest.current !== null && latest.current !== saved.current && id) {
       saved.current = latest.current;
+      eigene.current.add(latest.current);
       updateNote.mutate({ id, patch: { body: latest.current } });
     }
   };
@@ -142,23 +146,36 @@ function NotizEditor() {
   // Dieselbe Notiz woanders geändert: übernehmen. Steht hier gerade etwas
   // Ungesichertes, kommen beide Fassungen zusammen — sonst überschriebe der
   // nächste Buchstabe die andere.
+  const uebernimm = (body: string) => {
+    if (saved.current === null || body === saved.current || eigene.current.has(body)) return;
+    const offen = timer.current !== null || (latest.current !== null && latest.current !== saved.current);
+    const text = offen && latest.current !== null ? beideTexte(latest.current, body) : body;
+    const s = splitBody(text);
+    saved.current = body;
+    latest.current = offen ? text : null;
+    // Ab jetzt gilt der neue Stand; dieselbe alte Fassung könnte von woanders
+    // wiederkommen (Rückgängig) und ist dann gemeint.
+    eigene.current.clear();
+    setTitle(s.title);
+    setFree(s.free);
+    setItems(s.items);
+    if (s.items.length > 0) setShowChecklist(true);
+  };
   useFremdeAenderung(() => {
     void getNoteRepository()
       .getAll()
       .then((alle) => {
         const n = alle.find((x) => x.id === id);
-        const offen = timer.current !== null || (latest.current !== null && latest.current !== saved.current);
-        if (!n || n.body === saved.current) return;
-        const text = offen && latest.current !== null ? beideTexte(latest.current, n.body) : n.body;
-        const s = splitBody(text);
-        saved.current = n.body;
-        latest.current = offen ? text : null;
-        setTitle(s.title);
-        setFree(s.free);
-        setItems(s.items);
-        if (s.items.length > 0) setShowChecklist(true);
+        if (n) uebernimm(n.body);
       });
   });
+  // Und in derselben App: der Assistent ändert sie im Chat, während sie hier
+  // offen darunterliegt.
+  const gespeichert = note?.body;
+  useEffect(() => {
+    if (loaded && gespeichert !== undefined) uebernimm(gespeichert);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gespeichert]);
 
   const onChangeTitle = (text: string) => {
     if (!loaded) return;

@@ -39,7 +39,14 @@ const FRAGEWORT = /^\s*(was|wann|wo|wieso|warum|weshalb|wie|wer|welche[rsnm]?|wi
 // „Zahnarzt verschieben" ist eine Aufgabe, die man sich notiert. Diese
 // Unterscheidung trägt die ganze Weiche, deshalb steht sie hier so deutlich.
 const BEFEHL =
-  /^\s*(verschieb\w*|schieb\w*|hak\w*|erledig\w*|streich\w*|lösch\w*|loesch\w*|entfern\w*|benenn\w*|änder\w*|aender\w*|setz\w*|mach\w*|zeig\w*|such\w*|find\w*|nenn\w*|liste\b|plan\w*|sortier\w*|fass\w*)\b/i;
+  /^\s*(?:bitte\s+)?(verschieb\w*|verleg\w*|ergänz\w*|ergaenz\w*|markier\w*|schieb\w*|hak\w*|erledig\w*|streich\w*|lösch\w*|loesch\w*|entfern\w*|benenn\w*|änder\w*|aender\w*|setz\w*|mach\w*|zeig\w*|such\w*|find\w*|nenn\w*|liste\b|plan\w*|sortier\w*|fass\w*)\b/i;
+
+// Diese Verben meinen oft etwas draußen („Schreib Anna eine Mail", „Räum die
+// Küche auf"). Ein Auftrag an Stoa sind sie erst, wenn sie auch etwas aus Stoa
+// nennen — oder mit ihrem zweiten Teil eindeutig werden.
+const BEFEHL_MIT_ZIEL =
+  /^\s*(?:bitte\s+)?(sag|schreib|trag|leg|stell|häng|haeng|heft|füg|fueg|nimm|pack|wirf|räum|raeum|hol|kürz|kuerz|verlänger|verlaenger|teil|stornier|beend|notier)e?\b.*(termin|notiz|aufgabe|liste|projekt|erinnerung|kalender|papierkorb)/i;
+const BEFEHL_ZWEITEILIG = /^\s*(?:bitte\s+)?(sage?\b.*\sab|trage?\b.*\sein|schreibe?\b.*\sdazu|füge?\b.*\shinzu)(?=\s*(?:$|[.,!]|und\b|bitte\b))/i;
 
 /**
  * Wohin mit dieser Eingabe?
@@ -59,7 +66,7 @@ export function routeInput(input: string, today: string, assistentVerfuegbar: bo
   if (aufgabe.title.length === 0) return { ziel: 'assistent', grund: 'kein-titel' };
 
   if (roh.endsWith('?') || FRAGEWORT.test(roh)) return { ziel: 'assistent', grund: 'frage' };
-  if (BEFEHL.test(roh)) return { ziel: 'assistent', grund: 'auftrag' };
+  if (BEFEHL.test(roh) || BEFEHL_MIT_ZIEL.test(roh) || BEFEHL_ZWEITEILIG.test(roh)) return { ziel: 'assistent', grund: 'auftrag' };
   // Mehrere Zeilen oder ein langer Absatz sind ein Wurf, kein Einzeiler.
   if (roh.includes('\n') || roh.length > WURF_LAENGE) return { ziel: 'assistent', grund: 'wurf' };
 

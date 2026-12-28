@@ -33,7 +33,8 @@ import { Type } from '@/components/Type';
 import { useLists } from '@/data/queries';
 import { type AssistantAction, describeExtras, describeSchritte, erfasse, terminUnter } from '@/lib/assistant';
 import { melde, rememberUndo } from '@/lib/undo';
-import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
+import { anzahlVorschlaege, nurGewaehlte } from '@/lib/vorschlagZeilen';
+import { useUebernehmen } from '@/lib/useUebernehmen';
 import { RUN_QUICKVOICE, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { formatDueDate } from '@/lib/dates';
 import { useDictation } from '@/lib/dictation';
@@ -505,23 +506,14 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, denied, phase, listening]);
 
-  const selectedCount = actions
-    ? actions.listen.length + actions.aufgaben.length + actions.termine.length + actions.notizen.length - deselected.size
-    : 0;
+  const selectedCount = actions ? anzahlVorschlaege(nurGewaehlte(actions, deselected)) : 0;
 
   const confirm = async () => {
     if (!actions) return;
     hapticSuccess();
     // Anwenden liegt zentral in lib/applyActions — dieselbe Reihenfolge und
     // dieselben Schutzregeln wie im Braindump und beim Verwalter.
-    const gewaehlt: AssistantAction = {
-      ...actions,
-      listen: actions.listen.filter((_, i) => !deselected.has(`l${i}`)),
-      aufgaben: actions.aufgaben.filter((_, i) => !deselected.has(`a${i}`)),
-      termine: actions.termine.filter((_, i) => !deselected.has(`t${i}`)),
-      notizen: actions.notizen.filter((_, i) => !deselected.has(`n${i}`)),
-      aenderungen: [],
-    };
+    const gewaehlt = nurGewaehlte(actions, deselected);
     // Scheitert eine Mutation, MUSS das sichtbar werden — sonst tut der Knopf
     // scheinbar nichts und niemand erfährt, warum.
     let res;
@@ -531,12 +523,11 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
       failRun(RUN_QUICKVOICE, `Konnte es nicht anlegen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
     }
-    setSummary(`${res.text || 'Nichts'} angelegt.`);
+    setSummary([`${res.text || 'Nichts'} angelegt.`, ...res.uebersprungen].join(' '));
     // Das Angebot liegt unter dem Bogen — es zählt erst, wenn er zu ist.
     angebot.current = res.zurueck
       ? () => rememberUndo(`${res.text} angelegt`, async () => {
-          await res.zurueck!();
-          melde(zurueckgenommen(res.termine));
+          melde(await res.zurueck!());
         })
       : null;
     setCreatedEvents(res.termine);

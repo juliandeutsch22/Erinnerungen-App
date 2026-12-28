@@ -3,9 +3,10 @@
 // mussten, weil die Schleife dreimal kopiert war.
 import { applyAssistantActions, type ApplyDeps, type UndoDeps, undoAppliedActions } from './applyActions';
 import type { AssistantAction } from './assistant';
-import type { List, Person, Task } from '@/data/types';
+import type { List, Note, Person, Task } from '@/data/types';
+import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 
-const leer: AssistantAction = { aufgaben: [], termine: [], listen: [], aenderungen: [], checkliste: [], notizen: [] };
+const leer: AssistantAction = { aufgaben: [], termine: [], listen: [], aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], checkliste: [], notizen: [] };
 
 function list(id: string, name: string): List {
   return { id, name, icon: 'inbox', color: '#2B5FA6', goal: null, deadline: null, sort: 0, createdAt: '2026-07-01T08:00:00.000Z' };
@@ -24,6 +25,25 @@ function deps(over: Partial<ApplyDeps> = {}) {
   const createdTasks: Parameters<ApplyDeps['createTask']>[0][] = [];
   const patches: { id: string; patch: Partial<Omit<Task, 'id'>> }[] = [];
   const base: ApplyDeps = {
+    bestand: {
+      findeTermin: async () => null,
+      updateTermin: async (ev, d) => log.push(`termin-neu:${ev.id}:${d.title}`),
+      entferneTermin: async (ev) => {
+        log.push(`termin-weg:${ev.id}`);
+        return async () => void log.push(`termin-wieder:${ev.id}`);
+      },
+      dabei: async () => [],
+      unlinkEventPerson: async (e, p) => log.push(`ohne:${e}:${p}`),
+      getNote: async () => null,
+      updateNote: async (id, patch) => log.push(`notiz-neu:${id}:${JSON.stringify(patch)}`),
+      updateList: async (id, patch) => log.push(`liste-neu:${id}:${JSON.stringify(patch)}`),
+      trashList: async (id) => {
+        log.push(`liste-weg:${id}`);
+        return async () => void log.push(`liste-wieder:${id}`);
+      },
+      updatePerson: async (id, patch) => log.push(`person-neu:${id}:${JSON.stringify(patch)}`),
+      removePerson: async (id) => log.push(`person-weg:${id}`),
+    },
     lists: [list('default', 'Erinnerungen')],
     tasks: [],
     today: '2026-07-27',
@@ -208,7 +228,7 @@ describe('Rückgängig für „Übernehmen"', () => {
       trashNote: async (id) => void log.push(`notiz-weg:${id}`),
       trashList: async (id) => void log.push(`liste-weg:${id}`),
     };
-    await undoAppliedActions(
+    const hinweise = await undoAppliedActions(
       {
         aufgaben: ['t1'],
         notizen: ['n1'],
@@ -216,10 +236,14 @@ describe('Rückgängig für „Übernehmen"', () => {
         aenderungen: [{ id: 'a1', vorher: {} }],
         entsorgt: ['e1'],
         abgehakt: [{ id: 'h1', completedAt: null, dueDate: '2026-07-27', subtasks: [], waiting: false, waitingFor: null }],
+        schritte: [async () => void log.push('zuerst angewendet'), async () => 'zuletzt angewendet', async () => void log.push('Termin')],
       },
       rueck,
     );
+    expect(hinweise).toEqual(['zuletzt angewendet']);
     expect(log).toEqual([
+      'Termin',
+      'zuerst angewendet',
       'aufgabe-weg:t1',
       'notiz-weg:n1',
       // Beide Felder zurueck — nicht nur completedAt.
@@ -251,7 +275,7 @@ describe('Rückgängig eines Abhakens bei WIEDERHOLUNG', () => {
   it('nimmt beim Zurücknehmen BEIDE Felder zurück', async () => {
     const gesetzt: { id: string; patch: Partial<Omit<Task, 'id'>> }[] = [];
     await undoAppliedActions(
-      { aufgaben: [], notizen: [], listen: [], aenderungen: [], entsorgt: [], abgehakt: [{ id: 'w1', completedAt: null, dueDate: '2026-07-27', subtasks: [], waiting: false, waitingFor: null }] },
+      { aufgaben: [], notizen: [], listen: [], aenderungen: [], entsorgt: [], abgehakt: [{ id: 'w1', completedAt: null, dueDate: '2026-07-27', subtasks: [], waiting: false, waitingFor: null }], schritte: [] },
       {
         trashTask: async () => {},
         restoreTask: async () => {},
@@ -447,5 +471,136 @@ describe('Änderungen: Wiederholung, Notiz und Schritte', () => {
     const d = deps({ tasks: [{ ...alt, rrule: 'weekly', dueDate: '2026-08-01' }] });
     await applyAssistantActions({ ...leer, aenderungen: [{ handle: '111111', wiederholung: null }] }, d.deps);
     expect(d.patches[0].patch).toEqual({ rrule: null, rruleUntil: null });
+  });
+});
+
+describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
+  const zurueck = (d: ReturnType<typeof deps>): UndoDeps => ({
+    trashTask: async (id) => void d.log.push(`papierkorb:${id}`),
+    restoreTask: async () => {},
+    updateTask: async () => {},
+    trashNote: async () => {},
+    trashList: async () => {},
+  });
+  const termin = { key: 'e1', id: 'e1', title: 'Zahnarzt', notes: null, location: 'Wien', allDay: false, start: new Date(2026, 6, 28, 15), end: new Date(2026, 6, 28, 16), recurring: false } as unknown as DeviceEvent;
+  const bezug = { key: 'e1', id: 'e1', titel: 'Zahnarzt', start: termin.start.toISOString(), ende: termin.end.toISOString(), ganztags: false };
+  const notiz = (body: string, x: Partial<Note> = {}) => ({ id: 'n1', body, deletedAt: null, updatedAt: 'S1', pinned: false, listId: null, personId: null, eventId: null, ...x }) as Note;
+
+  function mit(over: Partial<ApplyDeps['bestand']>, rest: Partial<ApplyDeps> = {}) {
+    const d = deps(rest);
+    d.deps.bestand = { ...d.deps.bestand, ...over };
+    return d;
+  }
+
+  it('verschiebt einen Termin samt Personen und nimmt beides zurück', async () => {
+    const staende: EventDraft[] = [];
+    const d = mit({ findeTermin: async () => termin, updateTermin: async (_, x) => staende.push(x), dabei: async () => ['p1'] }, { people: [person('p1', 'Anna'), person('p2', 'Ben')] });
+    const res = await applyAssistantActions({ ...leer, terminAenderungen: [{ handle: 'T-x', bezug, datum: '2026-07-30', personen: ['Anna', 'Ben'], personen_weg: ['anna', 'Unbekannt'] }] }, d.deps);
+    expect(res.aenderungen).toBe(1);
+    expect(staende[0].start).toEqual(new Date(2026, 6, 30, 15));
+    expect(staende[0].end).toEqual(new Date(2026, 6, 30, 16));
+    // Anna ist schon dabei: kein zweites Anhängen. Unbekannte entstehen dafür nicht.
+    expect(d.log).toEqual(['termin-person:e1:p2', 'ohne:e1:p1']);
+    await undoAppliedActions(res.rueckgaengig, zurueck(d));
+    expect(staende[1]).toMatchObject({ start: termin.start, end: termin.end, title: 'Zahnarzt' });
+    expect(d.log.slice(2)).toEqual(['termin-person:e1:p1', 'ohne:e1:p2']);
+  });
+
+  it('sagt ab und legt beim Zurücknehmen wieder an', async () => {
+    const d = mit({ findeTermin: async () => termin });
+    const res = await applyAssistantActions({ ...leer, terminAenderungen: [{ handle: 'T-x', bezug, absagen: true }] }, d.deps);
+    await undoAppliedActions(res.rueckgaengig, zurueck(d));
+    expect(d.log).toEqual(['termin-weg:e1', 'termin-wieder:e1']);
+  });
+
+  it('auch neu angelegte Termine gehen beim Zurücknehmen wieder weg', async () => {
+    const d = mit({ findeTermin: async (b) => ({ ...termin, id: b.id }) as DeviceEvent });
+    const res = await applyAssistantActions({ ...leer, termine: [{ titel: 'Kino', datum: '2026-08-03', start: '20:00' }] }, d.deps);
+    await undoAppliedActions(res.rueckgaengig, zurueck(d));
+    expect(d.log).toEqual(['termine:1', 'termin-weg:ev-0']);
+  });
+
+  it('was es nicht mehr gibt, wird gesagt statt geraten', async () => {
+    const res = await applyAssistantActions(
+      { ...leer, terminAenderungen: [{ handle: 'T-x', bezug, absagen: true }], notizAenderungen: [{ handle: 'N-x', bezug: { id: 'n1', titel: 'Rezept', stand: 'S1' }, papierkorb: true }], listenAenderungen: [{ name: 'Weg', papierkorb: true }] },
+      deps().deps,
+    );
+    expect(res.aenderungen).toBe(0);
+    expect(res.uebersprungen).toHaveLength(3);
+    expect(res.uebersprungen.join(' ')).toContain('Zahnarzt');
+  });
+
+  it('eine neu geschriebene Notiz überschreibt nichts, was inzwischen dazukam', async () => {
+    const d = mit({ getNote: async () => notiz('Rezept\nneuer Satz', { updatedAt: 'S2' }) });
+    const c = { handle: 'N-x', bezug: { id: 'n1', titel: 'Rezept', stand: 'S1' } };
+    const res = await applyAssistantActions({ ...leer, notizAenderungen: [{ ...c, text: 'Rezept\nalles neu' }] }, d.deps);
+    expect(d.log).toEqual([]);
+    expect(res.uebersprungen[0]).toContain('inzwischen geändert');
+    // Anhängen geht dagegen immer — auf dem Stand von jetzt.
+    await applyAssistantActions({ ...leer, notizAenderungen: [{ ...c, anhaengen: 'Salz' }] }, d.deps);
+    expect(d.log).toEqual(['notiz-neu:n1:{"body":"Rezept\\nneuer Satz\\nSalz"}']);
+  });
+
+  it('das Zurücknehmen einer Notiz lässt Neueres stehen und sagt es', async () => {
+    let jetzt = notiz('Rezept');
+    const d = mit({ getNote: async () => jetzt, updateNote: async (_, p) => (jetzt = { ...jetzt, ...p }) });
+    const los = () => applyAssistantActions({ ...leer, notizAenderungen: [{ handle: 'N-x', bezug: { id: 'n1', titel: 'Rezept', stand: 'S1' }, anhaengen: 'Salz', angeheftet: true }] }, d.deps);
+    let res = await los();
+    expect(jetzt).toMatchObject({ body: 'Rezept\nSalz', pinned: true });
+    expect(await undoAppliedActions(res.rueckgaengig, zurueck(d))).toEqual([]);
+    expect(jetzt).toMatchObject({ body: 'Rezept', pinned: false });
+    res = await los();
+    jetzt = { ...jetzt, body: 'Rezept\nSalz\nPfeffer' };
+    expect((await undoAppliedActions(res.rueckgaengig, zurueck(d)))[0]).toContain('neuen Text');
+    expect(jetzt).toMatchObject({ body: 'Rezept\nSalz\nPfeffer', pinned: false });
+  });
+
+  it('Listen: umbenennen zuerst, wegräumen zuletzt', async () => {
+    const d = deps({ lists: [list('default', 'Eingang'), list('u', 'Umzug'), list('g', 'Garten')], tasks: [task('aaaa111111', 'Kaution', { listId: 'g' })] });
+    const res = await applyAssistantActions(
+      { ...leer, listenAenderungen: [{ name: 'Umzug', neuer_name: 'Umzug Wien' }, { name: 'Garten', papierkorb: true }], aenderungen: [{ handle: '111111', liste: 'Umzug Wien' }] },
+      d.deps,
+    );
+    expect(d.log).toEqual(['liste-neu:u:{"name":"Umzug Wien"}', 'update:aaaa111111', 'liste-weg:g']);
+    expect(d.patches[0].patch.listId).toBe('u');
+    await undoAppliedActions(res.rueckgaengig, zurueck(d));
+    expect(d.log.slice(3)).toEqual(['liste-wieder:g', 'liste-neu:u:{"name":"Umzug"}']);
+  });
+
+  it('Personen: vorhandene ergänzen, neue anlegen und beim Zurücknehmen nur diese entfernen', async () => {
+    const d = deps({ people: [{ ...person('p1', 'Anna'), note: 'Nachbarin' }] });
+    const res = await applyAssistantActions({ ...leer, personen: [{ name: 'anna', telefon: '0660', notiz: 'mag Tee' }, { name: 'Ben' }], aufgaben: [{ titel: 'X', person: 'Ben' }] }, d.deps);
+    expect(d.log).toEqual(['person-neu:p1:{"phone":"0660","note":"Nachbarin\\nmag Tee"}', 'person:Ben', 'aufgabe:X']);
+    await undoAppliedActions(res.rueckgaengig, zurueck(d));
+    expect(d.log.slice(3)).toEqual(['person-weg:p-Ben', 'person-neu:p1:{"phone":null,"note":"Nachbarin"}', 'papierkorb:t-X']);
+  });
+
+  it('Aufgaben: die feineren Felder, widerspruchsfrei', async () => {
+    const t = task('aaaa111111', 'Garten', { dueDate: '2026-07-28', dueTime: '10:00', tags: ['alt'], completedAt: 'X', subtasks: [{ id: 's', title: 'Rasen', done: false }, { id: 'h', title: 'Hecke', done: false }] });
+    const d = deps({ tasks: [t] });
+    await applyAssistantActions(
+      { ...leer, aenderungen: [{ handle: '111111', erledigt: false, abends: true, markiert: true, nicht_vor: '2026-08-01', tags: ['neu'], tags_weg: ['alt'], schritte_abhaken: ['rasen'], schritte_weg: ['Hecke'], notiz_neu: 'frisch', terminBezug: bezug, termin: 'T-x' }] },
+      d.deps,
+    );
+    expect(d.patches[0].patch).toEqual({
+      completedAt: null, evening: true, dueTime: null, flagged: true, startDate: '2026-08-01', dueDate: '2026-08-01',
+      tags: ['neu'], subtasks: [{ id: 's', title: 'Rasen', done: true }], note: 'frisch', eventId: 'e1',
+    });
+  });
+
+  it('eine Uhrzeit an einer Aufgabe ohne Datum meint heute', async () => {
+    const d = deps({ tasks: [task('aaaa111111', 'A')] });
+    await applyAssistantActions({ ...leer, aenderungen: [{ handle: '111111', zeit: '18:00' }] }, d.deps);
+    expect(d.patches[0].patch).toEqual({ dueTime: '18:00', dueDate: '2026-07-27' });
+  });
+
+  it('scheitert ein Schritt, geht das schon Geschriebene zurück', async () => {
+    const zurueckgegeben: string[] = [];
+    const d = deps({
+      createNote: () => Promise.reject(new Error('voll')),
+      beiFehler: async (u) => void zurueckgegeben.push(...u.aufgaben),
+    });
+    await expect(applyAssistantActions({ ...leer, aufgaben: [{ titel: 'A' }], notizen: ['n'] }, d.deps)).rejects.toThrow('voll');
+    expect(zurueckgegeben).toEqual(['t-A']);
   });
 });

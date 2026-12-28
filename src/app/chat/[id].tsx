@@ -30,7 +30,7 @@ import { Type } from '@/components/Type';
 import { Verweise } from '@/components/Verweise';
 import * as Clipboard from 'expo-clipboard';
 
-import { useAssistentWissen } from '@/data/assistentWissen';
+import { sichtTermine, useAssistentWissen } from '@/data/assistentWissen';
 import { useTermin } from '@/data/calendarQueries';
 import { getChatRepository, getNoteRepository } from '@/data/index';
 import { useAppendMessage, useChatMessages, useChats, useDeleteChat, useUpdateChat } from '@/data/chatQueries';
@@ -38,8 +38,9 @@ import { useCreateNote, useNotes, useUpdateNote } from '@/data/noteQueries';
 import { useTasks } from '@/data/queries';
 import type { Chat, ChatMessage, Task } from '@/data/types';
 import { melde, rememberUndo } from '@/lib/undo';
-import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
-import { askAssistant, type AssistantAction, buildEventContext, buildNoteContext, buildTaskContext, type ChatLink, describeAenderung, describeExtras, describeSchritte, extractActions, generateChatTitle, mitlesen, terminUnter, promptChips, resolveTaskHandle } from '@/lib/assistant';
+import { useUebernehmen } from '@/lib/useUebernehmen';
+import { anzahlVorschlaege, nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
+import { askAssistant, type AssistantAction, buildEventContext, buildNoteContext, buildTaskContext, type ChatLink, extractActions, generateChatTitle, mitlesen, promptChips } from '@/lib/assistant';
 import { runKeyForChat, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { formatDueDate, toDateStr } from '@/lib/dates';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
@@ -146,21 +147,8 @@ function ActionCard({
     });
   };
 
-  const selected: AssistantAction = {
-    aufgaben: actions.aufgaben.filter((_, i) => included(`a${i}`)),
-    listen: actions.listen.filter((_, i) => included(`l${i}`)),
-    aenderungen: actions.aenderungen.filter((_, i) => included(`x${i}`)),
-    termine: actions.termine.filter((_, i) => included(`t${i}`)),
-    checkliste: actions.checkliste.filter((_, i) => included(`c${i}`)),
-    notizen: actions.notizen.filter((_, i) => included(`n${i}`)),
-  };
-  const count =
-    selected.listen.length +
-    selected.aufgaben.length +
-    selected.termine.length +
-    selected.aenderungen.length +
-    selected.checkliste.length +
-    selected.notizen.length;
+  const selected = nurGewaehlte(actions, excluded);
+  const count = anzahlVorschlaege(selected);
 
   const row = (key: string, label: string, sub: string | null) => {
     const on = included(key);
@@ -198,44 +186,16 @@ function ActionCard({
       }}
     >
       <Type variant="eyebrow" tone="text3" style={{ marginBottom: Spacing.xs }}>Vorschläge</Type>
-      {actions.listen.map((l, i) =>
-        row(`l${i}`, l.name, ['Projekt', l.ziel ?? '', l.deadline ? `bis ${formatDueDate(l.deadline, today)}` : ''].filter(Boolean).join(' · ')),
+      {vorschlagZeilen(actions, tasks, today).map((z) =>
+        row(z.key, z.titel, [z.art === 'Checkliste' ? (hasLinkedNote ? 'Checkliste der Notiz' : 'Neue Notiz-Checkliste') : z.art, z.unter].filter(Boolean).join(' · ')),
       )}
-      {actions.aufgaben.map((a, i) => {
-        const wann = a.datum ? `${formatDueDate(a.datum, today)}${a.zeit ? ` · ${a.zeit} Uhr` : ''}` : a.zeit ? `${a.zeit} Uhr` : null;
-        // Schritte mit anzeigen — sonst sieht man der Zeile nicht an, dass eine
-        // Aufgabe MIT Checkliste entsteht statt vieler einzelner.
-        const schritte = describeSchritte(a.schritte);
-        return row(`a${i}`, a.titel, [wann, schritte, describeExtras(a)].filter(Boolean).join(' · ') || null);
-      })}
-      {actions.termine.map((t, i) =>
-        row(
-          `t${i}`,
-          t.titel,
-          `Termin · ${terminUnter(t, (d) => formatDueDate(d, today))}`,
-        ),
-      )}
-      {/* Änderungen zuletzt: sie fassen Bestehendes an, das liest man mit
-          anderem Blick als „wird neu angelegt". */}
-      {actions.aenderungen.map((c, i) => {
-        const t = resolveTaskHandle(c.handle, tasks);
-        // Unbekanntes Handle → die Zeile zeigt das ehrlich an und wird beim
-        // Übernehmen übersprungen, statt still zu verschwinden.
-        return row(
-          `x${i}`,
-          t ? t.title : 'Unbekannte Aufgabe',
-          t ? describeAenderung(c, (d) => formatDueDate(d, today)) : 'Nicht mehr gefunden — wird übersprungen',
-        );
-      })}
-      {actions.checkliste.map((c, i) => row(`c${i}`, c, hasLinkedNote ? 'Checkliste der Notiz' : 'Neue Notiz-Checkliste'))}
-      {actions.notizen.map((n, i) => row(`n${i}`, n.split('\n')[0], 'Notiz'))}
       {applied ? (
         <View style={{ gap: Spacing.xs, paddingTop: Spacing.xs }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <Check size={13} color={colors.teal} strokeWidth={2.6} />
             <Type variant="label" tone="teal">Übernommen</Type>
           </View>
-          {actions.termine.length > 0 && (
+          {(actions.termine.length > 0 || actions.terminAenderungen.some((c) => !c.absagen)) && (
             <PressableScale
               accessibilityLabel="Im Kalender ansehen"
               onPress={() => router.push('/kalender')}
@@ -344,8 +304,9 @@ function ChatInhalt() {
   // Alles, woran der Chat hängt, liest mit — nicht nur das Erste davon.
   const termin = useTermin(chat?.eventId);
   const terminContext = termin.data ? buildEventContext(termin.data) : (chat?.context ?? null);
-  const effectiveContext =
-    [linkedNote && buildNoteContext(linkedNote), linkedTask && buildTaskContext(linkedTask), terminContext].filter(Boolean).join('\n\n') || null;
+  const kontextMit = (terminText: string | null) =>
+    [linkedNote && buildNoteContext(linkedNote), linkedTask && buildTaskContext(linkedTask), terminText].filter(Boolean).join('\n\n') || null;
+  const effectiveContext = kontextMit(terminContext);
   const chatLink: ChatLink = linkedNote ? 'note' : linkedTask ? 'task' : effectiveContext ? 'event' : 'none';
 
   const [draft, setDraft] = useState('');
@@ -426,7 +387,7 @@ function ChatInhalt() {
       // Was hier entsteht, gehört dorthin, wo der Chat hängt.
       res = await uebernehmen(selected, { listId: chat?.listId, personId: chat?.personId, eventId: chat?.eventId, taskId: chat?.taskId });
     } catch (e) {
-      setError(`Konnte die Vorschläge nicht anlegen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
+      setError(`Konnte die Vorschläge nicht übernehmen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
     }
     // Die Checkliste bleibt hier: sie braucht die verknüpfte Notiz und gibt es
@@ -436,7 +397,9 @@ function ChatInhalt() {
       const lines = selected.checkliste.map((c) => `- [ ] ${c}`).join('\n');
       if (linkedNote) {
         const { id: noteId, body } = linkedNote;
-        await updateNote.mutateAsync({ id: noteId, patch: { body: `${body}\n${lines}` } });
+        // Frisch lesen: dieselbe Karte kann den Text gerade schon geändert haben.
+        const stand = (await getNoteRepository().getAll()).find((n) => n.id === noteId)?.body ?? body;
+        await updateNote.mutateAsync({ id: noteId, patch: { body: `${stand}\n${lines}` } });
         // Nur die eigenen Zeilen wieder heraus — inzwischen kann mehr dazugekommen sein.
         checklisteZurueck = async () => {
           const jetzt = (await getNoteRepository().getAll()).find((n) => n.id === noteId);
@@ -448,15 +411,19 @@ function ChatInhalt() {
         checklisteZurueck = () => updateNote.mutateAsync({ id: neu.id, patch: { deletedAt: new Date().toISOString() } });
       }
     }
-    merkeAntwort(m.id, { uebernommen: true });
-    if (res.zurueck || checklisteZurueck) {
-      rememberUndo('Vorschläge übernommen', async () => {
-        await res.zurueck?.();
-        await checklisteZurueck?.();
-        merkeAntwort(m.id, { uebernommen: false });
-        melde(zurueckgenommen(res.termine));
-      });
+    if (!res.zurueck && !checklisteZurueck) {
+      // Nichts davon gibt es noch — die Karte bleibt stehen und sagt es.
+      setError(res.quittung);
+      return;
     }
+    merkeAntwort(m.id, { uebernommen: true });
+    rememberUndo(['Vorschläge übernommen', ...res.uebersprungen].join('. '), async () => {
+      // Erst die Checkliste: sie kam zuletzt an die Notiz.
+      await checklisteZurueck?.();
+      const satz = await res.zurueck?.();
+      merkeAntwort(m.id, { uebernommen: false });
+      melde(satz ?? 'Zurückgenommen.');
+    });
   };
 
   /** Antwort holen für einen gegebenen Verlauf (send + retry teilen sich das). */
@@ -470,9 +437,15 @@ function ChatInhalt() {
       // Überblick und Nachschlagen hängen an EINEM Schalter: Wer „App-Überblick
       // aus" wählt, will nicht, dass der Assistent stattdessen nachschlägt.
       const wissen = assistantContextEnabled ? await ladeWissen() : null;
-      const answer = await askAssistant(apiKey, history, [wissen?.kontext, effectiveContext].filter(Boolean).join('\n\n') || null, memory, {
+      const [sicht] = termin.data ? await sichtTermine([termin.data]) : [];
+      const bezugskontext = sicht ? kontextMit(buildEventContext(sicht)) : effectiveContext;
+      const answer = await askAssistant(apiKey, history, [wissen?.kontext, bezugskontext].filter(Boolean).join('\n\n') || null, memory, {
         toolData: wissen?.toolData,
-        aenderbar: linkedTask ? [linkedTask] : [],
+        aenderbar: {
+          tasks: linkedTask ? [linkedTask] : [],
+          notes: linkedNote ? [linkedNote] : [],
+          termine: sicht ? [sicht] : [],
+        },
         mitCheckliste: !!linkedNote,
         uebernommen: (mid) => !!antworten[mid]?.uebernommen,
         denken: 'medium',

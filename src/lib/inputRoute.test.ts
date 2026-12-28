@@ -56,6 +56,16 @@ describe('routeInput — was an den Assistenten geht', () => {
     expect(route('Zeig mir alles zu Umzug')).toEqual({ ziel: 'assistent', grund: 'auftrag' });
   });
 
+  it('auch absagen, ergänzen und eintragen sind Aufträge — mit dem, was in Stoa liegt', () => {
+    for (const s of ['Sag den Zahnarzt am Freitag ab', 'Sag das Treffen ab bitte', 'Bitte verschieb den Zahnarzt', 'Verleg das Essen auf 19 Uhr', 'Ergänz Butter beim Einkauf', 'Schreib Fliesen dazu', 'Trag Kino am Freitag ein', 'Leg die Notiz in den Papierkorb', 'Hefte die Notiz Rezept an', 'Kürz den Termin auf eine Stunde'])
+      expect([s, route(s).ziel]).toEqual([s, 'assistent']);
+  });
+
+  it('dieselben Verben für etwas draußen bleiben eine Aufgabe', () => {
+    for (const s of ['Sag Oma Bescheid', 'Sag Anna ab 10 Uhr Bescheid', 'Schreib Anna eine Mail', 'Räum die Küche auf', 'Häng die Wäsche auf', 'Heft kaufen', 'Trag die Kiste in den Keller', 'Hol Milch', 'Tragetasche und ein Heft', 'Teile für das Regal kaufen'])
+      expect([s, route(s).ziel]).toEqual([s, 'lokal']);
+  });
+
   it('ein ganzer Wurf — mehrzeilig oder lang', () => {
     expect(route('Milch kaufen\nZahnarzt anrufen')).toEqual({ ziel: 'assistent', grund: 'wurf' });
     const lang = route('x '.repeat(WURF_LAENGE));

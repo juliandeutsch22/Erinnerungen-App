@@ -7,19 +7,34 @@
 import { useQueryClient } from '@tanstack/react-query';
 
 import { calendarKeys } from '@/data/calendarQueries';
-import { getListRepository, getNoteRepository, getPersonRepository, getTaskRepository } from '@/data/index';
+import { getEventPersonRepository, getListRepository, getNoteRepository, getPersonRepository, getTaskRepository } from '@/data/index';
 import { notesKey } from '@/data/noteQueries';
 import { peopleKey } from '@/data/personQueries';
 import { queryKeys } from '@/data/queries';
+import type { SichtTermin } from '@/lib/aenderungen';
 import { buildAppContext, type ToolData, UEBERBLICK_TAGE } from '@/lib/assistant';
 import { addDays, parseDateStr, toDateStr } from '@/lib/dates';
-import { hasCalendarPermission, listDeviceEvents } from '@/lib/deviceCalendar';
+import { type DeviceEvent, getEventCalendars, hasCalendarPermission, listDeviceEvents } from '@/lib/deviceCalendar';
 
 /** Termine zwischen zwei Tagen (einschließlich). null = kein Zugriff — das ist
  *  etwas anderes als „keine Termine“ und muss auch anders klingen. */
 async function termine(von: string, bis: string) {
   if (!(await hasCalendarPermission())) return null;
-  return listDeviceEvents(parseDateStr(von), new Date(parseDateStr(addDays(bis, 1)).getTime() - 1000));
+  return sichtTermine(await listDeviceEvents(parseDateStr(von), new Date(parseDateStr(addDays(bis, 1)).getTime() - 1000)));
+}
+
+/** Dazu, was der Kalender selbst nicht sagt: wer dabei ist und ob man den
+ *  Termin überhaupt ändern darf (Feiertage, abonnierte Kalender). */
+export async function sichtTermine(events: DeviceEvent[]): Promise<(DeviceEvent & SichtTermin)[]> {
+  if (events.length === 0) return [];
+  const [kalender, dabei, people] = await Promise.all([getEventCalendars(), getEventPersonRepository().getAll(), getPersonRepository().getAll()]);
+  const nurLesen = new Set(kalender.filter((k) => !k.allowsModifications).map((k) => k.id));
+  const name = new Map(people.map((p) => [p.id, p.name]));
+  return events.map((e) => ({
+    ...e,
+    nurLesen: nurLesen.has(e.calendarId),
+    personen: dabei.filter((l) => l.eventId === e.id).flatMap((l) => name.get(l.personId) ?? []),
+  }));
 }
 
 export type Wissen = { kontext: string; toolData: ToolData };
@@ -40,7 +55,7 @@ export function useAssistentWissen(): () => Promise<Wissen> {
     ]);
     return {
       kontext: buildAppContext({ events: events ?? [], tasks, lists, notes, people, today, bis, calendarDenied: events === null }),
-      toolData: { tasks, lists, notes, people, today, termine: (von, b) => termine(von, b).catch(() => null) },
+      toolData: { tasks, lists, notes, people, today, termine: (von, b) => termine(von, b).catch(() => null), gesehen: { termine: [...(events ?? [])], notizen: new Set() } },
     };
   };
 }

@@ -122,6 +122,7 @@ export type NewTask = {
   dueDate?: string | null;
   dueTime?: string | null;
   rrule?: Rrule | null;
+  rruleUntil?: string | null;
   startDate?: string | null;
   expiresOn?: string | null;
   evening?: boolean;

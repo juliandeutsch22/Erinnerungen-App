@@ -14,7 +14,8 @@ import {
   type WebTermin,
 } from '@/data/web/termine';
 
-import { parseDateStr } from '@/lib/dates';
+import { parseDateStr, toDateStr } from '@/lib/dates';
+import { endeAb } from '@/lib/terminZeit';
 
 const web = Platform.OS === 'web';
 export const deviceCalendarAvailable = web || Platform.OS === 'ios' || Platform.OS === 'android';
@@ -124,7 +125,9 @@ function vonWebTermin(t: WebTermin): DeviceEvent {
           end: toDate(p.endDate ?? t.end).toISOString(),
         });
       },
-      delete: async () => terminLoeschen(t.id),
+      delete: async () => {
+        await terminLoeschen(t.id);
+      },
     } as DeviceEvent['native'],
   };
 }
@@ -296,9 +299,11 @@ export function buildEventDraft(input: AssistantEventInput): EventDraft {
   const endTag = letzterTag ?? base;
   let end: Date;
   if (input.ende) {
-    const [eh, em] = input.ende.split(':').map(Number);
-    end = new Date(endTag);
-    end.setHours(eh, em, 0, 0);
+    if (letzterTag) {
+      const [eh, em] = input.ende.split(':').map(Number);
+      end = new Date(endTag);
+      end.setHours(eh, em, 0, 0);
+    } else end = endeAb(start, input.ende);
   } else if (letzterTag) {
     // Kein Ende genannt, aber mehrere Tage → bis zur selben Uhrzeit am
     // letzten Tag; eine Stunde wäre hier offensichtlich falsch.
@@ -345,6 +350,50 @@ export async function updateDeviceEvent(ev: DeviceEvent, draft: EventDraft): Pro
   });
 }
 
-export async function deleteDeviceEvent(ev: DeviceEvent): Promise<void> {
+/**
+ * Löscht den Termin und gibt den Weg zurück mit: er legt ihn wieder an und nennt
+ * seine Kennung. Auf dem iPhone ist das eine NEUE — EventKit vergibt sie selbst;
+ * der Aufrufer hängt Verknüpftes dann um.
+ */
+export async function deleteDeviceEvent(ev: DeviceEvent): Promise<() => Promise<string | null>> {
+  if (web) {
+    const zurueck = await terminLoeschen(ev.key);
+    return async () => {
+      await zurueck();
+      return ev.id;
+    };
+  }
+  // Vorher ablesen: nach dem Löschen gibt das native Objekt nichts mehr her.
+  const { alarms, url, availability } = ev.native as import('expo-calendar').ExpoCalendarEvent;
   await ev.native.delete();
+  return async () => {
+    const cal = await mod().ExpoCalendar.get(ev.calendarId);
+    const neu = await cal.createEvent({
+      title: ev.title,
+      notes: ev.notes ?? undefined,
+      location: ev.location ?? undefined,
+      allDay: ev.allDay,
+      startDate: ev.start,
+      endDate: ev.end,
+      alarms: alarms ?? undefined,
+      url: url ?? undefined,
+      availability: availability ?? undefined,
+    });
+    return neu?.id ?? null;
+  };
+}
+
+/**
+ * Den Termin wiederfinden, den ein Vorschlag meint — auch wenn er seither
+ * verschoben wurde. Bei einer Serie zählt nur genau dieses Vorkommen: ein
+ * anderes zu nehmen hieße, den falschen Tag zu ändern.
+ */
+export async function terminZumBezug(b: { key: string; id: string; start: string; serie?: boolean }): Promise<DeviceEvent | null> {
+  if (!(await hasCalendarPermission())) return null;
+  const tag = parseDateStr(toDateStr(new Date(b.start)));
+  const amTag = await listDeviceEvents(tag, new Date(tag.getTime() + TAG_MS - 1));
+  const genau = amTag.find((e) => e.key === b.key);
+  if (genau || b.serie) return genau ?? null;
+  // Im Browser ist `key` die Zeile selbst; `id` kann eine übernommene Serie sein.
+  return findeTermin(web ? b.key : b.id);
 }

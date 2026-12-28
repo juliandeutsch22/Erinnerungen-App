@@ -84,6 +84,7 @@ export function useCreateTask() {
         dueDate: input.dueDate ?? null,
         dueTime: input.dueTime ?? null,
         rrule: input.rrule ?? null,
+        rruleUntil: input.rruleUntil ?? null,
         startDate: input.startDate ?? null,
         expiresOn: input.expiresOn ?? null,
         evening: input.evening ?? false,
@@ -269,8 +270,6 @@ export function useUpdateList() {
   });
 }
 
-/** „Löschen" = Papierkorb: Liste UND ihre aktiven Aufgaben bekommen denselben
- *  Zeitstempel — beim Wiederherstellen kommen genau diese Aufgaben zurück. */
 /** Projekt abschließen: es ruht danach — keine Deadline-Mahnung, kein Punkt im
  *  Kalender. Die Aufgaben darin bleiben unangetastet (auch offene). */
 export function useCompleteList() {
@@ -290,6 +289,8 @@ export function useReopenList() {
   });
 }
 
+/** „Löschen" = Papierkorb: Liste UND ihre aktiven Aufgaben bekommen denselben
+ *  Zeitstempel — beim Wiederherstellen kommen genau diese Aufgaben zurück. */
 export function useDeleteList() {
   const invalidate = useInvalidate();
   return useMutation({
@@ -299,24 +300,30 @@ export function useDeleteList() {
       const affected = (await taskRepo.getAll()).filter((t) => t.listId === id && !t.deletedAt);
       for (const t of affected) await taskRepo.update(t.id, { deletedAt: stamp, notificationId: null });
       await getListRepository().update(id, { deletedAt: stamp });
+      const zurueck = async () => {
+        await listeZurueckholen({ id, deletedAt: stamp });
+        invalidate();
+      };
+      rememberUndo('Liste in den Papierkorb gelegt', zurueck);
+      return zurueck;
     },
     onSuccess: invalidate,
   });
 }
 
+/** Nur die Aufgaben zurückholen, die MIT der Liste gelöscht wurden (gleicher
+ *  Stempel) — vorher einzeln gelöschte bleiben im Papierkorb. */
+async function listeZurueckholen(list: Pick<List, 'id' | 'deletedAt'>): Promise<void> {
+  const taskRepo = getTaskRepository();
+  const affected = (await taskRepo.getAll()).filter((t) => t.listId === list.id && t.deletedAt && t.deletedAt === list.deletedAt);
+  for (const t of affected) await taskRepo.update(t.id, { deletedAt: null });
+  await getListRepository().update(list.id, { deletedAt: null });
+}
+
 export function useRestoreList() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (list: List) => {
-      const taskRepo = getTaskRepository();
-      // Nur die Aufgaben zurückholen, die MIT der Liste gelöscht wurden
-      // (gleicher Stempel) — vorher einzeln gelöschte bleiben im Papierkorb.
-      const affected = (await taskRepo.getAll()).filter(
-        (t) => t.listId === list.id && t.deletedAt && t.deletedAt === list.deletedAt,
-      );
-      for (const t of affected) await taskRepo.update(t.id, { deletedAt: null });
-      await getListRepository().update(list.id, { deletedAt: null });
-    },
+    mutationFn: listeZurueckholen,
     onSuccess: invalidate,
   });
 }

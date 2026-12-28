@@ -262,7 +262,10 @@ export function denkstufeFuer(modell: string, wunsch: Denkstufe): string {
 const OHNE_WERKZEUGE =
   '\n\nHINWEIS: Funktionen stehen gerade nicht zur Verfügung. Statt „vorschlagen“ aufzurufen, hänge ans Ende ' +
   'der Antwort genau einen Block an: ```stoa-aktionen, dann ein JSON-Objekt mit den Feldern aufgaben, termine, ' +
-  'listen, aenderungen, checkliste, notizen, dann ```.';
+  'listen, aenderungen, terminAenderungen, notizAenderungen, listenAenderungen, personen, checkliste, notizen, dann ```. ' +
+  'In den Änderungen steht „handle“ für das Kürzel des Eintrags; „listenAenderungen“ und „personen“ nennen „name“. ' +
+  'Weitere Felder: titel, datum, start, ende, ort, absagen (Termine); titel, anhaengen, ersetzen [{alt, neu}], papierkorb (Notizen); ' +
+  'titel, datum, zeit, liste, erledigt, papierkorb (Aufgaben).';
 
 /**
  * Der Körper für ein Modell. `zahm` zählt, wie viel Feinsteuerung schon als

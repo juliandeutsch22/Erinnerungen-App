@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 
 import { getDocumentRepository, getEventPersonRepository } from '@/data/index';
 import { kvStorage } from '@/data/kvStorage';
+import { abfallEntsorgen } from '@/data/web/termine';
 import { hasCalendarPermission, listDeviceEvents } from '@/lib/deviceCalendar';
 import { deleteStoredDocument } from '@/lib/documents';
 
@@ -44,10 +45,14 @@ export function sweepDecision(
  *  Liefert die Zahl entsorgter Dokumente. Fehler werden geschluckt —
  *  Aufräumen ist Kür, nie Pflicht. */
 export async function runOrphanDocumentSweep(now: Date = new Date()): Promise<number> {
-  // Im Web räumt das Löschen eines Termins seine Dokumente selbst weg. Der
-  // Sweep träfe dort nur die Dokumente aus einem iPhone-Backup, deren Termine
-  // im Gerätekalender geblieben sind — die sollen bleiben.
-  if (Platform.OS === 'web') return 0;
+  // Im Web räumt das Löschen eines Termins seine Dokumente selbst weg; nur
+  // deren Dateien warten hier noch. Der Sweep träfe dort nur die Dokumente aus
+  // einem iPhone-Backup, deren Termine im Gerätekalender geblieben sind — die
+  // sollen bleiben.
+  if (Platform.OS === 'web') {
+    await abfallEntsorgen().catch(() => {});
+    return 0;
+  }
   try {
     if (!(await hasCalendarPermission())) return 0;
     const repo = getDocumentRepository();

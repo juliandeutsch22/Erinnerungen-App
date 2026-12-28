@@ -1,6 +1,6 @@
 // taskLogic.test.ts — Überfällig-Ableitung, Abhak-Semantik, Gruppierungen.
 import type { List, Task } from '@/data/types';
-import { anTerminen, abhakstand, listenReihenfolge, mitNeuemDatum, adoptOverdueToToday, groupPlanned, listProgress, groupToday, groupUpcomingDays, isDueToday, isOverdue, recentlyCompleted, resolveCompletion, projectState, projectDeadlineLabel, projectShowsDeadline, kuerzeErledigte, isCurrent, isDormant, isExpired, isWaiting, expiredTasks, lifespanLabel, listenGruppe, waitingLabel, waitingTasks } from './taskLogic';
+import { anTerminen, abhakstand, listenReihenfolge, mitNeuemDatum, mitNeuerSpanne, adoptOverdueToToday, groupPlanned, listProgress, groupToday, groupUpcomingDays, isDueToday, isOverdue, recentlyCompleted, resolveCompletion, projectState, projectDeadlineLabel, projectShowsDeadline, kuerzeErledigte, isCurrent, isDormant, isExpired, isWaiting, expiredTasks, lifespanLabel, listenGruppe, waitingLabel, waitingTasks } from './taskLogic';
 
 const TODAY = '2026-07-03';
 
@@ -531,5 +531,14 @@ describe('Aufgaben unter ihrem Termin', () => {
         task({ id: 'offen', eventId: 'e1' }),
       ]),
     ).toEqual(['offen', 'fertig']);
+  });
+});
+
+describe('mitNeuerSpanne', () => {
+  it('das zuletzt Gewählte gilt, das andere weicht aus', () => {
+    const t = { dueDate: '2026-08-05', startDate: '2026-08-02', expiresOn: '2026-08-08' };
+    expect(mitNeuerSpanne(t, { startDate: '2026-08-10' })).toEqual({ startDate: '2026-08-10', dueDate: '2026-08-10', expiresOn: null });
+    expect(mitNeuerSpanne(t, { expiresOn: '2026-08-01' })).toEqual({ expiresOn: '2026-08-01', dueDate: '2026-08-01', startDate: null });
+    expect(mitNeuerSpanne(t, { startDate: null, title: 'x' })).toEqual({ startDate: null, title: 'x' });
   });
 });

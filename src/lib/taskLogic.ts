@@ -112,6 +112,27 @@ export function mitNeuemDatum<P extends Partial<Omit<Task, 'id'>>>(
   return out;
 }
 
+/**
+ * Dasselbe für die anderen beiden Enden der Spanne: „nicht vor“ und „verfällt“.
+ * Das zuletzt Gewählte gilt, das andere weicht aus — wie im Editor.
+ */
+export function mitNeuerSpanne<P extends Partial<Omit<Task, 'id'>>>(t: Partial<Pick<Task, 'dueDate' | 'startDate' | 'expiresOn'>>, patch: P): P & Partial<Task> {
+  const out: P & Partial<Task> = { ...patch };
+  const faellig = () => (out.dueDate === undefined ? t.dueDate : out.dueDate);
+  if (patch.startDate) {
+    const f = faellig();
+    if (f && f < patch.startDate) out.dueDate = patch.startDate;
+    const ende = 'expiresOn' in out ? out.expiresOn : t.expiresOn;
+    if (ende && ende < patch.startDate) out.expiresOn = null;
+  }
+  if (patch.expiresOn && out.expiresOn) {
+    const f = faellig();
+    if (f && f > patch.expiresOn) out.dueDate = patch.expiresOn;
+    if (!('startDate' in patch) && t.startDate && t.startDate > patch.expiresOn) out.startDate = null;
+  }
+  return out;
+}
+
 /** Neue Aufgaben tragen als `sort` ihren Anlage-Zeitstempel; nach dem Sortieren
  *  von Hand sind es kleine, gleichmäßige Zahlen (`useReorderTasks`). */
 export function istVonHandSortiert(t: Pick<Task, 'sort'>): boolean {

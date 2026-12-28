@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { eventPeopleKey } from '@/data/eventPersonQueries';
-import { getChatRepository, getEventPersonRepository, getNoteRepository, getTaskRepository } from '@/data/index';
+import { getChatRepository, getDocumentRepository, getEventPersonRepository, getNoteRepository, getPhotoRepository, getTaskRepository } from '@/data/index';
 import { queryKeys } from '@/data/queries';
 
 import {
@@ -19,6 +19,7 @@ import {
   listDeviceEvents,
   updateDeviceEvent,
 } from '@/lib/deviceCalendar';
+import { rememberUndo } from '@/lib/undo';
 
 export const calendarKeys = {
   calendars: ['deviceCalendars'] as const,
@@ -127,24 +128,68 @@ export function useUpdateEvent() {
   });
 }
 
-export function useDeleteEvent() {
+/**
+ * Einen Termin löschen und den Weg zurück mitgeben — samt allem, was daran hing.
+ * Gibt es kein weiteres Vorkommen, zeigten Aufgaben, Notizen und Chats sonst ins
+ * Leere: sie bleiben, nur ihre Verknüpfung geht mit dem Termin.
+ */
+export async function terminEntfernen(event: DeviceEvent): Promise<() => Promise<void>> {
+  const personen = (await getEventPersonRepository().getAll()).filter((l) => l.eventId === event.id);
+  const wieder = await deleteDeviceEvent(event);
+  const rest = await findeTermin(event.id);
+  const geloest: ((id: string) => Promise<void>)[] = [];
+  if (!rest) {
+    for (const repo of [getTaskRepository(), getNoteRepository(), getChatRepository()]) {
+      for (const x of await repo.getAll()) {
+        if (x.eventId !== event.id) continue;
+        await repo.update(x.id, { eventId: null });
+        geloest.push((id) => repo.update(x.id, { eventId: id }));
+      }
+    }
+  }
+  return async () => {
+    const id = await wieder();
+    if (!id) return;
+    for (const f of geloest) await f(id);
+    if (id === event.id) return;
+    // Neue Kennung (iPhone): Personen, Dokumente und Fotos ziehen mit um. Läuft
+    // die Serie weiter, behält sie ihre — das Vorkommen bekommt die Personen dazu.
+    for (const l of personen) {
+      await getEventPersonRepository().link(id, l.personId);
+      if (!rest) await getEventPersonRepository().unlink(event.id, l.personId);
+    }
+    if (rest) return;
+    for (const d of (await getDocumentRepository().getAll()).filter((x) => x.eventId === event.id)) {
+      await getDocumentRepository().remove(d.id);
+      await getDocumentRepository().add({ ...d, eventId: id });
+    }
+    for (const f of await getPhotoRepository().getForEvent(event.id)) {
+      await getPhotoRepository().remove(f.id);
+      await getPhotoRepository().restore([{ ...f, eventId: id }]);
+    }
+  };
+}
+
+/** Alles auffrischen, was an einem Termin hängen kann. */
+export function useTermineAuffrischen() {
   const invalidate = useInvalidateEvents();
   const qc = useQueryClient();
+  return () => {
+    invalidate();
+    for (const k of [queryKeys.tasks, ['notes'], ['chats'], eventPeopleKey, ['event-documents'], ['photos']]) void qc.invalidateQueries({ queryKey: k });
+  };
+}
+
+export function useDeleteEvent() {
+  const auffrischen = useTermineAuffrischen();
   return useMutation({
     mutationFn: async (event: DeviceEvent) => {
-      await deleteDeviceEvent(event);
-      // Gibt es kein weiteres Vorkommen, zeigen Aufgaben, Notizen und Chats ins
-      // Leere. Sie bleiben; nur die Verknüpfung geht mit dem Termin.
-      if (await findeTermin(event.id)) return;
-      for (const repo of [getTaskRepository(), getNoteRepository(), getChatRepository()]) {
-        for (const x of await repo.getAll()) if (x.eventId === event.id) await repo.update(x.id, { eventId: null });
-      }
+      const zurueck = await terminEntfernen(event);
+      rememberUndo('Termin gelöscht', async () => {
+        await zurueck();
+        auffrischen();
+      });
     },
-    onSuccess: () => {
-      invalidate();
-      void qc.invalidateQueries({ queryKey: queryKeys.tasks });
-      void qc.invalidateQueries({ queryKey: ['notes'] });
-      void qc.invalidateQueries({ queryKey: ['chats'] });
-    },
+    onSuccess: auffrischen,
   });
 }

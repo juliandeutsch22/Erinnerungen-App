@@ -675,7 +675,8 @@ export default function EinstellungenScreen() {
               <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
                 Der Assistent sieht bei jeder Frage die Termine der nächsten fünf Wochen, offene Aufgaben,
                 Listen und Notiz-Titel. Reicht das nicht, schlägt er selbst nach: in erledigten Aufgaben,
-                in Notizen und im ganzen Kalender. Die Abendbetrachtung bleibt immer außen vor.
+                in Notizen und im ganzen Kalender. Ändern, verschieben oder wegräumen schlägt er nur vor —
+                es geschieht erst, wenn du es übernimmst. Die Abendbetrachtung bleibt immer außen vor.
               </Type>
 
               <Seam />
