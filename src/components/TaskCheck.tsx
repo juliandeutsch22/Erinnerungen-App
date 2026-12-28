@@ -26,7 +26,7 @@ export function TaskCheck({
         else hapticSelect();
         onToggle(next);
       }}
-      pressedScale={0.88}
+      pressedScale={0.92}
       // Großzügige Trefferfläche (44 px) um das 24-px-Kästchen.
       style={{ padding: 10, margin: -10 }}
     >

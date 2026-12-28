@@ -36,7 +36,7 @@ import { bucketEventsByDay, deadlinesByDay } from '@/lib/calendarLogic';
 import { anTerminen, byTimeThenCreation, isCurrent, isOpen, listProgress, projectShowsDeadline } from '@/lib/taskLogic';
 import { buildDayTimeline } from '@/lib/dayTimeline';
 import { deadlineLabel, formatDayHeading, parseDateStr } from '@/lib/dates';
-import { deviceCalendarAvailable, type DeviceEvent, ensureCalendarPermission } from '@/lib/deviceCalendar';
+import { deviceCalendarAvailable, type DeviceEvent, ensureCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
@@ -53,7 +53,7 @@ export default function KalenderScreen() {
   const t = parseDateStr(today);
   const photoCounts = usePhotoCounts();
 
-  const [permission, setPermission] = useState<Permission>(deviceCalendarAvailable ? 'unknown' : 'denied');
+  const [permission, setPermission] = useState<Permission>(kalenderOhneFrage ? 'granted' : deviceCalendarAvailable ? 'unknown' : 'denied');
   const [anchor, setAnchor] = useState<MonthAnchor>({ year: t.getFullYear(), month: t.getMonth() });
   const [selected, setSelected] = useState(today);
   const [view, setView] = useState<'monat' | 'woche'>('monat');
@@ -94,7 +94,7 @@ export default function KalenderScreen() {
   const granted = permission === 'granted';
   const { from, to } = monthGridRange(anchor);
   const { data: calendars } = useDeviceCalendars(granted);
-  const { data: events, isLoading: eventsLoading } = useDeviceEvents(from, to, granted);
+  const { data: events, isLoading: eventsLoading, isPlaceholderData: blaettert } = useDeviceEvents(from, to, granted);
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const complete = useCompleteTask();
@@ -260,7 +260,8 @@ export default function KalenderScreen() {
           </View>
 
           {/* Inhalt fadet bei jedem Tageswechsel neu ein (Grid ↔ Agenda verbunden). */}
-          <Reveal key={selected} delay={0}>
+          {/* Erst wenn die Termine da sind — sonst schöben sie die Aufgaben nach unten. */}
+          {!eventsLoading && <Reveal key={selected} delay={0}>
           {/* Projekt-Deadlines des Tages — ruhig, tippbar, führt ins Projekt. */}
           {dayDeadlines.map((l: List) => (
             <PressableScale
@@ -289,8 +290,8 @@ export default function KalenderScreen() {
               Gerätekalender sind nur in der App auf dem iPhone verfügbar.
             </Type>
           )}
-          {granted && eventsLoading && dayEvents.length === 0 && <LoadingState label="Termine werden geladen…" />}
-          {granted && !eventsLoading && dayEvents.length === 0 && dayTasks.length === 0 && dayDeadlines.length === 0 && (
+          {granted && blaettert && dayEvents.length === 0 && <LoadingState label="Termine werden geladen…" />}
+          {granted && !blaettert && dayEvents.length === 0 && dayTasks.length === 0 && dayDeadlines.length === 0 && (
             <EmptyState icon={<Sun size={20} color={colors.teal} strokeWidth={2} />} body="Nichts geplant an diesem Tag." />
           )}
           {view === 'woche' && (dayEvents.length > 0 || dayTasks.length > 0) ? (
@@ -391,7 +392,7 @@ export default function KalenderScreen() {
           )}
             </>
           )}
-          </Reveal>
+          </Reveal>}
         </GlassPanel>
       </Reveal>
 

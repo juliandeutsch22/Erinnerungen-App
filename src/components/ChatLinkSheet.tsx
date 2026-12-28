@@ -20,7 +20,7 @@ import { useNotes } from '@/data/noteQueries';
 import { useLists, useTasks } from '@/data/queries';
 import { buildEventContext } from '@/lib/assistant';
 import { addDays, formatDueDate } from '@/lib/dates';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
+import { hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
 import { byTimeThenCreation, isOpen } from '@/lib/taskLogic';
@@ -41,7 +41,7 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
 
   const chat = (chats ?? []).find((c) => c.id === chatId);
 
-  const [calGranted, setCalGranted] = useState(false);
+  const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);

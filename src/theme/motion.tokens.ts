@@ -30,14 +30,14 @@ export const Dur = {
   explosion: 500,
 } as const;
 
-// Springs (iOS-26-Physik, überdämpft). Werte als {tension, friction} —
-// für react-native-reanimated in {stiffness, damping} gemappt (siehe spring() Helper).
+// Federn. Werte als {tension, friction} — für reanimated in {stiffness, damping}
+// gemappt (springConfig). Kritisch gedämpft: friction ≥ 2·√tension. Darunter
+// schwingt die Feder über ihr Ziel hinaus, und das sieht wackelig aus
+// (motion.test.ts hält das fest).
 export const Spring = {
-  snappy: { tension: 280, friction: 18 }, // Default: Tabs, Listen, State-Changes
-  playful: { tension: 200, friction: 10 }, // Celebration, erstes Reveal (Bounce)
-  gentle: { tension: 140, friction: 16 }, // nicht-interaktive Reveals (Toast, Banner)
-  tight: { tension: 380, friction: 26 }, // Press-Release (kein Overshoot)
-  fluid: { tension: 160, friction: 20 }, // Sheets / Modals (schwerer, buttery)
+  snappy: { tension: 280, friction: 34 }, // Default: Tabs, Listen, State-Changes
+  gentle: { tension: 140, friction: 24 }, // nicht-interaktive Reveals (Toast, Banner)
+  tight: { tension: 380, friction: 40 }, // Press-Release
 } as const;
 
 export type SpringToken = keyof typeof Spring;

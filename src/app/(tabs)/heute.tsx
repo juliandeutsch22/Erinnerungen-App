@@ -5,7 +5,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarCheck, CalendarDays, Mic, Settings, Sparkles, Sun } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { EventEditorSheet } from '@/components/EventEditorSheet';
@@ -45,7 +45,7 @@ import { buildDayTimeline, nowMarkerIndex } from '@/lib/dayTimeline';
 import { addDays, formatDayHeading, toDateStr } from '@/lib/dates';
 import { anyRunning, useAssistantRuns } from '@/lib/assistantRun';
 import { weekReviewDue } from '@/lib/verwalter';
-import { type DeviceEvent, hasCalendarPermission } from '@/lib/deviceCalendar';
+import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { anTerminen, groupToday, groupUpcomingDays, isOpen } from '@/lib/taskLogic';
 import { dictationAvailable } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
@@ -83,7 +83,7 @@ export default function HeuteScreen() {
 
   // Termine erscheinen nur, wenn der Kalender-Zugriff schon gewährt wurde —
   // der Permission-Prompt selbst gehört in den Kalender-Tab.
-  const [calGranted, setCalGranted] = useState(false);
+  const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
@@ -620,6 +620,8 @@ export default function HeuteScreen() {
             key={today}
             today={today}
             onFocusInput={() => {
+              // Im Browser rückt tastatur.web.ts jedes Feld ins Bild.
+              if (Platform.OS === 'web') return;
               // Erst wenn Tastatur + Insets stehen, ans Ende ziehen.
               setTimeout(() => scrollHandle.current?.scrollToEnd({ animated: true }), 300);
             }}

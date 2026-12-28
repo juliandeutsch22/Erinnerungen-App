@@ -43,6 +43,7 @@ export function UndoBar() {
 
   return (
     <View
+      {...({ dataSet: { meldung: '' } } as object)}
       pointerEvents="box-none"
       style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingBottom: unten }]}
     >

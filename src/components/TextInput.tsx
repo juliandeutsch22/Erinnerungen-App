@@ -2,9 +2,10 @@
 //
 // Im Browser nie unter 16 px: darunter vergrößert Safari am iPhone beim
 // Antippen die ganze Seite und lässt sie so stehen.
-import React from 'react';
+import React, { useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { Platform, StyleSheet, TextInput as RNTextInput, type TextInputProps, type TextStyle } from 'react-native';
 
+import { haltePassend, passeAn } from '@/lib/feldhoehe';
 import { schnitt } from '@/theme/schrift';
 import { useColors } from '@/theme/ThemeProvider';
 import { T } from '@/theme/theme.tokens';
@@ -16,9 +17,17 @@ export function TextInput({ style, ref, ...rest }: TextInputProps & { ref?: Reac
   const colors = useColors();
   const { fontWeight, ...s } = (StyleSheet.flatten(style) ?? {}) as TextStyle;
   const fontSize = Platform.OS === 'web' ? Math.max(16, s.fontSize ?? T.md) : (s.fontSize ?? T.md);
+  const feld = useRef<RNTextInput>(null);
+  useImperativeHandle(ref, () => feld.current!, []);
+  // Im Browser wächst ein mehrzeiliges Feld nicht von selbst mit (feldhoehe.web.ts).
+  const waechst = !!rest.multiline;
+  useLayoutEffect(() => (waechst ? haltePassend(feld.current) : undefined), [waechst]);
+  useLayoutEffect(() => {
+    if (waechst) passeAn(feld.current);
+  }, [waechst, rest.value]);
   return (
     <RNTextInput
-      ref={ref}
+      ref={feld}
       selectionColor={Platform.OS === 'web' ? undefined : colors.teal}
       {...rest}
       style={[s, { fontSize, fontFamily: s.fontFamily ?? schnitt(fontWeight) }]}

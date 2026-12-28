@@ -18,7 +18,7 @@ import type { Note } from '@/data/types';
 import { PersonWahl } from '@/components/PersonWahl';
 import { useLists, useTasks } from '@/data/queries';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
+import { hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { byTimeThenCreation, isOpen } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
@@ -37,7 +37,7 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
 
   const note: Note | undefined = (notes ?? []).find((n) => n.id === noteId);
 
-  const [calGranted, setCalGranted] = useState(false);
+  const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);

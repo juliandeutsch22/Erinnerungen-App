@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.87.0 (Build 132)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.88.0 (Build 133)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2381,6 +2381,33 @@ Segment, Kaestchen, Lot, Seitenleiste.
       verschwindet, denn der Kalender kennt keinen Papierkorb. Einstellungen,
       Fotos, Dokumente und Abendbetrachtung rührt er nicht an. EventKit ist ohne
       Gerät ungeprüft.
+
+93. **Tastatur und Ruhe in der Bewegung** (v1.88.0). Meldung vom iPhone: in der
+    Abendbetrachtung rutscht der Inhalt beim Aufgehen der Tastatur viel zu hoch,
+    und manche Bewegungen wirken wackelig.
+    · **Zu hoch gerollt:** `JournalCard` rief `scrollToEnd`, und das Ende lag samt
+      Fußraum der ausgeblendeten Fußinsel weit über der Tastatur. Im Browser rückt
+      jetzt allein `tastatur.web.ts` Felder ins Bild: nur so weit wie nötig, knapp
+      über das, was sie verdeckt, und im selben Augenblick wie der Fokus (sonst
+      schiebt Safari selbst). Was bei offener Tastatur weicht, steht als CSS unter
+      `html[data-tastatur]` in `public/index.html` — nicht in React, sonst steht es
+      ein Bild lang falsch. Am iPhone rechnet `Screen` den Fußraum ohne Insel.
+    · **Felder wachsen im Browser mit** (`field-sizing`, sonst `feldhoehe.web.ts`).
+      Vorher rollte der Anfang im 96 px hohen Feld aus dem Bild.
+    · **`tastatur.web.ts` muss beim Start geladen werden** (`webStart.ts`). Es hing
+      nur nebenbei an der Fußleiste; ohne Import horcht niemand.
+    · **Federn:** die Tokens hießen überdämpft und schwangen bis 13 % über. Jetzt
+      kritisch gedämpft, `motion.test.ts` hält es fest. Auswahl, Schieber, Blei und
+      Pfeil laufen über `Gleitet` (Browser: CSS-Übergang).
+    · **Raster:** liegt im Browser im Rollinhalt (`useRasterImInhalt`). Mitgerechnet
+      hinkte es in Safari dem Inhalt nach.
+    · **Druck:** Breites (ab 220 px) dunkelt im Browser ab, statt zu schrumpfen.
+    · **Kalender:** kein Nachrücken beim Laden (`kalenderOhneFrage`,
+      `keepPreviousData`), der neue Monat blitzt nicht mehr auf. Beim Kaltstart
+      rückt keine Seite herein.
+    · **Messen:** Lage je Bild NACH dem Zeichnen lesen (rAF, dann MessageChannel).
+      Im rAF selbst sieht man das Layout vor dem ResizeObserver, also Sprünge, die
+      niemand sieht. Safari am Gerät bleibt ungeprüft.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

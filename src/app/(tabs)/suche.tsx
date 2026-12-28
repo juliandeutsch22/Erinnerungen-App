@@ -33,7 +33,7 @@ import type { Task } from '@/data/types';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { naechsteVorkommen } from '@/lib/calendarLogic';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
-import { type DeviceEvent, hasCalendarPermission } from '@/lib/deviceCalendar';
+import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { terminWeg } from '@/lib/verlassen';
 import { openDocument } from '@/lib/documents';
 import { hapticSelect } from '@/lib/haptics';
@@ -109,7 +109,7 @@ export default function SucheScreen() {
   }, [people, q]);
 
   // Termine: ein Jahr zurück, ein Jahr voraus; eine Serie zählt einmal.
-  const [calGranted, setCalGranted] = useState(false);
+  const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);

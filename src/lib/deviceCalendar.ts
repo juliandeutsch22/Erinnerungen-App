@@ -20,6 +20,10 @@ import { endeAb } from '@/lib/terminZeit';
 const web = Platform.OS === 'web';
 export const deviceCalendarAvailable = web || Platform.OS === 'ios' || Platform.OS === 'android';
 
+/** Der eigene Kalender im Browser braucht keine Erlaubnis: Termine stehen dort von
+ *  Anfang an da, statt nach dem ersten Bild nachzurücken. */
+export const kalenderOhneFrage = web;
+
 export type DeviceCalendar = {
   id: string;
   title: string;

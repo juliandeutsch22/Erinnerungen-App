@@ -1,6 +1,9 @@
 // webStart.ts — was die Web-App beim Start beim Browser anmeldet. Nativ: nichts.
 import { Platform } from 'react-native';
 
+// Horcht ab dem Laden auf die Bildschirmtastatur (nur Browser).
+import '@/lib/tastatur';
+
 import { merkeVerlauf } from '@/lib/fahrt';
 import { SCHLUESSEL_KEY } from '@/lib/secureKey';
 import { mitteilungAusAdresse } from '@/lib/webMitteilungen';

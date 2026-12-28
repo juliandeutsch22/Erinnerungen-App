@@ -1,19 +1,19 @@
 // GlassTabBar.tsx — die Fußinsel am Handy: fünf Bereiche, eine Auswahlfläche, die
 // zum neuen Bereich gleitet, und darüber das Senkblei („hier stehst du").
 // Ab Tablet steht stattdessen die <Seitenleiste/>.
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { BEREICHE } from '@/components/bereiche';
 import { Glass } from '@/components/Glass';
+import { Gleitet } from '@/components/Gleitet';
 import { Lot } from '@/components/Lot';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
-import { useTastaturImSchirm } from '@/lib/tastatur';
 import { uebergang } from '@/lib/uebergang';
-import { Dur, springConfig } from '@/theme/motion.tokens';
-import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
+import { Dur } from '@/theme/motion.tokens';
+import { useColors } from '@/theme/ThemeProvider';
 import { TAB_BAR_HEIGHT, useBreit, useRandUnten } from '@/theme/layout';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 
@@ -33,33 +33,25 @@ type TabBarProps = {
 
 export function GlassTabBar(props: TabBarProps) {
   const breit = useBreit();
-  // Über der Tastatur ist kein Platz für sie — am iPhone liegt sie dann dahinter.
-  const tastatur = useTastaturImSchirm();
-  return breit || tastatur ? null : <Insel {...props} />;
+  return breit ? null : <Insel {...props} />;
 }
 
 function Insel({ state, navigation }: TabBarProps) {
   const colors = useColors();
-  const reduced = useReducedMotion();
   const unten = useRandUnten();
   const [breite, setBreite] = useState(0);
   const je = breite / state.routes.length;
 
-  const x = useSharedValue(state.index);
-  useEffect(() => {
-    x.value = reduced ? state.index : withSpring(state.index, springConfig('snappy'));
-  }, [state.index, reduced, x]);
-  const gleiten = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * je }] }));
-
   return (
-    <View pointerEvents="box-none" style={[styles.host, { paddingBottom: unten }]}>
+    // `fussinsel`: weicht im Browser der Tastatur (public/index.html). Am iPhone liegt sie dahinter.
+    <View {...({ dataSet: { fussinsel: '' } } as object)} pointerEvents="box-none" style={[styles.host, { paddingBottom: unten }]}>
       <View style={styles.bar}>
         <Glass variant="bar" contentStyle={{ height: TAB_BAR_HEIGHT - 2, padding: RAND }}>
           <View style={{ flex: 1, flexDirection: 'row' }} onLayout={(e) => setBreite(e.nativeEvent.layout.width)}>
             {breite > 0 && (
-              <Animated.View
-                pointerEvents="none"
-                style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: je, borderRadius: R.xxl - RAND, backgroundColor: colors.auswahl }, gleiten]}
+              <Gleitet
+                x={state.index * je}
+                style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: je, borderRadius: R.xxl - RAND, backgroundColor: colors.auswahl }}
               />
             )}
             {state.routes.map((route, index) => (
@@ -79,9 +71,9 @@ function Insel({ state, navigation }: TabBarProps) {
           </View>
         </Glass>
         {breite > 0 && (
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: RAND + 1, top: -BLEI_UEBER, width: je, alignItems: 'center' }, gleiten]}>
+          <Gleitet x={state.index * je} style={{ position: 'absolute', left: RAND + 1, top: -BLEI_UEBER, width: je, alignItems: 'center' }}>
             <Lot color={colors.teal} faden={4} />
-          </Animated.View>
+          </Gleitet>
         )}
       </View>
     </View>

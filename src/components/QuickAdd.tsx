@@ -47,7 +47,6 @@ import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useUndo } from '@/lib/undo';
 import { routeInput, zeileVorschlaege, type AssistentGrund } from '@/lib/inputRoute';
 import { parseQuickAdd } from '@/lib/quickAddParser';
-import { useTastaturImSchirm } from '@/lib/tastatur';
 import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
 import { useSettings } from '@/theme/settings.store';
 import { MAX_CONTENT_WIDTH, useBreit, useFussraum, webNoOutline } from '@/theme/layout';
@@ -454,7 +453,6 @@ export function QuickAdd({
   );
 
   const keyboard = useKeyboardHeight();
-  const tastaturWeb = useTastaturImSchirm();
   const restingBottom = useFussraum({ insel: ueberTabBar, zeile: false }) - Spacing.lg + (ueberTabBar && !breit ? Spacing.xs : 0);
 
   // Liegt ein Sheet über dem Bildschirm, tritt die Zeile zurück. Sheets sind
@@ -481,13 +479,13 @@ export function QuickAdd({
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       <View
-        // Fährt im Browser mit der Tastatur mit (tastatur.web.ts).
+        // Sitzt im Browser auf der Tastatur und fährt mit ihr (tastatur.web.ts).
         {...({ dataSet: { schwebt: '' } } as object)}
         pointerEvents="box-none"
         style={{
           alignItems: 'center',
           paddingHorizontal: breit ? Spacing.xl : Spacing.sm,
-          paddingBottom: keyboard > 0 ? keyboard + Spacing.sm : tastaturWeb ? Spacing.sm : restingBottom,
+          paddingBottom: keyboard > 0 ? keyboard + Spacing.sm : restingBottom,
         }}
       >
         <View style={{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, gap: Spacing.xs }}>

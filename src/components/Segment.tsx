@@ -1,14 +1,13 @@
 // Segment.tsx — genau eines von zwei bis vier, in einem gemeinsamen Rahmen. Die
 // Auswahlfläche gleitet zum neuen Fach.
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
+import { Gleitet } from '@/components/Gleitet';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
 import { uebergang } from '@/lib/uebergang';
-import { springConfig } from '@/theme/motion.tokens';
-import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
+import { useColors } from '@/theme/ThemeProvider';
 import { R } from '@/theme/theme.tokens';
 
 export function Segment<W extends string>({
@@ -21,15 +20,9 @@ export function Segment<W extends string>({
   onWahl: (wert: W) => void;
 }) {
   const colors = useColors();
-  const reduced = useReducedMotion();
   const [breite, setBreite] = useState(0);
   const fach = Math.max(0, werte.findIndex((w) => w.value === wert));
-  const x = useSharedValue(fach);
-  useEffect(() => {
-    x.value = reduced ? fach : withSpring(fach, springConfig('snappy'));
-  }, [fach, reduced, x]);
   const je = breite / werte.length;
-  const wahl = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * je }] }));
 
   return (
     <View
@@ -37,7 +30,7 @@ export function Segment<W extends string>({
     >
       <View style={{ flexDirection: 'row' }} onLayout={(e) => setBreite(e.nativeEvent.layout.width)}>
         {breite > 0 && (
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: je, backgroundColor: colors.auswahl }, wahl]} />
+          <Gleitet x={fach * je} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: je, backgroundColor: colors.auswahl }} />
         )}
         {werte.map((w) => {
           const an = w.value === wert;

@@ -1,6 +1,6 @@
 // calendarQueries.ts — TanStack-Query-Hooks über den Gerätekalender (EventKit).
 // Events werden pro sichtbarem Zeitfenster geladen; Mutationen invalidieren alles.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { eventPeopleKey } from '@/data/eventPersonQueries';
 import { getChatRepository, getDocumentRepository, getEventPersonRepository, getNoteRepository, getPhotoRepository, getTaskRepository } from '@/data/index';
@@ -46,6 +46,8 @@ export function useDeviceEvents(fromDay: string, toDay: string, enabled: boolean
     },
     enabled: enabled && deviceCalendarAvailable,
     staleTime: 15_000,
+    // Beim Blättern bleibt stehen, was da war, bis das neue Fenster geladen ist.
+    placeholderData: keepPreviousData,
   });
 }
 

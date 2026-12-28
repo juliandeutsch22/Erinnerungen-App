@@ -138,7 +138,7 @@ function ListenInhalt() {
     !!list?.deadline && list.deadline < today && projectState(list, progress) === 'laeuft';
   const plannedGroups = useMemo(() => (id === 'geplant' ? groupPlanned(open, today) : []), [id, open, today]);
 
-  const title = id === 'geplant' ? 'Geplant' : id === 'alle' ? 'Alle' : (list?.name ?? 'Liste');
+  const title = id === 'geplant' ? 'Geplant' : id === 'alle' ? 'Alle' : (list?.name ?? (lists ? 'Liste' : '\u00A0'));
 
   const toggle = (task: Task) => (next: boolean) => {
     if (next) complete.mutate(task);

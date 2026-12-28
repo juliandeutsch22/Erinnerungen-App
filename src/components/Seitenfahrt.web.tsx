@@ -14,9 +14,14 @@ const ZURUECK_MS = 220;
 /** Diese Seiten sind nur der Ort für ein Fenster, und das fährt selbst. */
 const NUR_FENSTER = /^(termin|aufgabe)\//;
 
+/** Was beim Öffnen der App gleich da ist, rückt nicht herein: es kommt von nirgends. */
+let offen = false;
+
 /** Alles Sichtbare neben dem Grund. */
 function teile(el: Element): HTMLElement[] {
   if (!(el instanceof HTMLElement) || el.offsetHeight === 0 || el.dataset.grund !== undefined) return [];
+  // Hier liegt der Plan im Inhalt selbst (Screen.tsx): er bleibt, was darauf liegt, rückt.
+  if (el.dataset.seite !== undefined) return [...(el.firstElementChild?.children ?? [])] as HTMLElement[];
   if (!el.querySelector('[data-grund]')) return [el];
   return [...el.children].flatMap(teile);
 }
@@ -30,6 +35,10 @@ export function Seitenfahrt({ name, children }: { name: string; children: React.
   useLayoutEffect(() => {
     const zuvor = warVorn.current;
     warVorn.current = vorn;
+    if (!offen) {
+      setTimeout(() => (offen = true), 600);
+      return;
+    }
     if (!vorn || zuvor === true || istReduziert() || selbstBewegt()) return;
     const neu = zuvor === null;
     if (neu ? !faehrt : !gehtZurueck()) return;

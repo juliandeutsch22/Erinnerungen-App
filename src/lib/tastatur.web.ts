@@ -13,20 +13,29 @@
 //  · Zuklappen beim Rollen: react-native-web täte das bei JEDEM Rollen, auch wenn
 //    nur der Inhalt nachrückt — die Tastatur ginge auf und gleich wieder zu.
 //    Hier zählt nur der Finger (`rollenKlapptZu`).
+//  · Das Feld rückt nur so weit wie nötig: knapp über das, was es verdeckt. Alles
+//    geschieht im selben Augenblick, in dem es den Fokus bekommt. Safari sieht
+//    dann ein freies Feld und schiebt nicht selbst; und nichts steht ein Bild
+//    lang am falschen Ort. Deshalb hängt hier auch nichts an React: was bei
+//    offener Tastatur weicht, regelt `html[data-tastatur]` (public/index.html).
 //  · Verschiebt Safari die Seite trotzdem, wird sie zurückgesetzt.
-import { useSyncExternalStore } from 'react';
-
+import { passeAn } from '@/lib/feldhoehe';
 import { gleite } from '@/lib/gleiten';
 
 const MERKER = 'stoa.tastatur';
 /** Weniger ist keine Tastatur, sondern die Leiste einer angesteckten. */
 const MINDESTENS = 120;
 const GEDULD_MS = 900;
+/** So viel bleibt um das Feld herum frei. */
+const LUFT = 16;
 
 let hoehe = 0;
 let imSchirm = false;
 let wartet: ReturnType<typeof setTimeout> | null = null;
-const hoerer = new Set<() => void>();
+/** Worin zuletzt getippt wurde: rollt beim Zuklappen womöglich zurück. */
+let roller: HTMLElement | null = null;
+/** Wo der Finger zuletzt auftraf: in einem langen Feld steht dort der Cursor. */
+let finger = { y: 0, zeit: -Infinity };
 
 const schirm = () => document.documentElement.clientHeight;
 const gezoomt = () => (window.visualViewport?.scale ?? 1) > 1.01;
@@ -66,34 +75,83 @@ function merke(h: number): void {
   }
 }
 
+function rollerVon(el: Element | null): HTMLElement | null {
+  for (let e = el?.parentElement ?? null; e && e !== document.body; e = e.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+  }
+  return null;
+}
+
+/** Oberkante ohne die Fahrt, die gerade läuft (`gleite` bewegt `translate`). */
+function ruhend(el: HTMLElement): number {
+  return el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).translate?.split(' ')[1] ?? '') || 0);
+}
+
+const inhaltVon = (r: HTMLElement | null) => (r?.isConnected ? (r.firstElementChild as HTMLElement | null) : null);
+
+/** Wo ein Teil steht. Inhalt: an der Oberkante, gemessen an seinem Rahmen — ein
+ *  Fenster bewegt sich selbst (BottomSheet.web.tsx). Schwebendes: an der Unterkante
+ *  ohne den Fußraum, denn der ist bei offener Tastatur ein anderer. */
+function kante(el: HTMLElement): number {
+  const r = el.getBoundingClientRect();
+  return el.dataset.schwebt === undefined ? r.top - el.parentElement!.getBoundingClientRect().top : r.bottom - parseFloat(getComputedStyle(el).paddingBottom);
+}
+
+/** Ändert das Layout und lässt alles Betroffene vom alten an den neuen Platz gleiten. */
+function verschiebe(teile: (HTMLElement | null)[], aendere: () => void): void {
+  const vorher = teile.filter((el) => el !== null).map((el) => ({ el, y: kante(el) }));
+  aendere();
+  // Erst alle messen, dann bewegen.
+  const wege = vorher.map(({ el, y }) => ({ el, weg: y - kante(el) }));
+  for (const { el, weg } of wege) gleite(el, weg);
+}
+
 function setze(neu: number): void {
   const wurzel = document.getElementById('root');
-  const drin = neu > 0 && !!wurzel?.contains(document.activeElement);
-  if (neu === hoehe && drin === imSchirm) return;
-  const schwebende = [...document.querySelectorAll<HTMLElement>('[data-schwebt]')].map((el) => ({ el, vorher: el.getBoundingClientRect().bottom }));
-  hoehe = neu;
-  imSchirm = drin;
-  const stil = document.documentElement.style;
-  stil.setProperty('--tastatur', `${neu}px`);
-  // Unter einem offenen Fenster bleibt die Seite stehen, wie sie ist.
-  stil.setProperty('--tastatur-seite', `${drin ? neu : 0}px`);
-  hoerer.forEach((h) => h());
-  requestAnimationFrame(() => {
-    for (const { el, vorher } of schwebende) {
-      if (el.isConnected) gleite(el, vorher - el.getBoundingClientRect().bottom);
-    }
-    if (drin) insBild(document.activeElement);
+  const feld = neu > 0 && tippbar(document.activeElement) ? document.activeElement : null;
+  const drin = !!feld && !!wurzel?.contains(feld);
+  if (feld) roller = rollerVon(feld);
+  const gleich = neu === hoehe && drin === imSchirm;
+  if (gleich && !feld) return;
+  const schwebende = gleich ? [] : [...document.querySelectorAll<HTMLElement>('#root [data-schwebt]')].filter((el) => el.offsetHeight > 0);
+  verschiebe([...schwebende, inhaltVon(roller)], () => {
+    hoehe = neu;
+    imSchirm = drin;
+    const html = document.documentElement;
+    html.style.setProperty('--tastatur', `${neu}px`);
+    // Unter einem offenen Fenster bleibt die Seite stehen, wie sie ist.
+    html.style.setProperty('--tastatur-seite', `${drin ? neu : 0}px`);
+    html.toggleAttribute('data-tastatur', drin);
+    if (feld) insBild(feld);
   });
 }
 
-/** Holt das Feld über die Tastatur, wenn es darunter läge. */
-function insBild(el: Element | null): void {
-  if (!tippbar(el)) return;
-  const r = el.getBoundingClientRect();
-  const frei = schirm() - hoehe;
-  // Ein Feld über den halben Schirm (Notiz) hält der Browser selbst beim Cursor.
-  if (r.height > frei * 0.6) return;
-  if (r.bottom > frei - 12 || r.top < 0) el.scrollIntoView({ block: 'center' });
+/** Rollt so weit, dass das Feld frei liegt, und keinen Strich weiter. `stelle`:
+ *  passt es nicht ganz hinein, zählt diese Höhe im Bild (der Cursor). */
+function insBild(feld: HTMLElement, stelle?: number): void {
+  if (!roller) return;
+  const rahmen = roller.getBoundingClientRect();
+  let oben = rahmen.top + LUFT;
+  let unten = rahmen.top + roller.clientHeight - LUFT;
+  if (imSchirm) {
+    oben += parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rand-oben')) || 0;
+    // Die Eingabezeile liegt über der Seite.
+    for (const el of document.querySelectorAll<HTMLElement>('#root [data-schwebt]')) {
+      if (el.offsetHeight > 0 && !el.contains(feld)) unten = Math.min(unten, ruhend(el) - LUFT);
+    }
+  }
+  const r = feld.getBoundingClientRect();
+  let von = r.top;
+  let bis = r.bottom;
+  if (r.height > unten - oben) {
+    const y = stelle ?? (performance.now() - finger.zeit < 700 && finger.y >= r.top && finger.y <= r.bottom ? finger.y : null);
+    // Ohne Anhaltspunkt hält der Browser den Cursor selbst im Bild.
+    if (y === null) return;
+    von = y - 24;
+    bis = y + 24;
+  }
+  const weg = bis > unten ? bis - unten : von < oben ? von - oben : 0;
+  if (Math.abs(weg) >= 1) roller.scrollTop += weg;
 }
 
 function zurechtruecken(): void {
@@ -109,6 +167,16 @@ function geduldEnde(): void {
 
 if (typeof window !== 'undefined' && window.visualViewport) {
   const beruehrung = window.matchMedia('(pointer: coarse)');
+
+  // Das Feld wächst beim Schreiben: am Textende bleibt es über der Tastatur.
+  document.addEventListener('input', (e) => {
+    const feld = e.target;
+    if (!(feld instanceof HTMLTextAreaElement)) return;
+    passeAn(feld);
+    if (hoehe === 0 || feld.selectionEnd !== feld.value.length) return;
+    roller = rollerVon(feld);
+    insBild(feld, feld.getBoundingClientRect().bottom - LUFT);
+  });
 
   document.addEventListener('focusin', (e) => {
     if (!beruehrung.matches || !tippbar(e.target as Element)) return;
@@ -132,13 +200,12 @@ if (typeof window !== 'undefined' && window.visualViewport) {
     }, 60);
   });
 
-  let finger = 0;
-  document.addEventListener('touchstart', (e) => void (finger = e.touches[0].clientY), { passive: true });
+  document.addEventListener('touchstart', (e) => void (finger = { y: e.touches[0].clientY, zeit: performance.now() }), { passive: true, capture: true });
   document.addEventListener(
     'touchmove',
     (e) => {
       const ziel = e.target as Element;
-      if (!imSchirm || Math.abs(e.touches[0].clientY - finger) < 24 || tippbar(ziel) || !ziel.closest('[data-klappt-zu]')) return;
+      if (!imSchirm || Math.abs(e.touches[0].clientY - finger.y) < 24 || tippbar(ziel) || !ziel.closest('[data-klappt-zu]')) return;
       (document.activeElement as HTMLElement | null)?.blur();
     },
     { passive: true },
@@ -163,13 +230,3 @@ if (typeof window !== 'undefined' && window.visualViewport) {
 
 /** Auf eine ScrollView legen: Rollen mit dem Finger klappt die Tastatur zu. */
 export const rollenKlapptZu = { dataSet: { klapptZu: '' } } as object;
-
-const abonniere = (h: () => void) => {
-  hoerer.add(h);
-  return () => void hoerer.delete(h);
-};
-
-/** Verdeckt die Bildschirmtastatur gerade einen Teil der Seite (nicht nur eines Fensters)? */
-export function useTastaturImSchirm(): boolean {
-  return useSyncExternalStore(abonniere, () => imSchirm, () => false);
-}

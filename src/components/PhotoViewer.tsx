@@ -56,7 +56,7 @@ export function PhotoViewer({
         dragY.value = withTiming(height, { duration: 180 });
         runOnJS(onClose)();
       } else {
-        dragY.value = withSpring(0, { damping: 22, stiffness: 320 });
+        dragY.value = withSpring(0, { damping: 36, stiffness: 320 });
       }
     });
 
@@ -162,7 +162,7 @@ function ZoomableImage({ uri, width, height, onPress }: { uri: string; width: nu
       scale.value = Math.min(Math.max(e.scale, 1), 4);
     })
     .onEnd(() => {
-      scale.value = withSpring(1, { damping: 20, stiffness: 220 });
+      scale.value = withSpring(1, { damping: 30, stiffness: 220 });
     });
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (

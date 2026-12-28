@@ -25,7 +25,7 @@ import { usePeople } from '@/data/personQueries';
 import { useLists, useTasks } from '@/data/queries';
 import type { Chat } from '@/data/types';
 import { addDays, formatDueDate, parseDateStr, toDateStr } from '@/lib/dates';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
+import { hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { isOpen } from '@/lib/taskLogic';
 import { useSettings } from '@/theme/settings.store';
@@ -76,7 +76,7 @@ export default function ChatsScreen() {
   const { data: personen } = usePeople();
   const listFarbe = useMemo(() => new Map((lists ?? []).map((l) => [l.id, ton(l.color)])), [lists, ton]);
   const personenIds = useMemo(() => new Set((personen ?? []).map((p) => p.id)), [personen]);
-  const [calGranted, setCalGranted] = useState(false);
+  const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);

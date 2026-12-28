@@ -22,7 +22,7 @@ import { useDeviceEvents } from '@/data/calendarQueries';
 import { useTasks, useUpdateTask } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { addDays, nextWeekend } from '@/lib/dates';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
+import { hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { aufgabenBloecke, findFreeSlots } from '@/lib/timeboxing';
 import { useColors } from '@/theme/ThemeProvider';
@@ -72,7 +72,7 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
 
   // Kalender nur lesen, wenn der Zugriff bereits gewährt wurde (Prompt gehört
   // in den Kalender-Tab). Ohne Zugriff wird von einem leeren Tag ausgegangen.
-  const [calGranted, setCalGranted] = useState(false);
+  const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);

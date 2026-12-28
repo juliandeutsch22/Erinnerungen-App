@@ -29,6 +29,28 @@
         /* Endet über der Tastatur (tastatur.web.ts). */
         height: calc(100% - var(--tastatur-seite, 0px));
       }
+      :root {
+        --rand-oben: env(safe-area-inset-top, 0px);
+      }
+      /* Ein mehrzeiliges Feld wächst mit seinem Text (sonst feldhoehe.web.ts). */
+      textarea {
+        field-sizing: content;
+      }
+      /* Tastatur offen (tastatur.web.ts): die Fußinsel weicht, die Eingabezeile sitzt
+         auf der Tastatur, und unter dem Inhalt bleibt nur Platz für die Zeile. */
+      html[data-tastatur] [data-fussinsel] {
+        display: none !important;
+      }
+      html[data-tastatur] [data-schwebt] {
+        padding-bottom: 8px !important;
+      }
+      html[data-tastatur] [data-seite] > div {
+        padding-bottom: 24px !important;
+      }
+      html[data-tastatur] [data-seite='zeile'] > div,
+      html[data-tastatur] [data-meldung] {
+        padding-bottom: 92px !important;
+      }
       /* Aktionsfläche beim Wischen (Wischzeile.web.tsx). */
       .wisch-flaeche {
         background-color: var(--ruhe);

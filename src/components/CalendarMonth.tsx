@@ -2,8 +2,8 @@
 // Navigation) über dem gemeinsamen MonthGrid. Zell-Optik und Überlappungs-Fix
 // leben in DayCell/MonthGrid (calendar/); hier Navigation + Monatswechsel-Animation.
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import React, { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import React, { useLayoutEffect, useRef } from 'react';
+import { Platform, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -12,6 +12,7 @@ import { MONTHS, type MonthAnchor, monthGridRange } from '@/components/calendar/
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { parseDateStr } from '@/lib/dates';
+import { auftritt } from '@/lib/gleiten';
 import { hapticSelect } from '@/lib/haptics';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
@@ -51,11 +52,20 @@ export function CalendarMonth({
   const stand = useRef(anchor.year * 12 + anchor.month);
   const tx = useSharedValue(0);
   const op = useSharedValue(1);
-  useEffect(() => {
+  const gitter = useRef<View>(null);
+  useLayoutEffect(() => {
     const neu = anchor.year * 12 + anchor.month;
     const richtung = Math.sign(neu - stand.current);
     stand.current = neu;
     if (richtung === 0) return;
+    if (Platform.OS === 'web') {
+      // Ein gemeinsamer Wert greift hier erst im nächsten Bild: das neue Gitter
+      // blitzte kurz an seinem Platz auf und finge dann noch einmal daneben an.
+      tx.value = 0;
+      op.value = 1;
+      auftritt(gitter.current as unknown as HTMLElement, { x: richtung * 28, dauer: 260 });
+      return;
+    }
     tx.value = reduced ? 0 : richtung * 28;
     op.value = 0;
     tx.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) });
@@ -121,7 +131,9 @@ export function CalendarMonth({
 
       <GestureDetector gesture={swipe}>
         <Animated.View style={gridStyle}>
+          <View ref={gitter}>
           <MonthGrid anchor={anchor} selected={selected} onSelect={onSelect} today={today} markers={markers} onDayLongPress={onDayLongPress} />
+          </View>
         </Animated.View>
       </GestureDetector>
     </View>

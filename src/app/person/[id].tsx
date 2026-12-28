@@ -37,7 +37,7 @@ import { usePeople } from '@/data/personQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
+import { hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
 import { isOpen, isWaiting, kuerzeErledigte, recentlyCompleted } from '@/lib/taskLogic';
 import { useSettings } from '@/theme/settings.store';
@@ -81,7 +81,7 @@ export default function PersonScreen() {
   const [zeigeErledigt, setZeigeErledigt] = useState(false);
   // Termine: die Verknüpfung gehört uns, der Termin dem Gerätekalender.
   // Ein Monat zurück, ein Jahr voraus: der Zahnarzt in drei Monaten gehört hierher.
-  const [calGranted, setCalGranted] = useState(false);
+  const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
