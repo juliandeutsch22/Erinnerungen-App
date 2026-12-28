@@ -25,11 +25,6 @@
   ],
   "exclude": [
     "node_modules",
-    "functions/node_modules",
-    "functions/lib",
-    "functions/src/index.ts",
-    "functions/src/bestand.ts",
-    "functions/src/mitteilungen.ts",
-    "functions/src/aufraeumen.ts"
+    "functions"
   ]
 }
