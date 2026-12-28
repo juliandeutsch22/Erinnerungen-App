@@ -9,6 +9,7 @@ import { View } from 'react-native';
 import { PressableScale } from '@/components/PressableScale';
 import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
+import { Zeile } from '@/components/Zeile';
 import { useDocumentCounts } from '@/data/documentQueries';
 import { useNotes } from '@/data/noteQueries';
 import { useAddPhotos } from '@/data/photoQueries';
@@ -100,30 +101,32 @@ export function EventRow({
   );
 
   return (
-    <Wischzeile
-      // Fotos nur, wo es eine Auswahl gibt.
-      nachRechts={
-        photosAvailable
-          ? {
-              label: 'Fotos',
-              Icon: ImageIcon,
-              onAktion: () => {
-                hapticSelect();
-                void onPhotos();
-              },
-            }
-          : undefined
-      }
-      nachLinks={{
-        label: 'Bearbeiten',
-        Icon: Pencil,
-        onAktion: () => {
-          hapticSelect();
-          onPress();
-        },
-      }}
-    >
-      {row}
-    </Wischzeile>
+    <Zeile>
+      <Wischzeile
+        // Fotos nur, wo es eine Auswahl gibt.
+        nachRechts={
+          photosAvailable
+            ? {
+                label: 'Fotos',
+                Icon: ImageIcon,
+                onAktion: () => {
+                  hapticSelect();
+                  void onPhotos();
+                },
+              }
+            : undefined
+        }
+        nachLinks={{
+          label: 'Bearbeiten',
+          Icon: Pencil,
+          onAktion: () => {
+            hapticSelect();
+            onPress();
+          },
+        }}
+      >
+        {row}
+      </Wischzeile>
+    </Zeile>
   );
 }

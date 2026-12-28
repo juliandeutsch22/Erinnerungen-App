@@ -16,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { blattLoesen } from '@/lib/blatthoehe';
 import { fahreHerein, fahreHinaus, stelleAbbild } from '@/lib/fensterfahrt';
 import { gleite, istReduziert, KURVE } from '@/lib/gleiten';
 import { useSheetTor } from '@/lib/sheetPresence';
@@ -82,19 +83,25 @@ function Blatt({ onClose, title, children, footer }: Props) {
     let unten = sockel.current!.offsetHeight;
     let schirm = window.innerHeight;
     const waechter = new ResizeObserver(() => {
+      const tastatur = !!sockel.current && sockel.current.offsetHeight !== unten;
+      if (tastatur) blattLoesen(b);
       const gewachsen = b.offsetHeight - hoehe;
       const gehoben = sockel.current ? sockel.current.offsetHeight - unten : 0;
       const gedreht = window.innerHeight !== schirm;
       hoehe += gewachsen;
       unten += gehoben;
       schirm = window.innerHeight;
+      // Eine Zeile oder ein Klappbereich (Zeile.web.tsx) bewegt die Höhe schon selbst.
       if (gedreht || zug.zieht()) return;
+      if (!tastatur && b.querySelector('[data-waechst], [data-abgang]')) return;
       gleite(b, gewachsen);
       if (fuss.current) gleite(fuss.current, gehoben - gewachsen);
     });
+    const steht = setTimeout(() => (inhalt.current!.dataset.bereit = ''), 500);
     waechter.observe(b);
     waechter.observe(sockel.current!);
     return () => {
+      clearTimeout(steht);
       waechter.disconnect();
       zug.loesen();
       hinaus(h, b, s);
@@ -145,6 +152,7 @@ function Blatt({ onClose, title, children, footer }: Props) {
         <div
           ref={inhalt}
           data-teil="inhalt"
+          data-fluss=""
           style={{
             flex: '0 1 auto',
             minHeight: 0,

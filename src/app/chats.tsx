@@ -18,6 +18,7 @@ import { Seam } from '@/components/Seam';
 import { EmptyState } from '@/components/StateView';
 import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
+import { Klapp, Zeile } from '@/components/Zeile';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useChats, useCreateChat, useDeleteChat, useUpdateChat } from '@/data/chatQueries';
 import { usePeople } from '@/data/personQueries';
@@ -221,8 +222,8 @@ export default function ChatsScreen() {
           ) : (
             <>
               {active.map((c, i) => (
-                <View key={c.id}>
-                  {i > 0 && <Seam marginVertical={2} />}
+                <Zeile key={c.id}>
+                  {i > 0 && <Zeile><Seam marginVertical={2} /></Zeile>}
                   <ChatRow
                     chat={c}
                     today={today}
@@ -230,7 +231,7 @@ export default function ChatsScreen() {
                     hatPerson={!!c.personId && personenIds.has(c.personId)}
                     onPress={() => router.push(`/chat/${c.id}`)}
                   />
-                </View>
+                </Zeile>
               ))}
               {trash.length > 0 && (
                 <>
@@ -246,16 +247,14 @@ export default function ChatsScreen() {
                     <Type variant="eyebrow" tone="text3">Zuletzt gelöscht · {trash.length}</Type>
                     <DisclosureChevron open={showTrash} color={colors.text3} />
                   </PressableScale>
-                  {showTrash && (
-                    <View style={{ marginTop: Spacing.xs }}>
+                  <Klapp offen={showTrash}><View style={{ marginTop: Spacing.xs }}>
                       <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.xs }}>
                         Tippen stellt wieder her · nach 30 Tagen endgültig gelöscht.
                       </Type>
                       {trash.map((c) => (
-                        <TrashChatRow key={c.id} chat={c} today={today} />
+                        <Zeile key={c.id}><TrashChatRow chat={c} today={today} /></Zeile>
                       ))}
-                    </View>
-                  )}
+                    </View></Klapp>
                 </>
               )}
             </>

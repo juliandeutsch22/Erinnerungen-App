@@ -22,6 +22,7 @@ import { Seam } from '@/components/Seam';
 import { EmptyState, LoadingState } from '@/components/StateView';
 import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
+import { Klapp, Zeile } from '@/components/Zeile';
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
 import { useLists } from '@/data/queries';
 import type { Note } from '@/data/types';
@@ -108,26 +109,26 @@ export default function NotizenScreen() {
           ) : (
             <>
               {groups.map((g, gi) => (
-                <View key={g.key}>
-                  {gi > 0 && <Seam marginVertical={Spacing.md} />}
+                <Zeile key={g.key}>
+                  {gi > 0 && <Zeile><Seam marginVertical={Spacing.md} /></Zeile>}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
                     {g.key === 'pinned' && <Pin size={11} color={colors.teal} strokeWidth={2.2} />}
                     <Type variant="eyebrow" tone={g.key === 'pinned' ? 'teal' : 'text3'}>{g.title}</Type>
                   </View>
                   <View style={{ marginTop: Spacing.xs }}>
                     {g.notes.map((n, i) => (
-                      <View key={n.id}>
-                        {i > 0 && <Seam marginVertical={2} />}
+                      <Zeile key={n.id}>
+                        {i > 0 && <Zeile><Seam marginVertical={2} /></Zeile>}
                         <NoteRow
                           note={n}
                           today={today}
                           listColor={n.listId ? listFarbe.get(n.listId) : undefined}
                           onPress={() => router.push(`/notiz/${n.id}`)}
                         />
-                      </View>
+                      </Zeile>
                     ))}
                   </View>
-                </View>
+                </Zeile>
               ))}
 
               {/* Zuletzt gelöscht — einklappbar, 30-Tage-Fenster wie Erledigt. */}
@@ -145,16 +146,14 @@ export default function NotizenScreen() {
                     <Type variant="eyebrow" tone="text3">Zuletzt gelöscht · {trash.length}</Type>
                     <DisclosureChevron open={showTrash} color={colors.text3} />
                   </PressableScale>
-                  {showTrash && (
-                    <View style={{ marginTop: Spacing.xs }}>
+                  <Klapp offen={showTrash}><View style={{ marginTop: Spacing.xs }}>
                       <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.xs }}>
                         Tippen stellt wieder her · nach 30 Tagen endgültig gelöscht.
                       </Type>
                       {trash.map((n) => (
-                        <TrashRow key={n.id} note={n} today={today} />
+                        <Zeile key={n.id}><TrashRow note={n} today={today} /></Zeile>
                       ))}
-                    </View>
-                  )}
+                    </View></Klapp>
                 </>
               )}
             </>

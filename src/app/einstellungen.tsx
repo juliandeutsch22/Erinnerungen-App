@@ -26,6 +26,7 @@ import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { Klapp } from '@/components/Zeile';
 import { type BackupBundle, describeSummary, exportToJsonString, importBackup, shareBackup, summarizeBundle } from '@/data/backup';
 import { getDocumentRepository, getPhotoRepository } from '@/data/index';
 import { dateiLoeschen } from '@/data/web/dateien';
@@ -399,8 +400,7 @@ export default function EinstellungenScreen() {
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Eine Mitteilung „X Dinge für heute" für Aufgaben ohne Uhrzeit.
           </Type>
-          {summaryEnabled && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
+          <Klapp offen={summaryEnabled}><View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
                 <Type variant="caption" tone="text3">um</Type>
                 {SUMMARY_TIMES.map((t) => (
                   <Chip
@@ -413,8 +413,7 @@ export default function EinstellungenScreen() {
                     }}
                   />
                 ))}
-              </View>
-          )}
+              </View></Klapp>
 
           <Seam />
 
@@ -429,8 +428,7 @@ export default function EinstellungenScreen() {
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Eine stille tägliche Erinnerung an die Frage des Abends.
           </Type>
-          {journalReminderEnabled && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
+          <Klapp offen={journalReminderEnabled}><View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
                 <Type variant="caption" tone="text3">um</Type>
                 {JOURNAL_TIMES.map((t) => (
                   <Chip
@@ -443,8 +441,7 @@ export default function EinstellungenScreen() {
                     }}
                   />
                 ))}
-              </View>
-          )}
+              </View></Klapp>
         </GlassPanel>
       </Reveal>
 
@@ -543,7 +540,7 @@ export default function EinstellungenScreen() {
             </Type>
             <DisclosureChevron open={showJsonImport} color={colors.text3} />
           </PressableScale>
-          {showJsonImport && (<>
+          <Klapp offen={showJsonImport}><>
           <TextInput
             value={importText}
             onChangeText={(v) => {
@@ -585,7 +582,7 @@ export default function EinstellungenScreen() {
               {confirmImport ? 'Wirklich ersetzen? Tippe erneut.' : 'Importieren'}
             </Type>
           </GlassButton>
-          </>)}
+          </></Klapp>
           {feedback && (
             <Type variant="caption" tone="text2" style={{ marginTop: Spacing.sm }}>
               {feedback}

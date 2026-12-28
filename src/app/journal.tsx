@@ -21,6 +21,7 @@ import { Seam } from '@/components/Seam';
 import { EmptyState } from '@/components/StateView';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { Klapp, Zeile } from '@/components/Zeile';
 import {
   JOURNAL_TRASH_DAYS,
   useJournal,
@@ -208,8 +209,8 @@ export default function JournalScreen() {
                 </PressableScale>
               )}
 
-              {(jahre.length === 1 || jahrOffen) &&
-                jahr.monate.map((monat, mi) => {
+              <Klapp offen={jahre.length === 1 || jahrOffen}>
+                {(jahre.length === 1 || jahrOffen) && jahr.monate.map((monat, mi) => {
                   const monatOffen = offeneMonate.has(monat.key);
                   return (
                     <View key={monat.key}>
@@ -228,10 +229,10 @@ export default function JournalScreen() {
                         </View>
                       </PressableScale>
 
-                      {monatOffen &&
-                        monat.eintraege.map((e, i) => (
-                          <View key={e.id} style={{ marginTop: i === 0 ? Spacing.sm : 0 }}>
-                            {i > 0 && <Seam marginVertical={Spacing.md} />}
+                      <Klapp offen={monatOffen}>
+                        {monatOffen && monat.eintraege.map((e, i) => (
+                          <Zeile key={e.id}>
+                            {i > 0 ? <Zeile><Seam marginVertical={Spacing.md} /></Zeile> : <View style={{ height: Spacing.sm }} />}
                             {editingId === e.id ? (
                   <View>
                     <Type variant="heading">{formatDueDate(e.date, today)}</Type>
@@ -289,11 +290,13 @@ export default function JournalScreen() {
                                 <Type variant="body" tone="text2" style={{ marginTop: Spacing.xs }}>{e.text.trim()}</Type>
                               </PressableScale>
                             )}
-                          </View>
+                          </Zeile>
                         ))}
+                      </Klapp>
                     </View>
                   );
                 })}
+              </Klapp>
             </GlassPanel>
             );
           })}
@@ -329,14 +332,13 @@ export default function JournalScreen() {
               </View>
             </PressableScale>
 
-            {papierkorbOffen && (
-              <View style={{ marginTop: Spacing.sm }}>
+            <Klapp offen={papierkorbOffen}><View style={{ marginTop: Spacing.sm }}>
                 <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
                   Nach {JOURNAL_TRASH_DAYS} Tagen geht ein Abend von selbst.
                 </Type>
                 {imPapierkorb.map((e, i) => (
-                  <View key={e.id}>
-                    {i > 0 && <Seam marginVertical={Spacing.sm} />}
+                  <Zeile key={e.id}>
+                    {i > 0 && <Zeile><Seam marginVertical={Spacing.sm} /></Zeile>}
                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, paddingVertical: Spacing.xs }}>
                       <View style={{ flex: 1 }}>
                         <Type variant="label" tone="text2" tabular>{formatDueDate(e.date, today)}</Type>
@@ -380,10 +382,9 @@ export default function JournalScreen() {
                         )}
                       </PressableScale>
                     </View>
-                  </View>
+                  </Zeile>
                 ))}
-              </View>
-            )}
+              </View></Klapp>
           </GlassPanel>
         </Reveal>
       )}

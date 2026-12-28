@@ -289,7 +289,7 @@ export default function SucheScreen() {
 
       {/* Ohne Eingabe: die zuletzt gesuchten Begriffe — oder eine stille Einladung. */}
       {q.length === 0 && (
-        <Reveal delay={90}>
+        <Reveal delay={90} ruhig>
           <GlassPanel>
             {recentSearches.length > 0 ? (
               <>
@@ -331,7 +331,7 @@ export default function SucheScreen() {
       )}
 
       {q.length > 0 && (
-        <Reveal delay={90}>
+        <Reveal delay={90} ruhig>
           <GlassPanel>
             {!erster ? (
               <EmptyState

@@ -26,6 +26,8 @@ import { TaskCheck } from '@/components/TaskCheck';
 import { TimeField } from '@/components/TimeField';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { useStrich } from '@/components/DurchStrich';
+import { Klapp, Zeile } from '@/components/Zeile';
 import { useTermin } from '@/data/calendarQueries';
 import { usePeople } from '@/data/personQueries';
 import { useCreateTask, useDeleteTask, useLists, useTasks, useUpdateTask } from '@/data/queries';
@@ -85,6 +87,7 @@ export function TaskEditorSheet({
    *  Zeile leeren — bei „abbrechen" bleibt der Entwurf, wo er war. */
   onSaved?: () => void;
 }) {
+  const strich = useStrich();
   const colors = useColors();
   const ton = useListenTon();
   const today = useToday();
@@ -347,23 +350,25 @@ export function TaskEditorSheet({
       {/* Unteraufgaben — Checkliste innerhalb der Aufgabe. */}
       <View style={{ gap: Spacing.xs, marginBottom: Spacing.sm }}>
         {subtasks.map((s) => (
-          <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-            <TaskCheck
-              checked={s.done}
-              accessibilityLabel={`${s.title} ${s.done ? 'wieder öffnen' : 'erledigen'}`}
-              onToggle={(next) => setSubtasks((prev) => prev.map((x) => (x.id === s.id ? { ...x, done: next } : x)))}
-            />
-            <Type variant="body" tone={s.done ? 'text3' : 'text'} style={{ flex: 1, textDecorationLine: s.done ? 'line-through' : 'none' }}>
-              {s.title}
-            </Type>
-            <PressableScale
-              accessibilityLabel={`Schritt „${s.title}" entfernen`}
-              onPress={() => setSubtasks((prev) => prev.filter((x) => x.id !== s.id))}
-              style={{ padding: Spacing.xs }}
-            >
-              <X size={15} color={colors.text3} strokeWidth={2} />
-            </PressableScale>
-          </View>
+          <Zeile key={s.id}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+              <TaskCheck
+                checked={s.done}
+                accessibilityLabel={`${s.title} ${s.done ? 'wieder öffnen' : 'erledigen'}`}
+                onToggle={(next) => setSubtasks((prev) => prev.map((x) => (x.id === s.id ? { ...x, done: next } : x)))}
+              />
+              <Type variant="body" style={[{ flex: 1 }, strich(s.done)]}>
+                {s.title}
+              </Type>
+              <PressableScale
+                accessibilityLabel={`Schritt „${s.title}" entfernen`}
+                onPress={() => setSubtasks((prev) => prev.filter((x) => x.id !== s.id))}
+                style={{ padding: Spacing.xs }}
+              >
+                <X size={15} color={colors.text3} strokeWidth={2} />
+              </PressableScale>
+            </View>
+          </Zeile>
         ))}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
           <ListChecks size={18} color={colors.text3} strokeWidth={2} />
@@ -398,16 +403,14 @@ export function TaskEditorSheet({
               expanded={section === 'list'}
               onPress={() => toggleSection('list')}
             />
-            {section === 'list' && (
-              <Expanded>
+            <Klapp offen={section === 'list'}><Expanded>
                 <ChipWrap>
                   {(lists ?? []).map((l) => (
                     <Chip key={l.id} label={l.name} active={listId === l.id} onPress={() => setListId(l.id)} />
                   ))}
                 </ChipWrap>
                 {isEdit && currentList && <Weg label={`„${currentList.name}“ öffnen`} onPress={() => geheZu(`/liste/${currentList.id}`)} />}
-              </Expanded>
-            )}
+              </Expanded></Klapp>
             <RowDivider />
           </>
         )}
@@ -422,8 +425,7 @@ export function TaskEditorSheet({
           expanded={section === 'due'}
           onPress={() => toggleSection('due')}
         />
-        {section === 'due' && (
-          <Expanded>
+        <Klapp offen={section === 'due'}><Expanded>
             <View style={{ gap: Spacing.md }}>
               {/* Datum direkt im Kalender antippen — keine Schnell-Chips. */}
               <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
@@ -485,8 +487,7 @@ export function TaskEditorSheet({
                 </PressableScale>
               )}
             </View>
-          </Expanded>
-        )}
+          </Expanded></Klapp>
         <RowDivider />
 
         {/* Zu welchem Termin gehört das? Nur da, wenn es einen gibt. */}
@@ -532,8 +533,7 @@ export function TaskEditorSheet({
           expanded={section === 'person'}
           onPress={() => toggleSection('person')}
         />
-        {section === 'person' && (
-          <Expanded>
+        <Klapp offen={section === 'person'}><Expanded>
             <View style={{ gap: Spacing.xs }}>
               <Type variant="caption" tone="text3">
                 Wer hat damit zu tun? Alles zu einer Person steht danach an einem Ort.
@@ -541,8 +541,7 @@ export function TaskEditorSheet({
               <PersonWahl selected={personId} onSelect={setPersonId} />
               {isEdit && currentPerson && <Weg label={`Alles zu ${currentPerson.name}`} onPress={() => geheZu(`/person/${currentPerson.id}`)} />}
             </View>
-          </Expanded>
-          )}
+          </Expanded></Klapp>
 
         {/* „Mehr" — die selten gebrauchten Zeilen. Sichtbar sind sie
             trotzdem, SOBALD sie etwas enthalten: eine gesetzte Wiederholung
@@ -568,8 +567,7 @@ export function TaskEditorSheet({
           </>
         )}
 
-        {zeigeZeitraum && (
-          <>
+        <Klapp offen={zeigeZeitraum}>
             <RowDivider />
           {/* Lebensspanne — ab wann sie auftaucht, bis wann sie Sinn hat.
               Zusammen in EINER Zeile: es sind die zwei Enden derselben Sache,
@@ -583,8 +581,7 @@ export function TaskEditorSheet({
             expanded={section === 'span'}
             onPress={() => toggleSection('span')}
           />
-          {section === 'span' && (
-            <Expanded>
+          <Klapp offen={section === 'span'}><Expanded>
               <View style={{ gap: Spacing.md }}>
                 <View style={{ gap: Spacing.xs }}>
                   <Type variant="label" tone="text2">Zeig sie mir ab</Type>
@@ -633,13 +630,10 @@ export function TaskEditorSheet({
                   )}
                 </View>
               </View>
-            </Expanded>
-            )}
-          </>
-        )}
+            </Expanded></Klapp>
+        </Klapp>
 
-        {zeigeWarten && (
-          <>
+        <Klapp offen={zeigeWarten}>
             <RowDivider />
           {/* Warten auf — die Aufgabe liegt bei jemand anderem. */}
           <DetailRow
@@ -651,8 +645,7 @@ export function TaskEditorSheet({
             expanded={section === 'waiting'}
             onPress={() => toggleSection('waiting')}
           />
-          {section === 'waiting' && (
-            <Expanded>
+          <Klapp offen={section === 'waiting'}><Expanded>
               <View style={{ gap: Spacing.sm }}>
                 <Type variant="caption" tone="text3">
                   Liegt bei jemand anderem: verschwindet aus „Heute" und aus dem
@@ -688,13 +681,10 @@ export function TaskEditorSheet({
                   />
                 )}
               </View>
-            </Expanded>
-            )}
-          </>
-        )}
+            </Expanded></Klapp>
+        </Klapp>
 
-        {zeigeWiederholung && (
-          <>
+        <Klapp offen={zeigeWiederholung}>
             <RowDivider />
           {/* Wiederholung */}
           <DetailRow
@@ -706,8 +696,7 @@ export function TaskEditorSheet({
             expanded={section === 'repeat'}
             onPress={() => toggleSection('repeat')}
           />
-          {section === 'repeat' && (
-            <Expanded>
+          <Klapp offen={section === 'repeat'}><Expanded>
               {/* Ein Satz statt einer Chip-Liste: „Alle [n] [Einheit]" — damit ist
                   JEDER Zeitraum möglich, nicht nur vorgedachte. */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
@@ -812,13 +801,10 @@ export function TaskEditorSheet({
                   </ChipWrap>
                 </>
               )}
-            </Expanded>
-            )}
-          </>
-        )}
+            </Expanded></Klapp>
+        </Klapp>
 
-        {zeigeFlagge && (
-          <>
+        <Klapp offen={zeigeFlagge}>
             <RowDivider />
           {/* Flagge: direkter Schalter, kein Aufklappen nötig. */}
           <PressableScale
@@ -841,8 +827,7 @@ export function TaskEditorSheet({
             <Type variant="body" style={{ flex: 1 }}>Flagge</Type>
             <SchalterBild an={flagged} />
           </PressableScale>
-          </>
-        )}
+        </Klapp>
       </Group>
 
       {/* Tags — kontextübergreifend, per Eingabe + Vorschläge. */}

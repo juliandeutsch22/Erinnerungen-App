@@ -44,7 +44,10 @@ Kuppel-Blau und Oliv, Cormorant) ist abgelöst. Das neue Design gilt für iPhone
 - **Breiten:** bis 759 px schwebende Fußinsel, ab 760 px dunkle Seitenleiste
   (`useBreit()`). Abstände unten immer über `useFussraum()`.
 - **Bewegung:** zurückhaltend (Reveal/PressableScale/PopIn), „Bewegung
-  reduzieren“ gilt überall. Wischen an Zeilen immer über
+  reduzieren“ gilt überall. In der Regel unter 300 ms, nie ease-in, nie aus dem Nichts (kleinste
+  Größe 0,9). Was in einer Liste kommt und geht, steht in `Zeile`, was sich auf
+  Tippen öffnet, in `Klapp`. Was sich beim Tippen auf der Tastatur ändert (Suche,
+  Filter: `Reveal ruhig`) und der Wechsel der Reiter bleiben ohne Bewegung. Wischen an Zeilen immer über
   `Wischzeile`: folgt dem Finger eins zu eins, Fläche `auswahl`, gefüllt (`fill`,
   Schrift `auf`) erst, wenn die Aktion beim Loslassen gilt. Fenster immer über
   `BottomSheet` oder `Vollbild`.

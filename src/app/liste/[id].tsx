@@ -38,6 +38,7 @@ import { Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
+import { Klapp, Zeile } from '@/components/Zeile';
 
 // Das Listen-Symbol als eigene, MODULWEITE Komponente. Vorher stand
 // `const ListIcon = listIcon(list.icon)` im Rendern — ein Komponententyp, der
@@ -247,14 +248,14 @@ function ListenInhalt() {
       <Reveal delay={90}>
         <GlassPanel>
           {open.length === 0 ? (
-            <EmptyState title="Nichts offen" body="Alles erledigt — oder noch nichts geplant." />
+            <Zeile><EmptyState title="Nichts offen" body="Alles erledigt — oder noch nichts geplant." /></Zeile>
           ) : id === 'geplant' ? (
             plannedGroups.map((g, gi) => (
-              <View key={g.key}>
-                {gi > 0 && <Seam marginVertical={Spacing.md} />}
+              <Zeile key={g.key}>
+                {gi > 0 && <Zeile><Seam marginVertical={Spacing.md} /></Zeile>}
                 <Type variant="eyebrow" tone={g.key === 'ueberfaellig' ? 'danger' : g.key === 'heute' ? 'teal' : 'text3'}>{g.title}</Type>
                 <View style={{ marginTop: Spacing.xs }}>{g.tasks.map((t) => renderRow(t, true))}</View>
-              </View>
+              </Zeile>
             ))
           ) : (
             <View>{open.map((t) => renderRow(t, isSmartView))}</View>
@@ -263,7 +264,7 @@ function ListenInhalt() {
           {/* Spaeter: schlummernde Aufgaben. Sie sind nicht weg, sie sind nur
               noch nicht dran — deshalb sichtbar, aber eingeklappt und leise. */}
           {spaeter.length > 0 && (
-            <>
+            <Zeile>
               <Seam marginVertical={Spacing.md} />
               <PressableScale
                 accessibilityLabel={showLater ? 'Später ausblenden' : 'Später anzeigen'}
@@ -276,14 +277,14 @@ function ListenInhalt() {
                 <Type variant="eyebrow" tone="text3">Später · {spaeter.length}</Type>
                 <DisclosureChevron open={showLater} color={colors.text3} />
               </PressableScale>
-              {showLater && <View style={{ marginTop: Spacing.xs }}>{spaeter.map((t) => renderRow(t, isSmartView))}</View>}
-            </>
+              <Klapp offen={showLater}><View style={{ marginTop: Spacing.xs }}>{spaeter.map((t) => renderRow(t, isSmartView))}</View></Klapp>
+            </Zeile>
           )}
 
           {/* Warten auf: liegt bei anderen. Bleibt sichtbar, aber eingeklappt
               und ohne Farbe — es ist kein Versaeumnis. */}
           {wartend.length > 0 && (
-            <>
+            <Zeile>
               <Seam marginVertical={Spacing.md} />
               <PressableScale
                 accessibilityLabel={showWaiting ? 'Warten auf ausblenden' : 'Warten auf anzeigen'}
@@ -296,14 +297,14 @@ function ListenInhalt() {
                 <Type variant="eyebrow" tone="text3">Warten auf · {wartend.length}</Type>
                 <DisclosureChevron open={showWaiting} color={colors.text3} />
               </PressableScale>
-              {showWaiting && <View style={{ marginTop: Spacing.xs }}>{wartend.map((t) => renderRow(t, isSmartView))}</View>}
-            </>
+              <Klapp offen={showWaiting}><View style={{ marginTop: Spacing.xs }}>{wartend.map((t) => renderRow(t, isSmartView))}</View></Klapp>
+            </Zeile>
           )}
 
           {/* Anlass vorbei: nicht ueberfaellig, sondern gegenstandslos. Nur ein
               ruhiger Hinweis — weggeraeumt wird von Hand. */}
           {verfallen.length > 0 && (
-            <>
+            <Zeile>
               <Seam marginVertical={Spacing.md} />
               <PressableScale
                 accessibilityLabel={showExpired ? 'Anlass vorbei ausblenden' : 'Anlass vorbei anzeigen'}
@@ -316,13 +317,13 @@ function ListenInhalt() {
                 <Type variant="eyebrow" tone="text3">Anlass vorbei · {verfallen.length}</Type>
                 <DisclosureChevron open={showExpired} color={colors.text3} />
               </PressableScale>
-              {showExpired && <View style={{ marginTop: Spacing.xs }}>{verfallen.map((t) => renderRow(t, isSmartView))}</View>}
-            </>
+              <Klapp offen={showExpired}><View style={{ marginTop: Spacing.xs }}>{verfallen.map((t) => renderRow(t, isSmartView))}</View></Klapp>
+            </Zeile>
           )}
 
           {/* Erledigt — einklappbar, automatisch nur die letzten 30 Tage. */}
           {completed.length > 0 && (
-            <>
+            <Zeile>
               <Seam marginVertical={Spacing.md} />
               <PressableScale
                 accessibilityLabel={showCompleted ? 'Erledigte ausblenden' : 'Erledigte anzeigen'}
@@ -335,8 +336,7 @@ function ListenInhalt() {
                 <Type variant="eyebrow" tone="text3">Erledigt · {completed.length}</Type>
                 <DisclosureChevron open={showCompleted} color={colors.text3} />
               </PressableScale>
-              {showCompleted && (
-                <View style={{ marginTop: Spacing.xs }}>
+              <Klapp offen={showCompleted}><View style={{ marginTop: Spacing.xs }}>
                   {gezeigteErledigte.map((t) => renderRow(t, isSmartView))}
                   {/* Nicht verschweigen, sondern den Weg nennen. */}
                   {restErledigte > 0 && (
@@ -344,9 +344,8 @@ function ListenInhalt() {
                       {`… und ${restErledigte} weitere aus den letzten 30 Tagen — über die Suche zu finden`}
                     </Type>
                   )}
-                </View>
-              )}
-            </>
+                </View></Klapp>
+            </Zeile>
           )}
         </GlassPanel>
       </Reveal>

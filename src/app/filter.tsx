@@ -264,7 +264,7 @@ export default function FilterScreen() {
       </Reveal>
 
       {/* Ergebnis */}
-      <Reveal delay={130}>
+      <Reveal delay={130} ruhig>
         <GlassPanel>
           {results.length === 0 ? (
             <EmptyState title="Keine Treffer" body={leerText(filterGrund(tasks ?? [], criteria, today))} />

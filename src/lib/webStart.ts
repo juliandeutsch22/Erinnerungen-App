@@ -1,6 +1,7 @@
 // webStart.ts — was die Web-App beim Start beim Browser anmeldet. Nativ: nichts.
 import { Platform } from 'react-native';
 
+import { merkeVerlauf } from '@/lib/fahrt';
 import { SCHLUESSEL_KEY } from '@/lib/secureKey';
 import { mitteilungAusAdresse } from '@/lib/webMitteilungen';
 import { useSettings } from '@/theme/settings.store';
@@ -20,6 +21,9 @@ export function einstellungenAbgleichen(): () => void {
 
 export function webStart(): void {
   if (Platform.OS !== 'web' || typeof navigator === 'undefined') return;
+
+  // Wischt man in Safari vom Rand, hat der Browser die Seite schon selbst bewegt.
+  window.addEventListener('popstate', merkeVerlauf, true);
 
   // Immer https — sonst gibt es weder Offline-Betrieb noch Installation. Das
   // Hosting leitet selbst um; das hier fängt jede andere Aufstellung auf.

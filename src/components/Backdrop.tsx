@@ -21,7 +21,7 @@ export function Backdrop({ scrollY }: { scrollY?: SharedValue<number> }) {
     return { transform: [{ translateY: -(y < 0 ? y + FELD : y) }] };
   });
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, overflow: 'hidden' }]} pointerEvents="none">
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, overflow: 'hidden' }]} pointerEvents="none" {...({ dataSet: { grund: '' } } as object)}>
       <Animated.View style={[StyleSheet.absoluteFill, { bottom: -FELD }, mitrollen]}>
         <Svg width="100%" height="100%">
           <Defs>

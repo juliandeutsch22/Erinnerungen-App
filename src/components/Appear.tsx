@@ -12,15 +12,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { Dur, Ease } from '@/theme/motion.tokens';
 import { useReducedMotion } from '@/theme/ThemeProvider';
 
-export function Appear({
-  children,
-  tx = 0,
-  ty = 0,
-  from = 1,
-  duration = Dur.popover,
-  skip = false,
-  style,
-}: {
+export type AppearProps = {
   children: React.ReactNode;
   /** Start-Versatz X (px), läuft nach 0. */
   tx?: number;
@@ -32,7 +24,17 @@ export function Appear({
   /** true → sofort im Endzustand (z. B. beim Laden bestehenden Verlaufs). */
   skip?: boolean;
   style?: StyleProp<ViewStyle>;
-}) {
+};
+
+export function Appear({
+  children,
+  tx = 0,
+  ty = 0,
+  from = 1,
+  duration = Dur.popover,
+  skip = false,
+  style,
+}: AppearProps) {
   const reduced = useReducedMotion();
   const instant = reduced || skip;
   const p = useSharedValue(instant ? 1 : 0);

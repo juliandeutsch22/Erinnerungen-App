@@ -520,12 +520,13 @@ export function QuickAdd({
       >
         <View style={{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, gap: Spacing.xs }}>
           {!run && quittung && (
-            // Eine Meldung ERSCHEINT, sie tritt nicht auf: 0.94 statt 0.6 und
-            // die weiche Feder. Und sie geht wieder, statt zu verschwinden —
+            // Eine Meldung ERSCHEINT, sie tritt nicht auf: 0.94 und die weiche
+            // Feder. Und sie geht wieder, statt zu verschwinden —
             // ein harter Schnitt nach einem weichen Auftritt liest sich als
             // Fehler.
             <PopIn
               von={0.94}
+              ty={8}
               feder="gentle"
               sichtbar={!quittungGeht}
               onWeg={() => {

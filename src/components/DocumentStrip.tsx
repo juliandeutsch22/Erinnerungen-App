@@ -7,6 +7,7 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { Zeile } from '@/components/Zeile';
 import { useAddDocument, useDocuments, useRemoveDocument } from '@/data/documentQueries';
 import { DateiZuGross } from '@/data/web/dateien';
 import { deleteStoredDocument, documentsAvailable, openDocument, pickAndStoreDocument } from '@/lib/documents';
@@ -49,43 +50,45 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
     <View style={{ gap: Spacing.sm }}>
       <Type variant="caption" tone="text3">Dokumente</Type>
       {list.map((d) => (
-        <View key={d.id} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-          <PressableScale
-            accessibilityLabel={`Dokument ${d.name} öffnen`}
-            onPress={() => {
-              hapticSelect();
-              void openDocument(d.uri, d.name);
-            }}
-            style={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: Spacing.sm,
-              paddingVertical: Spacing.sm,
-              paddingHorizontal: Spacing.md,
-              borderRadius: R.md,
-              backgroundColor: colors.chip,
-            }}
-          >
-            <FileText size={16} color={colors.teal} strokeWidth={2} />
-            <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{d.name}</Type>
-          </PressableScale>
-          <PressableScale
-            accessibilityLabel={fragt === d.id ? `Dokument ${d.name} endgültig löschen` : `Dokument ${d.name} entfernen`}
-            hitSlop={8}
-            onPress={() => {
-              if (fragt !== d.id) {
+        <Zeile key={d.id}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+            <PressableScale
+              accessibilityLabel={`Dokument ${d.name} öffnen`}
+              onPress={() => {
                 hapticSelect();
-                setFragt(d.id);
-                return;
-              }
-              // Erst der Eintrag, dann die Datei — scheitert das Erste, bleibt beides.
-              void removeDocument.mutateAsync(d.id).then(() => deleteStoredDocument(d.uri), () => {});
-            }}
-          >
-            {fragt === d.id ? <Type variant="label" tone="danger">Löschen?</Type> : <X size={16} color={colors.text3} strokeWidth={2} />}
-          </PressableScale>
-        </View>
+                void openDocument(d.uri, d.name);
+              }}
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: Spacing.sm,
+                paddingVertical: Spacing.sm,
+                paddingHorizontal: Spacing.md,
+                borderRadius: R.md,
+                backgroundColor: colors.chip,
+              }}
+            >
+              <FileText size={16} color={colors.teal} strokeWidth={2} />
+              <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{d.name}</Type>
+            </PressableScale>
+            <PressableScale
+              accessibilityLabel={fragt === d.id ? `Dokument ${d.name} endgültig löschen` : `Dokument ${d.name} entfernen`}
+              hitSlop={8}
+              onPress={() => {
+                if (fragt !== d.id) {
+                  hapticSelect();
+                  setFragt(d.id);
+                  return;
+                }
+                // Erst der Eintrag, dann die Datei — scheitert das Erste, bleibt beides.
+                void removeDocument.mutateAsync(d.id).then(() => deleteStoredDocument(d.uri), () => {});
+              }}
+            >
+              {fragt === d.id ? <Type variant="label" tone="danger">Löschen?</Type> : <X size={16} color={colors.text3} strokeWidth={2} />}
+            </PressableScale>
+          </View>
+        </Zeile>
       ))}
       {hinweis && <Type variant="caption" tone="text2">{hinweis}</Type>}
       {documentsAvailable && (

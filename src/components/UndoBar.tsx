@@ -36,24 +36,28 @@ export function UndoBar() {
     return () => clearTimeout(timer);
   }, [entry, clear]);
 
-  if (!entry) return null;
+  // Beim Gehen steht der Text noch, bis die Meldung ausgeblendet ist.
+  const [gezeigt, setGezeigt] = useState(entry);
+  if (entry && entry !== gezeigt) setGezeigt(entry);
+  if (!gezeigt) return null;
 
   return (
     <View
       pointerEvents="box-none"
       style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingBottom: unten }]}
     >
-      <PopIn key={tick}>
+      <PopIn key={tick} von={0.96} ty={14} feder="gentle" sichtbar={!!entry} onWeg={() => setGezeigt(null)}>
         <Glass
           variant="pill"
           tint={colors.dunkel}
           style={[Shadow.fenster, { maxWidth: MAX_CONTENT_WIDTH }]}
           contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.xs + 2, paddingHorizontal: Spacing.md }}
         >
-          <Type variant="caption" tone="auf" numberOfLines={entry.run ? 1 : 3} style={{ flexShrink: 1 }}>{entry.label}</Type>
-          {entry.run && <PressableScale
-            accessibilityLabel={`Rückgängig: ${entry.label}`}
+          <Type variant="caption" tone="auf" numberOfLines={gezeigt.run ? 1 : 3} style={{ flexShrink: 1 }}>{gezeigt.label}</Type>
+          {gezeigt.run && <PressableScale
+            accessibilityLabel={`Rückgängig: ${gezeigt.label}`}
             onPress={() => {
+              if (!entry) return; // geht schon
               hapticSelect();
               void runUndo();
             }}

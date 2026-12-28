@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
+import { uebergang } from '@/lib/uebergang';
 import { springConfig } from '@/theme/motion.tokens';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { R } from '@/theme/theme.tokens';
@@ -52,7 +53,7 @@ export function Segment<W extends string>({
               }}
               style={{ flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 }}
             >
-              <Type variant="label" tone={an ? 'teal' : 'text2'} numberOfLines={1}>{w.label}</Type>
+              <Type variant="label" tone={an ? 'teal' : 'text2'} numberOfLines={1} style={uebergang('color')}>{w.label}</Type>
             </Pressable>
           );
         })}

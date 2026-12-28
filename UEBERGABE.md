@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.84.0 (Build 129)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.85.0 (Build 130)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2283,6 +2283,34 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · Eine Aufgabe, deren Liste fort ist, kommt in der Standardliste zurück.
     Ein gelöschter Termin löst seine Verknüpfungen; Aufgaben, Notizen und Chats
     bleiben.
+
+90. **Bewegung: weicher, wo sie etwas erklärt; sonst keine** (v1.85.0).
+    · **`Zeile`** (`Zeile.web.tsx`): Kommt in einer Liste etwas dazu, geht sein
+      Platz auf; geht etwas, bleibt an seiner Stelle kurz ein Abbild und geht zu.
+      Nur in einem Abschnitt, der schon steht (`data-bereit`), und bei höchstens
+      zwölf auf einmal — Laden ist keine Handlung. Geht ein ganzer Abschnitt,
+      bewegt sich nur er. Das Abbild ist `inert` und `aria-hidden`.
+    · **Abhaken:** Der Haken steht im selben Moment, gespeichert wird sofort; die
+      Zeile bleibt noch 300 ms stehen, bevor sie weitergeht. Ein zweiter Tipp
+      währenddessen zählt nicht. Scheitert das Speichern, geht der Haken zurück.
+    · **`Klapp`** für alles, was sich auf Tippen öffnet. In einem Fenster wächst
+      das Blatt über dieselbe Zeit mit (`blatthoehe.ts`); kommt oder geht dabei
+      die Tastatur, hat sie Vorrang.
+    · **Seitenwechsel im Browser** (`Seitenfahrt.web.tsx`): kurz von rechts, beim
+      Zurückgehen von links. Wischt man in Safari vom Rand, hat der Browser schon
+      bewegt, dann nichts (`fahrt.ts`). Reiter wechseln weiter sofort.
+    · **Druckpunkt, Reveal, Appear, PopIn** zeichnet im Browser der Browser selbst
+      (CSS/WAAPI) statt Bild für Bild JavaScript. Seiten stehen nach 260 statt
+      520 ms. Meldungen gehen weich, statt zu verschwinden.
+    · Monatsgitter geht mit dem Finger mit; „Heute" blättert in die richtige
+      Richtung.
+    · Nebenbei behoben: Die Messlatte auf „Heute" zählte Erledigtes unter Terminen
+      nicht mit. Blätter ließen sich nach dem Wischen seitlich verschieben
+      (`overflow: clip` statt `hidden`).
+    · **iPhone-App:** Haken, kürzere Einblendungen, Meldungen, Monatsgitter und
+      Klappbereiche; Zeilen rücken dort ohne Bewegung nach. Die Layout-Bewegungen
+      von reanimated greifen tief in die native Schicht, ein Absturz wäre ohne
+      Gerät nicht zu finden.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

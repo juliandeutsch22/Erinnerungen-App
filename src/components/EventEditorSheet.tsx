@@ -25,6 +25,8 @@ import { TimeField } from '@/components/TimeField';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { LinkedChats } from '@/components/LinkedChats';
+import { useStrich } from '@/components/DurchStrich';
+import { Klapp, Zeile } from '@/components/Zeile';
 import { useCreateEvent, useDeleteEvent, useUpdateEvent } from '@/data/calendarQueries';
 import { buildEventContext } from '@/lib/assistant';
 import { useSettings } from '@/theme/settings.store';
@@ -306,15 +308,13 @@ export function EventEditorSheet({
               <Type variant="label" tone="text2" numberOfLines={1} style={{ maxWidth: 170 }}>{currentCalendar?.title ?? '—'}</Type>
               <DisclosureChevron open={section === 'calendar'} color={colors.text3} />
             </PressableScale>
-            {section === 'calendar' && (
-              <Expanded>
+            <Klapp offen={section === 'calendar'}><Expanded>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
                   {writable.map((c) => (
                     <Chip key={c.id} label={c.title} active={calendarId === c.id} onPress={() => setCalendarId(c.id)} />
                   ))}
                 </View>
-              </Expanded>
-            )}
+              </Expanded></Klapp>
             <RowDivider />
           </>
         )}
@@ -491,6 +491,7 @@ function EventTasks({
     [tasks, eventId],
   );
 
+  const strich = useStrich();
   const add = () => {
     const title = draft.trim();
     if (!title) return;
@@ -506,33 +507,34 @@ function EventTasks({
       {linked.map((t) => {
         const done = t.completedAt !== null;
         return (
-          <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 2 }}>
-            <TaskCheck
-              checked={done}
-              accessibilityLabel={done ? `${t.title} wieder öffnen` : `${t.title} erledigen`}
-              onToggle={(next) => (next ? completeTask.mutate(t) : reopenTask.mutate(t.id))}
-            />
-            <PressableScale accessibilityLabel={`Aufgabe „${t.title}" öffnen`} onPress={() => onOpen(t.id)} pressedScale={0.99} style={{ flex: 1, paddingVertical: Spacing.xs }}>
-              <Type
-                variant="body"
-                tone={done ? 'text3' : 'text'}
-                numberOfLines={2}
-                style={{ textDecorationLine: done ? 'line-through' : 'none' }}
+          <Zeile key={t.id}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 2 }}>
+              <TaskCheck
+                checked={done}
+                accessibilityLabel={done ? `${t.title} wieder öffnen` : `${t.title} erledigen`}
+                onToggle={(next) => (next ? completeTask.mutate(t) : reopenTask.mutate(t.id))}
+              />
+              <PressableScale accessibilityLabel={`Aufgabe „${t.title}" öffnen`} onPress={() => onOpen(t.id)} pressedScale={0.99} style={{ flex: 1, paddingVertical: Spacing.xs }}>
+                <Type
+                  variant="body"
+                  numberOfLines={2}
+                  style={strich(done)}
+                >
+                  {t.title}
+                </Type>
+              </PressableScale>
+              <PressableScale
+                accessibilityLabel={`„${t.title}" vom Termin lösen`}
+                onPress={() => {
+                  hapticSelect();
+                  updateTask.mutate({ id: t.id, patch: { eventId: null } });
+                }}
+                style={{ padding: Spacing.xs }}
               >
-                {t.title}
-              </Type>
-            </PressableScale>
-            <PressableScale
-              accessibilityLabel={`„${t.title}" vom Termin lösen`}
-              onPress={() => {
-                hapticSelect();
-                updateTask.mutate({ id: t.id, patch: { eventId: null } });
-              }}
-              style={{ padding: Spacing.xs }}
-            >
-              <X size={15} color={colors.text3} strokeWidth={2} />
-            </PressableScale>
-          </View>
+                <X size={15} color={colors.text3} strokeWidth={2} />
+              </PressableScale>
+            </View>
+          </Zeile>
         );
       })}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
@@ -600,8 +602,7 @@ function WhenRowView({
         <Type variant="label" tone="teal" numberOfLines={1} style={{ maxWidth: 190 }}>{value}</Type>
         <DisclosureChevron open={expanded} color={colors.text3} />
       </PressableScale>
-      {expanded && (
-        <Expanded>
+      <Klapp offen={expanded}><Expanded>
           <View style={{ gap: Spacing.md }}>
             {!allDay && (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -617,8 +618,7 @@ function WhenRowView({
               />
             </View>
           </View>
-        </Expanded>
-      )}
+        </Expanded></Klapp>
     </>
   );
 }

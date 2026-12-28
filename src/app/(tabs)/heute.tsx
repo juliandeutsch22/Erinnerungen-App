@@ -34,6 +34,7 @@ import { WelcomeCard } from '@/components/WelcomeCard';
 import { BottomSheet } from '@/components/BottomSheet';
 import { GlassButton } from '@/components/GlassButton';
 import { QuickVoiceSheet } from '@/components/QuickVoiceSheet';
+import { Klapp, Zeile } from '@/components/Zeile';
 import { useDeviceCalendars, useDeviceEvents } from '@/data/calendarQueries';
 import { useJournal } from '@/data/journalQueries';
 import { usePhotoCounts } from '@/data/photoQueries';
@@ -402,7 +403,7 @@ export default function HeuteScreen() {
           <Type variant="eyebrow" tone="text3">Erledigt · {doneToday.length}</Type>
           <DisclosureChevron open={showCompleted} color={colors.text3} />
         </PressableScale>
-        {showCompleted && <View style={{ marginTop: Spacing.xs }}>{renderRows(doneToday)}</View>}
+        <Klapp offen={showCompleted}><View style={{ marginTop: Spacing.xs }}>{renderRows(doneToday)}</View></Klapp>
       </View>
       ),
     });
@@ -522,24 +523,26 @@ export default function HeuteScreen() {
           {/* Dünne Fortschrittslinie: der Tag bekommt einen Körper. */}
           {dayTotal > 0 && (
             <View style={{ marginBottom: Spacing.md }}>
-              <ProgressLine ratio={doneToday.length / dayTotal} />
+              <ProgressLine ratio={doneCount / dayTotal} />
             </View>
           )}
 
           {isLoading && nothingAtAll ? (
             <LoadingState />
           ) : nothingAtAll ? (
+            <Zeile>
             <EmptyState
               icon={<Sun size={20} color={colors.teal} strokeWidth={2} />}
               title="Nichts für heute"
               body="Kopf frei. Neues landet unten in der Eingabezeile — oder du genießt die Ruhe."
             />
+            </Zeile>
           ) : (
             sections.map((s, i) => (
-              <React.Fragment key={s.id}>
-                {i > 0 && <Seam marginVertical={Spacing.md} />}
+              <Zeile key={s.id}>
+                {i > 0 && <Zeile><Seam marginVertical={Spacing.md} /></Zeile>}
                 {s.node}
-              </React.Fragment>
+              </Zeile>
             ))
           )}
         </GlassPanel>
@@ -553,8 +556,8 @@ export default function HeuteScreen() {
             {upcoming.map((day, i) => {
               const expanded = expandedDays.has(day.date);
               return (
-                <View key={day.date}>
-                  {i > 0 && <Seam marginVertical={Spacing.sm} />}
+                <Zeile key={day.date}>
+                  {i > 0 && <Zeile><Seam marginVertical={Spacing.sm} /></Zeile>}
                   <PressableScale
                     accessibilityLabel={`${formatDayHeading(day.date, today)} ${expanded ? 'einklappen' : 'aufklappen'}`}
                     onPress={() => {
@@ -575,8 +578,7 @@ export default function HeuteScreen() {
                       <DisclosureChevron open={expanded} color={colors.text3} />
                     </View>
                   </PressableScale>
-                  {expanded && (
-                    <View>
+                  <Klapp offen={expanded}><View>
                       {day.events.map((ev) => (
                         <EventRow
                           key={ev.key}
@@ -601,9 +603,8 @@ export default function HeuteScreen() {
                           onLongPress={() => setQuickTask(t)}
                         />
                       ))}
-                    </View>
-                  )}
-                </View>
+                    </View></Klapp>
+                </Zeile>
               );
             })}
           </GlassPanel>

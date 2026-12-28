@@ -64,7 +64,7 @@ export function Wischzeile({ nachRechts, nachLinks, children }: WischzeileProps)
     const hinaus = (aktion: WischAktion) => {
       const ziel = Math.sign(x) * (r.offsetWidth + 2 * Spacing.lg);
       const dauer = istReduziert() ? 0 : 200;
-      const lauf = { duration: dauer, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' as const };
+      const lauf = { duration: dauer, easing: 'cubic-bezier(0.32, 0.4, 0.6, 1)', fill: 'forwards' as const };
       const weg = z.animate([{ transform: `translateX(${x}px)` }, { transform: `translateX(${ziel}px)` }], lauf);
       const zu = r.animate(
         [{ height: `${r.offsetHeight}px` }, { height: '0px' }],
@@ -86,6 +86,7 @@ export function Wischzeile({ nachRechts, nachLinks, children }: WischzeileProps)
     const ab = (e: PointerEvent) => {
       gezogen.current = false;
       if (!e.isPrimary || e.button !== 0 || start) return;
+      if (!aktionen.current.nachRechts && !aktionen.current.nachLinks) return;
       start = { id: e.pointerId, x: e.clientX, y: e.clientY, quer: false };
     };
     const bewegt = (e: PointerEvent) => {

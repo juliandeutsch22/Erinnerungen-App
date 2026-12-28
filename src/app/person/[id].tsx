@@ -30,6 +30,7 @@ import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
 import { TaskRow } from '@/components/TaskRow';
 import { Type } from '@/components/Type';
+import { Klapp, Zeile } from '@/components/Zeile';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useEventPeople } from '@/data/eventPersonQueries';
 import { usePeople } from '@/data/personQueries';
@@ -197,24 +198,24 @@ export default function PersonScreen() {
           ) : (
             <>
               {wartend.length > 0 && (
-                <View>
+                <Zeile>
                   <Type variant="eyebrow" tone="teal">Warten auf · {wartend.length}</Type>
                   <View style={{ marginTop: Spacing.xs }}>{wartend.map(renderRow)}</View>
-                </View>
+                </Zeile>
               )}
 
               {offen.length > 0 && (
-                <View>
+                <Zeile>
                   {wartend.length > 0 && <Seam marginVertical={Spacing.md} />}
                   <Type variant="eyebrow" tone="text3">Offen · {offen.length}</Type>
                   <View style={{ marginTop: Spacing.xs }}>{offen.map(renderRow)}</View>
-                </View>
+                </Zeile>
               )}
 
               {/* Termine stehen zwischen dem, was zu TUN ist, und dem, was man
                   WEISS — sie sind beides ein bisschen. */}
               {meineTermine.length > 0 && (
-                <View>
+                <Zeile>
                   {(wartend.length > 0 || offen.length > 0) && <Seam marginVertical={Spacing.md} />}
                   <Type variant="eyebrow" tone="text3">Termine · {meineTermine.length}</Type>
                   <View style={{ marginTop: Spacing.xs }}>
@@ -239,13 +240,13 @@ export default function PersonScreen() {
                       </PressableScale>
                     ))}
                   </View>
-                </View>
+                </Zeile>
               )}
 
               {/* Eingeklappt — bei einer langen Bekanntschaft ist das der
                   längste Abschnitt hier, und der uninteressanteste. */}
               {erledigt.length > 0 && (
-                <View>
+                <Zeile>
                   <Seam marginVertical={Spacing.md} />
                   <PressableScale
                     accessibilityLabel={zeigeErledigt ? 'Erledigte ausblenden' : 'Erledigte anzeigen'}
@@ -258,17 +259,15 @@ export default function PersonScreen() {
                     <Type variant="eyebrow" tone="text3">Erledigt · {erledigt.length}</Type>
                     <DisclosureChevron open={zeigeErledigt} color={colors.text3} />
                   </PressableScale>
-                  {zeigeErledigt && (
-                    <View style={{ marginTop: Spacing.xs }}>
+                  <Klapp offen={zeigeErledigt}><View style={{ marginTop: Spacing.xs }}>
                       {gezeigteErledigte.map(renderRow)}
                       {restErledigte > 0 && (
                         <Type variant="caption" tone="text3" style={{ paddingTop: Spacing.sm }}>
                           {`… und ${restErledigte} weitere aus den letzten 30 Tagen — über die Suche zu finden`}
                         </Type>
                       )}
-                    </View>
-                  )}
-                </View>
+                    </View></Klapp>
+                </Zeile>
               )}
             </>
           )}

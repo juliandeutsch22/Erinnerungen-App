@@ -23,10 +23,10 @@ import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
 import { TaskRow } from '@/components/TaskRow';
 import { Type } from '@/components/Type';
+import { Zeile } from '@/components/Zeile';
 import { usePeople } from '@/data/personQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { } from '@/lib/dates';
 import { waitingTasks } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
@@ -97,8 +97,8 @@ export default function WartenScreen() {
             />
           ) : (
             gruppen.map((g, gi) => (
-              <View key={g.key}>
-                {gi > 0 && <Seam marginVertical={Spacing.md} />}
+              <Zeile key={g.key}>
+                {gi > 0 && <Zeile><Seam marginVertical={Spacing.md} /></Zeile>}
                 <PressableScale
                   accessibilityLabel={g.key === OHNE ? 'Ohne Person' : `Alles zu ${g.titel} ansehen`}
                   onPress={() => {
@@ -124,7 +124,7 @@ export default function WartenScreen() {
                     />
                   ))}
                 </View>
-              </View>
+              </Zeile>
             ))
           )}
         </GlassPanel>

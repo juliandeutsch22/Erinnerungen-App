@@ -11,6 +11,7 @@ import { Lot } from '@/components/Lot';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
 import { useTastaturImSchirm } from '@/lib/tastatur';
+import { uebergang } from '@/lib/uebergang';
 import { Dur, springConfig } from '@/theme/motion.tokens';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { TAB_BAR_HEIGHT, useBreit, useRandUnten } from '@/theme/layout';
@@ -110,7 +111,7 @@ function Reiter({ name, aktiv, onPress }: { name: string; aktiv: boolean; onPres
     >
       <Animated.View style={[{ alignItems: 'center', gap: 2, paddingTop: 4 }, druck]}>
         <Icon size={21} color={aktiv ? colors.teal : colors.text3} strokeWidth={1.75} />
-        <Type variant="caption" tone={aktiv ? 'teal' : 'text3'} style={{ fontSize: T.xs, lineHeight: 16, fontWeight: aktiv ? '500' : '400' }}>
+        <Type variant="caption" tone={aktiv ? 'teal' : 'text3'} style={{ fontSize: T.xs, lineHeight: 16, fontWeight: aktiv ? '500' : '400', ...uebergang('color') }}>
           {label}
         </Type>
       </Animated.View>

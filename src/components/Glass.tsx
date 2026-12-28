@@ -6,6 +6,7 @@
 import React from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
 
+import { webAbschneiden } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Shadow } from '@/theme/theme.tokens';
 
@@ -39,8 +40,10 @@ export function Glass({ variant = 'card', radius, tint, style, contentStyle, chi
         style,
       ]}
     >
-      {/* Geschnitten wird innen: ein `overflow` außen nähme am iPhone den Schatten weg. */}
-      <View style={[{ borderRadius: borderRadius - 1, overflow: 'hidden' }, contentStyle]}>{children}</View>
+      {/* Geschnitten wird innen: ein `overflow` außen nähme am iPhone den Schatten weg.
+          Im Browser mit `clip`: `hidden` ließe sich trotzdem seitlich rollen, sobald
+          die Aktionsfläche einer Wischzeile über den Rand ragt. */}
+      <View style={[{ borderRadius: borderRadius - 1, overflow: 'hidden' }, webAbschneiden, contentStyle]}>{children}</View>
     </View>
   );
 }

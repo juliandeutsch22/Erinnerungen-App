@@ -3,13 +3,15 @@
 // Überfällig steht als roter Text da, nie als Fläche.
 import { useRouter } from 'expo-router';
 import { CalendarClock, Check, Flag, Link2, ListChecks, NotebookPen, PauseCircle, Repeat, UserRound } from 'lucide-react-native';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { Highlighted } from '@/components/Highlighted';
 import { PressableScale } from '@/components/PressableScale';
 import { Wischzeile } from '@/components/Wischzeile';
 import { TaskCheck } from '@/components/TaskCheck';
+import { useStrich } from '@/components/DurchStrich';
+import { Zeile } from '@/components/Zeile';
 import { Type } from '@/components/Type';
 import { useNotes } from '@/data/noteQueries';
 import { usePeople } from '@/data/personQueries';
@@ -21,6 +23,8 @@ import { isOverdue, isWaiting, waitingLabel } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
 
+/** So lange steht eine abgehakte Zeile noch da, bevor sie weitergeht (Browser). */
+const HAKEN_MS = 300;
 
 export function TaskRow({
   task,
@@ -29,7 +33,7 @@ export function TaskRow({
   showDue = true,
   showEventLink = true,
   highlight,
-  onToggle,
+  onToggle: speichere,
   onPress,
   onReschedule,
   onLongPress,
@@ -52,7 +56,27 @@ export function TaskRow({
 }) {
   const colors = useColors();
   const router = useRouter();
-  const done = task.completedAt !== null;
+  const strich = useStrich();
+  // Der Haken steht im selben Moment, gespeichert wird gleich danach. Er gilt für
+  // genau diesen Stand der Aufgabe: kommt der neue, zählt wieder der. Bleibt er
+  // aus (Speichern gescheitert), geht der Haken zurück. Eine Wiederholung ist
+  // sofort wieder offen, mit neuem Datum: dort steht der Haken noch kurz da.
+  const [eben, setEben] = useState<{ stand: Task; done: boolean; jung: boolean } | null>(null);
+  const weiter = !!eben?.jung && eben.done && task.completedAt === null && task.dueDate !== eben.stand.dueDate;
+  const frisch = eben !== null && (eben.stand === task || weiter);
+  const done = frisch ? eben.done : task.completedAt !== null;
+  useEffect(() => {
+    if (!eben) return undefined;
+    const t = eben.jung
+      ? setTimeout(() => setEben({ ...eben, jung: false }), 500)
+      : setTimeout(() => setEben(null), 1000);
+    return () => clearTimeout(t);
+  }, [eben]);
+  const onToggle = (next: boolean) => {
+    if (frisch) return; // zweiter Tipp auf dieselbe Handlung
+    setEben({ stand: task, done: next, jung: true });
+    speichere(next);
+  };
   // Verknüpfte Notiz? Kleiner Glyph in der Titelzeile (analog zum Termin-Link).
   const { data: notes } = useNotes();
   const hasNote = useMemo(() => (notes ?? []).some((n) => n.taskId === task.id && n.deletedAt === null), [notes, task.id]);
@@ -104,8 +128,7 @@ export function TaskRow({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
             <Type
               variant="body"
-              tone={done ? 'text3' : 'text'}
-              style={{ flexShrink: 1, textDecorationLine: done ? 'line-through' : 'none' }}
+              style={[{ flexShrink: 1 }, strich(done)]}
               numberOfLines={2}
             >
               <Highlighted text={task.title} query={highlight} />
@@ -163,30 +186,30 @@ export function TaskRow({
   );
 
   // Erledigte Zeilen brauchen keine Swipe-Aktionen.
-  if (done) return row;
-
   return (
-    <Wischzeile
-      nachRechts={{
-        label: 'Erledigt',
-        Icon: Check,
-        onAktion: () => {
-          hapticSuccess();
-          onToggle(true);
-        },
-      }}
-      nachLinks={
-        onReschedule && {
-          label: 'Neu planen',
-          Icon: CalendarClock,
+    <Zeile haelt={frisch ? HAKEN_MS : 0}>
+      <Wischzeile
+        nachRechts={done ? undefined : {
+          label: 'Erledigt',
+          Icon: Check,
           onAktion: () => {
-            hapticSelect();
-            onReschedule();
+            hapticSuccess();
+            onToggle(true);
           },
+        }}
+        nachLinks={
+          done || !onReschedule ? undefined : {
+            label: 'Neu planen',
+            Icon: CalendarClock,
+            onAktion: () => {
+              hapticSelect();
+              onReschedule();
+            },
+          }
         }
-      }
-    >
-      {row}
-    </Wischzeile>
+      >
+        {row}
+      </Wischzeile>
+    </Zeile>
   );
 }

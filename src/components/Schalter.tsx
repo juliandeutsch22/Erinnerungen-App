@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { hapticSelect } from '@/lib/haptics';
+import { uebergang } from '@/lib/uebergang';
 import { springConfig } from '@/theme/motion.tokens';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 
@@ -30,9 +31,10 @@ export function SchalterBild({ an }: { an: boolean }) {
         borderColor: an ? colors.fill : colors.border3,
         backgroundColor: an ? colors.fill : colors.bg4,
         padding: 2,
+        ...uebergang('background-color, border-color'),
       }}
     >
-      <Animated.View style={[{ width: KNOPF, height: KNOPF, borderRadius: KNOPF / 2, backgroundColor: an ? colors.auf : colors.border3 }, knopf]} />
+      <Animated.View style={[{ width: KNOPF, height: KNOPF, borderRadius: KNOPF / 2, backgroundColor: an ? colors.auf : colors.border3, ...uebergang('background-color') }, knopf]} />
     </View>
   );
 }

@@ -17,6 +17,7 @@ export function Wischzeile({ nachRechts, nachLinks, children }: WischzeileProps)
   return (
     <ReanimatedSwipeable
       ref={ref}
+      enabled={!!nachRechts || !!nachLinks}
       friction={1}
       leftThreshold={SCHWELLE}
       rightThreshold={SCHWELLE}

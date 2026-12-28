@@ -17,6 +17,7 @@ import { MiniCalendar } from '@/components/MiniCalendar';
 import { PressableScale } from '@/components/PressableScale';
 import { Expanded, Group, RowDivider } from '@/components/SheetParts';
 import { Type } from '@/components/Type';
+import { Klapp } from '@/components/Zeile';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useTasks, useUpdateTask } from '@/data/queries';
 import type { Task } from '@/data/types';
@@ -125,8 +126,7 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
             setShowCalendar(false);
           }}
         />
-        {showSlots && (
-          <Expanded>
+        <Klapp offen={showSlots}><Expanded>
             {noSlots ? (
               <Type variant="caption" tone="text3">Kein freier Block bis 21 Uhr gefunden.</Type>
             ) : (
@@ -153,8 +153,7 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
                 )}
               </View>
             )}
-          </Expanded>
-        )}
+          </Expanded></Klapp>
         <RowDivider />
 
         <Row
@@ -167,13 +166,11 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
             setShowSlots(false);
           }}
         />
-        {showCalendar && (
-          <Expanded>
+        <Klapp offen={showCalendar}><Expanded>
             <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
               <MiniCalendar selected={task.dueDate} onSelect={(d) => apply({ dueDate: d })} />
             </View>
-          </Expanded>
-        )}
+          </Expanded></Klapp>
         <RowDivider />
 
         <Row colors={colors} icon={CalendarX2} label="Kein Datum" tone="text3" onPress={() => apply({ dueDate: null, dueTime: null })} />

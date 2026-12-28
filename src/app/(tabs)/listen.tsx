@@ -25,6 +25,7 @@ import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
+import { Klapp, Zeile } from '@/components/Zeile';
 import {
   useDeleteListForever,
   useDeleteTaskForever,
@@ -198,7 +199,7 @@ export default function ListenScreen() {
                 <ChevronRight size={15} color={colors.text3} strokeWidth={2} />
               </PressableScale>
               {gezeigtePersonen.map((p) => (
-                <View key={p.id}>
+                <Zeile key={p.id}>
                   <Seam marginVertical={2} />
                   <PersonZeile
                     person={p}
@@ -210,7 +211,7 @@ export default function ListenScreen() {
                       setEditorPerson(p);
                     }}
                   />
-                </View>
+                </Zeile>
               ))}
               {/* Der Überlauf ist kein Rest, sondern ein Weg: alle Personen,
                   mit Suchfeld, auf einem eigenen Bildschirm. */}
@@ -380,31 +381,31 @@ function TrashSection() {
           <Type variant="eyebrow" tone="text3">Zuletzt gelöscht · {count}</Type>
           <DisclosureChevron open={show} color={colors.text3} />
         </PressableScale>
-        {show && (
-          <View style={{ marginTop: Spacing.xs }}>
+        <Klapp offen={show}><View style={{ marginTop: Spacing.xs }}>
             <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.xs }}>
               Tippen stellt wieder her · nach 30 Tagen endgültig gelöscht.
             </Type>
             {(trashedLists ?? []).map((l) => (
-              <TrashRow
-                key={l.id}
-                title={l.name}
-                sub={`Liste · Gelöscht: ${l.deletedAt ? formatDueDate(toDateStr(new Date(l.deletedAt)), today) : ''}`}
-                onRestore={() => restoreList.mutate(l)}
-                onDeleteForever={() => deleteListForever.mutate(l.id)}
-              />
+              <Zeile key={l.id}>
+                <TrashRow
+                  title={l.name}
+                  sub={`Liste · Gelöscht: ${l.deletedAt ? formatDueDate(toDateStr(new Date(l.deletedAt)), today) : ''}`}
+                  onRestore={() => restoreList.mutate(l)}
+                  onDeleteForever={() => deleteListForever.mutate(l.id)}
+                />
+              </Zeile>
             ))}
             {(trashedTasks ?? []).map((t) => (
-              <TrashRow
-                key={t.id}
-                title={t.title}
-                sub={`Gelöscht: ${t.deletedAt ? formatDueDate(toDateStr(new Date(t.deletedAt)), today) : ''}`}
-                onRestore={() => restoreTask.mutate(t.id)}
-                onDeleteForever={() => deleteTaskForever.mutate(t.id)}
-              />
+              <Zeile key={t.id}>
+                <TrashRow
+                  title={t.title}
+                  sub={`Gelöscht: ${t.deletedAt ? formatDueDate(toDateStr(new Date(t.deletedAt)), today) : ''}`}
+                  onRestore={() => restoreTask.mutate(t.id)}
+                  onDeleteForever={() => deleteTaskForever.mutate(t.id)}
+                />
+              </Zeile>
             ))}
-          </View>
-        )}
+          </View></Klapp>
       </GlassPanel>
     </Reveal>
   );

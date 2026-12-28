@@ -19,6 +19,7 @@ import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { useStrich } from '@/components/DurchStrich';
 import { useCreateChat } from '@/data/chatQueries';
 import { useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
 import { Verweise } from '@/components/Verweise';
@@ -81,6 +82,7 @@ export default function NotizScreen() {
 
 function NotizEditor() {
   const colors = useColors();
+  const strich = useStrich();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -526,10 +528,9 @@ function NotizEditor() {
                       {
                         flex: 1,
                         fontSize: T.md,
-                        color: item.done ? colors.text3 : colors.text,
-                        textDecorationLine: item.done ? 'line-through' : 'none',
                         paddingVertical: 2,
                       },
+                      strich(item.done),
                       webNoOutline,
                     ]}
                   />

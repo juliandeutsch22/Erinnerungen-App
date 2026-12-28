@@ -13,6 +13,7 @@ import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { PressableScale } from '@/components/PressableScale';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { Klapp } from '@/components/Zeile';
 import { useJournal, useSaveJournal } from '@/data/journalQueries';
 import { getJournalRepository } from '@/data/index';
 import { beideTexte } from '@/data/web/zusammenfuehren';
@@ -133,8 +134,7 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
         </View>
       </PressableScale>
 
-      {offen && (
-      <>
+      <Klapp offen={offen}><>
 
       {/* Der Bogen — Abendseite: die EINE Zeile, die den Morgen erinnert.
           Tippen quittiert sie still („— erledigt."); wir behaupten das nie von
@@ -203,8 +203,7 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
           <ChevronRight size={14} color={colors.text3} strokeWidth={2} />
         </PressableScale>
       )}
-      </>
-      )}
+      </></Klapp>
     </GlassPanel>
   );
 }

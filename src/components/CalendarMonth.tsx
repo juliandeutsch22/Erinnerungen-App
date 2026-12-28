@@ -13,7 +13,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { parseDateStr } from '@/lib/dates';
 import { hapticSelect } from '@/lib/haptics';
-import { useColors } from '@/theme/ThemeProvider';
+import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
@@ -45,19 +45,21 @@ export function CalendarMonth({
   const colors = useColors();
   const today = useToday();
 
-  // Richtung des letzten Wechsels (für die Slide-Richtung der Animation).
-  const dir = useRef(0);
+  // Das neue Gitter kommt aus der Richtung, in die man blättert — auch bei
+  // „Heute", das über mehrere Monate springen kann.
+  const reduced = useReducedMotion();
+  const stand = useRef(anchor.year * 12 + anchor.month);
   const tx = useSharedValue(0);
   const op = useSharedValue(1);
-
-  // Bei jedem Monatswechsel: das neue Gitter gleitet sanft aus der Wisch-Richtung
-  // herein und blendet auf. Kein haptisches Feedback beim Wischen — nur Animation.
   useEffect(() => {
-    tx.value = dir.current * 22;
-    op.value = 0.4;
+    const neu = anchor.year * 12 + anchor.month;
+    const richtung = Math.sign(neu - stand.current);
+    stand.current = neu;
+    if (richtung === 0) return;
+    tx.value = reduced ? 0 : richtung * 28;
+    op.value = 0;
     tx.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) });
-    op.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
-    dir.current = 0;
+    op.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor.year, anchor.month]);
 
@@ -65,7 +67,6 @@ export function CalendarMonth({
 
   // Monatswechsel selbst (Swipe): bewusst OHNE Haptik.
   const shift = (delta: number) => {
-    dir.current = delta > 0 ? 1 : -1;
     const d = new Date(anchor.year, anchor.month + delta, 1);
     onAnchorChange({ year: d.getFullYear(), month: d.getMonth() });
   };
@@ -76,9 +77,21 @@ export function CalendarMonth({
   const swipe = Gesture.Pan()
     .activeOffsetX([-20, 20])
     .failOffsetY([-16, 16])
+    // Das Gitter geht mit dem Finger mit, gebremst: es hängt nichts daneben, das
+    // man hereinziehen könnte. Reicht der Weg nicht, federt es zurück.
+    .onUpdate((e) => {
+      tx.value = reduced ? 0 : e.translationX * 0.35;
+      op.value = 1 - Math.min(0.5, Math.abs(e.translationX) / 320);
+    })
     .onEnd((e) => {
       if (e.translationX <= -SWIPE_DISTANCE || e.velocityX <= -SWIPE_VELOCITY) runOnJS(shift)(1);
       else if (e.translationX >= SWIPE_DISTANCE || e.velocityX >= SWIPE_VELOCITY) runOnJS(shift)(-1);
+    })
+    .onFinalize((e, gilt) => {
+      const wechselt = gilt && (Math.abs(e.translationX) >= SWIPE_DISTANCE || Math.abs(e.velocityX) >= SWIPE_VELOCITY);
+      if (wechselt) return;
+      tx.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) });
+      op.value = withTiming(1, { duration: 200 });
     });
 
   const jumpToday = () => {
