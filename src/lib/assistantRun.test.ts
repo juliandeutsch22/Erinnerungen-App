@@ -1,7 +1,8 @@
 // assistantRun.test.ts — der Lauf-Store. Wichtig ist hier nicht die Buchhaltung,
 // sondern dass ein Lauf das Verlassen des Bildschirms überlebt und dass ein
 // abgeräumter Lauf nicht wieder auflebt.
-import { anyRunning, labelsOfRunning, RUN_BRAINDUMP, runKeyForChat, useAssistantRuns } from './assistantRun';
+import { anyRunning, labelsOfRunning, RUN_BRAINDUMP, runKeyForChat, starteLauf, useAssistantRuns } from './assistantRun';
+import { Abgebrochen } from './gemini';
 
 const store = () => useAssistantRuns.getState();
 
@@ -70,5 +71,47 @@ describe('Die Eingabe gehört in den Lauf', () => {
     useAssistantRuns.getState().begin('t2', 'Verwalter');
     expect(useAssistantRuns.getState().runs['t2'].input).toBe('');
     useAssistantRuns.getState().clear('t2');
+  });
+});
+
+describe('starteLauf — was zurückkommt, gehört zu GENAU dieser Anfrage', () => {
+  const erg = (clean: string) => ({ clean, actions: null });
+
+  it('eine überholte Anfrage wird abgebrochen und schreibt nichts mehr', () => {
+    const alt = starteLauf(RUN_BRAINDUMP, 'Braindump', 'eins');
+    const neu = starteLauf(RUN_BRAINDUMP, 'Braindump', 'zwei');
+    expect(alt.signal.aborted).toBe(true);
+    alt.delta('alt');
+    alt.finish(erg('alte Antwort'));
+    alt.fail(new Error('alter Fehler'));
+    expect(store().runs[RUN_BRAINDUMP]).toMatchObject({ input: 'zwei', status: 'running', stream: '' });
+    neu.finish(erg('neue Antwort'));
+    expect(store().runs[RUN_BRAINDUMP].clean).toBe('neue Antwort');
+  });
+
+  it('wegräumen hält an — und nichts taucht später wieder auf', () => {
+    const lauf = starteLauf(RUN_BRAINDUMP, 'Braindump');
+    store().clear(RUN_BRAINDUMP);
+    expect(lauf.signal.aborted).toBe(true);
+    expect(lauf.gilt()).toBe(false);
+    lauf.finish(erg('zu spät'));
+    lauf.fail(new Abgebrochen());
+    expect(store().runs[RUN_BRAINDUMP]).toBeUndefined();
+  });
+
+  it('ein Neubeginn der Antwort leert, was schon dastand', () => {
+    const lauf = starteLauf(RUN_BRAINDUMP, 'Braindump');
+    lauf.delta('Am Mon');
+    lauf.neu();
+    lauf.delta('Am Montag');
+    expect(store().runs[RUN_BRAINDUMP].stream).toBe('Am Montag');
+  });
+
+  it('ein Fehler wird gemeldet, ein Lauf in einem anderen Fach bleibt unberührt', () => {
+    const chat = starteLauf(runKeyForChat('c1'), 'Chat');
+    const lauf = starteLauf(RUN_BRAINDUMP, 'Braindump');
+    lauf.fail(new Error('Keine Verbindung'));
+    expect(store().runs[RUN_BRAINDUMP]).toMatchObject({ status: 'error', error: 'Keine Verbindung' });
+    expect(chat.gilt()).toBe(true);
   });
 });

@@ -31,19 +31,16 @@ import { PopIn } from '@/components/PopIn';
 import { PressableScale } from '@/components/PressableScale';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
-import { useDeviceEvents } from '@/data/calendarQueries';
-import { usePeople } from '@/data/personQueries';
-import { useNotes } from '@/data/noteQueries';
+import { useAssistentWissen } from '@/data/assistentWissen';
 import { useCreateTask, useDeleteTask, useLists, useTasks } from '@/data/queries';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
-import { type AssistantAction, type AssistantImage, askAssistant, buildAppContext, extractActions, IMAGE_LIMIT, type ToolData } from '@/lib/assistant';
+import { type AssistantAction, type AssistantImage, askAssistant, extractActions, IMAGE_LIMIT } from '@/lib/assistant';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
-import { RUN_ZEILE, useAssistantRuns } from '@/lib/assistantRun';
-import { addDays, formatDueDate } from '@/lib/dates';
+import { RUN_ZEILE, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
+import { formatDueDate } from '@/lib/dates';
 import { useSheetOffen } from '@/lib/sheetPresence';
 import { NOTHING_REMOVED, type Removed, useZeileDraft } from '@/lib/zeileDraft';
-import { verlaufAntwort, verlaufErweitern, verlaufNachrichten, type Wechsel } from '@/lib/zeileVerlauf';
+import { verlaufErweitern, verlaufNachrichten, type Wechsel } from '@/lib/zeileVerlauf';
 import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useUndo } from '@/lib/undo';
@@ -105,16 +102,12 @@ export function QuickAdd({
   const uebernehmeVorschlaege = useUebernehmen();
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
-  const { data: people } = usePeople();
-  const { data: notes } = useNotes();
 
   const apiKey = useSettings((s) => s.geminiApiKey);
   const memory = useSettings((s) => s.assistantMemory);
   const contextEnabled = useSettings((s) => s.assistantContextEnabled);
 
   const run = useAssistantRuns((s) => s.runs[RUN_ZEILE]);
-  const beginRun = useAssistantRuns((s) => s.begin);
-  const deltaRun = useAssistantRuns((s) => s.delta);
   const finishRun = useAssistantRuns((s) => s.finish);
   const failRun = useAssistantRuns((s) => s.fail);
   const clearRun = useAssistantRuns((s) => s.clear);
@@ -175,16 +168,7 @@ export function QuickAdd({
 
   const today = useToday();
 
-  // Die Termine holt die Zeile SELBST — früher reichte „Heute" sie herein, und
-  // §8.42 mahnte schon an, dass jeder weitere Bildschirm das nachziehen müsse.
-  // Genau so vergisst man es. Der Query-Schlüssel ist derselbe wie auf „Heute",
-  // die Antwort kommt also aus dem Cache: keine zweite Abfrage, aber überall
-  // dieselbe Auskunft auf „Was steht morgen an?".
-  const [calGranted, setCalGranted] = useState(false);
-  useEffect(() => {
-    void hasCalendarPermission().then(setCalGranted);
-  }, []);
-  const { data: events } = useDeviceEvents(today, addDays(today, 6), calGranted);
+  const ladeWissen = useAssistentWissen();
 
   const parsed = useMemo(() => parseQuickAdd(text, today), [text, today]);
   // Das Basisdatum greift NUR, wenn der Parser nichts gefunden hat und wirklich
@@ -208,38 +192,33 @@ export function QuickAdd({
     if (!run) return [];
     if (run.status !== 'done') return run.verlauf;
     const zeilen = run.actions ? omniZeilen(run.actions, tasks ?? [], today) : [];
-    return verlaufErweitern(run.verlauf, run.input, verlaufAntwort(run.clean, zeilen));
+    return verlaufErweitern(run.verlauf, run.input, run.clean, zeilen);
   };
 
   /** Der Weg an den Assistenten. Der Lauf lebt im Store, überlebt also das
    *  Wegtippen und einen Bildschirmwechsel. */
   const frage = async (eingabe: string, warum: AssistentGrund, mitBildern: AssistantImage[] = []) => {
-    // VOR `beginRun` einsammeln — das überschreibt den alten Lauf.
+    // VOR `starteLauf` einsammeln — das überschreibt den alten Lauf.
     const verlauf = verlaufFuerNaechste();
     setGrund(warum);
-    beginRun(RUN_ZEILE, 'Zeile', eingabe, verlauf);
+    const lauf = starteLauf(RUN_ZEILE, 'Zeile', eingabe, verlauf);
     try {
-      const kontext = contextEnabled
-        ? buildAppContext({ events: events ?? [], tasks: tasks ?? [], lists: lists ?? [], notes: notes ?? [], people: people ?? [], today, calendarDenied: !calGranted })
-        : null;
-      // Werkzeuge am SELBEN Schalter wie der Überblick — wer ihn ausschaltet,
+      // Überblick und Nachschlagen hängen an EINEM Schalter — wer ihn ausschaltet,
       // will nicht, dass stattdessen nachgeschlagen wird.
-      const toolData: ToolData | null = contextEnabled
-        ? { tasks: tasks ?? [], lists: lists ?? [], notes: notes ?? [], today }
-        : null;
+      const wissen = contextEnabled ? await ladeWissen() : null;
       // Die letzten Runden gehen mit, damit „welchen?" beantwortbar wird.
       // Bilder NICHT — sie gelten für genau die Anfrage, an der sie hängen.
-      const nachrichten = verlaufNachrichten(verlauf, eingabe);
-      const antwort = await askAssistant(apiKey, nachrichten, kontext, memory, {
-        toolData,
+      const antwort = await askAssistant(apiKey, verlaufNachrichten(verlauf, eingabe), wissen?.kontext ?? null, memory, {
+        toolData: wissen?.toolData,
         images: mitBildern,
-        onDelta: (d) => deltaRun(RUN_ZEILE, d),
+        signal: lauf.signal,
+        onDelta: lauf.delta,
+        onNeu: lauf.neu,
       });
-      const { clean, actions } = extractActions(antwort);
-      clearDeselected();
-      finishRun(RUN_ZEILE, { clean, actions });
+      if (lauf.gilt()) clearDeselected();
+      lauf.finish(extractActions(antwort));
     } catch (e) {
-      failRun(RUN_ZEILE, e instanceof Error ? e.message : 'Unbekannter Fehler.');
+      lauf.fail(e);
     }
   };
 

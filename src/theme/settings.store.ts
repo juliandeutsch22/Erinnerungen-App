@@ -58,7 +58,6 @@ type SettingsState = {
    *  Nur ein Tempo-Merkzettel: ohne ihn läuft die erste Anfrage nach jedem
    *  Kaltstart die Kandidatenkette ab, und jede tote ID kostet eine Rundreise. */
   assistantModel: string;
-  assistantLiteModel: string;
   /** true, sobald der persistierte Zustand geladen wurde (verhindert Flash). */
   _hasHydrated: boolean;
   setThemePref: (p: ThemePref) => void;
@@ -94,7 +93,7 @@ type SettingsState = {
   merkeAntwort: (id: string, stand: { uebernommen?: boolean; notizId?: string }) => void;
   updateSavedFilter: (id: string, patch: Partial<Omit<SavedFilter, 'id'>>) => void;
   setAssistantMemory: (v: string) => void;
-  setAssistantModel: (model: string, lite: boolean) => void;
+  setAssistantModel: (model: string) => void;
 };
 
 export const useSettings = create<SettingsState>()(
@@ -121,7 +120,6 @@ export const useSettings = create<SettingsState>()(
       dayIntentions: {},
       assistantMemory: '',
       assistantModel: '',
-      assistantLiteModel: '',
       _hasHydrated: false,
       setThemePref: (themePref) => set({ themePref }),
       setMotionPref: (motionPref) => set({ motionPref }),
@@ -178,7 +176,7 @@ export const useSettings = create<SettingsState>()(
         }),
       setDayIntentions: (dayIntentions) => set({ dayIntentions }),
       setAssistantMemory: (assistantMemory) => set({ assistantMemory }),
-      setAssistantModel: (model, lite) => set(lite ? { assistantLiteModel: model } : { assistantModel: model }),
+      setAssistantModel: (assistantModel) => set({ assistantModel }),
     }),
     {
       name: 'stille.settings',
@@ -205,7 +203,6 @@ export const useSettings = create<SettingsState>()(
         dayIntentions: s.dayIntentions,
         assistantMemory: s.assistantMemory,
         assistantModel: s.assistantModel,
-        assistantLiteModel: s.assistantLiteModel,
         // geminiApiKey bewusst NICHT persistieren — Quelle ist die Keychain.
       }),
       // state ist der rehydrierte Store inkl. Actions → kein Bezug auf useSettings

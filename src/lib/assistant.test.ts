@@ -1,39 +1,105 @@
 // assistant.test.ts — Prompt-Bau, Antwort-Extraktion, Fehlertexte.
 import type { ChatMessage, Task } from '@/data/types';
 
-import { ortZusatz, terminDatum, terminUnter, parseGeminiFehler, istSchluesselFehler, buildAppContext,  buildBraindumpContext, buildRequestBody, createSseParser, describeError, describeSchritte, extractActions, extractChunkText, extractText, pickModelsFromList, promptChips, resolveListId, sanitizeChatTitle, SYSTEM_PROMPT, subtasksFromSchritte, describeExtras, describeAenderung, MEMORY_LIMIT, resolveTaskHandle, taskHandle, ASSISTANT_TOOLS, extractCalls, runAssistantTool, type ToolData, MAX_TOOL_ROUNDS, actionDueDate, hasCapturableActions, SCHRITTE_LIMIT, IMAGE_LIMIT, type AssistantImage, systemPrompt, usesNewConfigDialect, tuneForModel, MODEL_CHAIN, LITE_CHAIN } from './assistant';
+import {
+  actionDueDate, askAssistant, ASSISTANT_TOOLS, type AssistantImage, buildAppContext, buildEventContext, buildRequestBody,
+  buildTaskContext, describeAenderung, describeExtras, describeSchritte, erfasse, extractActions, hasCapturableActions, IMAGE_LIMIT, leseDatum, leseVorschlag,
+  leseZeit, MAX_TOOL_ROUNDS, MEMORY_LIMIT, mitAktionen, mitlesen, ortZusatz, promptChips, pruefeVorschlag, resolveListId, resolveTaskHandle, runAssistantTool,
+  sanitizeChatTitle, SCHRITTE_LIMIT, subtasksFromSchritte, systemPrompt, taskHandle, terminDatum, terminUnter, type ToolData, vorschlagen, zeitangabe,
+} from './assistant';
+import { MODEL_CHAIN, setzeFetch, vergissModelle } from './gemini';
+import { google, ruf, text } from './geminiAttrappe';
+
+const SYSTEM_PROMPT = systemPrompt('voll');
+/** Alles, was zu den Feldern mitgeht: was ein Feld bedeutet, steht im Schema. */
+const FELDER = (mode: 'voll' | 'erfassen') => JSON.stringify(buildRequestBody({ messages: [], context: null, mode }));
 
 const msg = (role: 'user' | 'assistant', content: string, at: string): ChatMessage => ({
   id: `m-${at}`, chatId: 'c1', role, content, createdAt: at,
 });
 
 describe('buildRequestBody', () => {
-  it('mappt Rollen und hängt den Termin-Kontext an die System-Instruction', () => {
-    const body = buildRequestBody(
-      [msg('user', 'Hallo', '1'), msg('assistant', 'Hi!', '2')],
-      'Termin: Rom-Reise',
-    ) as { systemInstruction: { parts: { text: string }[] }; contents: { role: string }[] };
-    expect(body.systemInstruction.parts[0].text).toContain('Termin: Rom-Reise');
-    expect(body.contents.map((c) => c.role)).toEqual(['user', 'model']);
+  const now = new Date(2026, 6, 20, 21, 5);
+  const systemVon = (b: ReturnType<typeof buildRequestBody>) => (b.systemInstruction as { parts: { text: string }[] }).parts[0].text;
+
+  it('Regeln vorn, Stand der App bei der letzten Nachricht — so bleibt der Anfang gleich', () => {
+    const fuer = (frage: string, uhr: Date) =>
+      buildRequestBody({ messages: [msg('user', 'Hallo', '1'), msg('assistant', 'Hi!', '2'), msg('user', frage, '3')], context: 'Termin: Rom-Reise', now: uhr });
+    const a = fuer('Und jetzt?', now);
+    const b = fuer('Und dann?', new Date(2026, 6, 21, 8, 0));
+    expect(a.contents.map((c) => c.role)).toEqual(['user', 'model', 'user']);
+    expect(systemVon(a)).toBe(systemVon(b));
+    expect(a.contents.slice(0, 2)).toEqual(b.contents.slice(0, 2));
+    expect(systemVon(a)).not.toContain('Rom-Reise');
+    expect(a.contents[2].parts[0].text).toContain('Termin: Rom-Reise');
+    expect(a.contents[2].parts.at(-1)).toEqual({ text: 'Und jetzt?' });
   });
 
-  it('kappt den Verlauf auf das Limit', () => {
-    const many = Array.from({ length: 40 }, (_, i) => msg('user', `n${i}`, String(i).padStart(3, '0')));
-    const body = buildRequestBody(many, null) as { contents: unknown[] };
-    expect(body.contents.length).toBe(24);
+  it('kappt den Verlauf und beginnt nie mit einer Antwort', () => {
+    const viele = Array.from({ length: 41 }, (_, i) => msg(i % 2 ? 'assistant' : 'user', `n${i}`, String(i)));
+    const { contents } = buildRequestBody({ messages: viele, context: null });
+    expect(contents.length).toBeLessThanOrEqual(24);
+    expect(contents[0].role).toBe('user');
+    expect(contents.at(-1)?.parts.at(-1)).toEqual({ text: 'n40' });
+  });
+
+  it('Datum, Uhrzeit und zwei Wochen Kalender — gerechnet wird nicht im Kopf', () => {
+    const z = zeitangabe(now);
+    expect(z).toContain('Montag, 20. Juli 2026');
+    expect(z).toContain('21:05 Uhr');
+    expect(z).toContain('Mo 2026-07-20 (heute), Di 2026-07-21 (morgen)');
+    expect(z).toContain('Mo 2026-08-03');
+  });
+
+  it('eine frühere Karte geht als Hinweis mit, nicht als Block, den das Modell nachschriebe', () => {
+    const block = 'Mache ich.\n\n```stoa-aktionen\n{"aufgaben":[{"titel":"Reifen","datum":"2026-07-22"}]}\n```';
+    const fuer = (ja: boolean) =>
+      buildRequestBody({ messages: [msg('user', 'Reifen am Mittwoch', '1'), msg('assistant', block, '2'), msg('user', 'danke', '3')], context: null, uebernommen: () => ja });
+    expect(fuer(true).contents[1].parts).toEqual([{ text: 'Mache ich.' }]);
+    expect(JSON.stringify(fuer(true))).not.toContain('```stoa-aktionen\\n');
+    expect(fuer(true).contents[2].parts[1].text).toBe('[Deine Karte dazu: Aufgabe „Reifen“ (2026-07-22). Der Nutzer hat sie übernommen.]');
+    expect(fuer(false).contents[2].parts[1].text).toContain('Noch nicht übernommen');
+  });
+
+  it('der Merkzettel steht bei den Regeln, gedeckelt, und fehlt, wenn er leer ist', () => {
+    const fuer = (memory: string | null) => systemVon(buildRequestBody({ messages: [msg('user', 'Hi', '1')], context: null, memory }));
+    expect(fuer('Besorgungen in die Liste Erledigungen.')).toContain('MERKZETTEL des Nutzers');
+    expect(fuer('  ')).not.toContain('MERKZETTEL');
+    expect(fuer(null)).toBe(systemPrompt('voll', false));
+    expect(fuer('x'.repeat(5000))).toContain('x'.repeat(MEMORY_LIMIT));
+    expect(fuer('x'.repeat(5000))).not.toContain('x'.repeat(MEMORY_LIMIT + 1));
+  });
+
+  it('die Checkliste gibt es nur, wo eine Notiz offen ist', () => {
+    expect(JSON.stringify(vorschlagen(false))).not.toContain('checkliste');
+    expect(JSON.stringify(vorschlagen(true))).toContain('checkliste');
   });
 });
 
-describe('extractText', () => {
-  it('liest den Text aus einer Gemini-Antwort', () => {
-    expect(
-      extractText({ candidates: [{ content: { parts: [{ text: 'Hallo ' }, { text: 'Welt' }] } }] }),
-    ).toBe('Hallo Welt');
+describe('Schreibweisen der Modelle', () => {
+  it('liest Datum und Uhrzeit großzügig, aber erfindet keine', () => {
+    expect(['2026-01-05', '2026-1-5', '5.1.2026', '05.01.2026', '2026-01-05T09:00:00'].map(leseDatum)).toEqual(Array(5).fill('2026-01-05'));
+    expect(['2026-02-30', '2026-13-01', '10.8.', 'morgen', null, 5].map(leseDatum)).toEqual(Array(6).fill(undefined));
+    expect(['9:00', '09:00', '9 Uhr', '09:00:00', '9.00 Uhr'].map(leseZeit)).toEqual(Array(5).fill('09:00'));
+    expect(['24:00', '9:75', 'früh', null].map(leseZeit)).toEqual(Array(4).fill(undefined));
   });
-  it('liefert null bei leeren/kaputten Antworten', () => {
-    expect(extractText({})).toBeNull();
-    expect(extractText({ candidates: [] })).toBeNull();
-    expect(extractText(null)).toBeNull();
+
+  it('nimmt auch einen als „json“ beschrifteten Block — aber nur mit Vorschlägen darin', () => {
+    expect(extractActions('Gut.\n```json\n{"aufgaben":[{"titel":"Milch"}]}\n```')).toMatchObject({ clean: 'Gut.', actions: { aufgaben: [{ titel: 'Milch' }] } });
+    const beispiel = 'So sieht es aus:\n```json\n{"name":"Anna"}\n```';
+    expect(extractActions(beispiel)).toEqual({ clean: beispiel, actions: null });
+  });
+
+  it('verzeiht Kommas zu viel und ein leeres Feld neben vollen', () => {
+    expect(extractActions('```stoa-aktionen\n{"aufgaben":[{"titel":"Milch",},null,],"termine":null}\n```').actions?.aufgaben).toHaveLength(1);
+  });
+
+  it('Speichern und Lesen sind umkehrbar, auch mit Backticks im Titel', () => {
+    const a = leseVorschlag({ aufgaben: [{ titel: 'Befehl ```rm``` prüfen' }], notizen: ['Zeile 1\nZeile 2'] })!;
+    const zurueck = extractActions(mitAktionen('Bitte.', a));
+    expect(zurueck.clean).toBe('Bitte.');
+    expect(zurueck.actions?.aufgaben[0].titel).toBe('Befehl ```rm``` prüfen');
+    expect(zurueck.actions?.notizen).toEqual(['Zeile 1\nZeile 2']);
   });
 });
 
@@ -96,61 +162,8 @@ describe('extractActions', () => {
     expect(broken.clean).toBe('X');
   });
   it('ungültige Datums-/Zeitformate werden verworfen', () => {
-    const { actions } = extractActions('```stoa-aktionen\n{"aufgaben":[{"titel":"A","datum":"morgen","zeit":"9 Uhr"}]}\n```');
-    expect(actions?.aufgaben[0]).toEqual({ titel: 'A', datum: undefined, zeit: undefined });
-  });
-});
-
-describe('describeError', () => {
-  it('übersetzt die wichtigsten Statuscodes', () => {
-    expect(describeError(403)).toContain('Schlüssel');
-    expect(describeError(429)).toContain('Kontingent');
-    expect(describeError(503)).toContain('nicht erreichbar');
-  });
-});
-
-describe('pickModelsFromList', () => {
-  const list = (names: string[], methods: string[] = ['generateContent']) => ({
-    models: names.map((n) => ({ name: `models/${n}`, supportedGenerationMethods: methods })),
-  });
-
-  it('wählt das neueste stabile Flash-Modell plus Lite-Variante', () => {
-    const { model, lite } = pickModelsFromList(
-      list([
-        'gemini-2.0-flash',
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
-        'gemini-2.5-pro',
-        'gemini-embedding-001',
-        'gemini-2.5-flash-preview-09-2025',
-        'gemini-2.5-flash-image',
-      ]),
-    );
-    expect(model).toBe('gemini-2.5-flash');
-    expect(lite).toBe('gemini-2.5-flash-lite');
-  });
-
-  it('ignoriert Modelle ohne generateContent und fällt notfalls auf Nicht-Flash zurück', () => {
-    expect(pickModelsFromList(list(['gemini-2.5-flash'], ['embedContent'])).model).toBeNull();
-    expect(pickModelsFromList(list(['gemini-2.5-pro'])).model).toBe('gemini-2.5-pro');
-  });
-
-  it('bleibt bei kaputten Antworten ruhig', () => {
-    expect(pickModelsFromList(null)).toEqual({ model: null, lite: null });
-    expect(pickModelsFromList({ models: 'quatsch' })).toEqual({ model: null, lite: null });
-    expect(pickModelsFromList({})).toEqual({ model: null, lite: null });
-  });
-});
-
-describe('buildRequestBody — Datum', () => {
-  it('gibt dem Modell immer das heutige Datum mit (gegen Trainingsdaten-Raten)', () => {
-    const body = buildRequestBody([], null, new Date(2026, 6, 20, 21, 5)) as {
-      systemInstruction: { parts: { text: string }[] };
-    };
-    const system = body.systemInstruction.parts[0].text;
-    expect(system).toContain('2026-07-20');
-    expect(system).toContain('Juli');
-    expect(system).toContain('„heute"');
+    const { actions } = extractActions('```stoa-aktionen\n{"aufgaben":[{"titel":"A","datum":"morgen","zeit":"früh"}]}\n```');
+    expect(actions?.aufgaben[0]).toMatchObject({ titel: 'A', datum: undefined, zeit: undefined });
   });
 });
 
@@ -191,26 +204,28 @@ describe('buildAppContext', () => {
     // Seit v1.69 steht auch das ENDE dabei — der Assistent soll nicht raten,
     // wie lange etwas dauert.
     expect(ctx).toContain('Di 21.7. 14:30–15:30: Zahnarzt');
-    expect(ctx).toContain('Steuer · fällig 2026-07-22 18:00');
-    expect(ctx).toContain('Keller · fällig 2026-07-10 (überfällig)');
+    expect(ctx).toContain('Steuer · fällig Mi 2026-07-22 18:00');
+    expect(ctx).toContain('Keller · fällig Fr 2026-07-10 (überfällig)');
     expect(ctx).not.toContain('Erledigt ·');
     expect(ctx).toContain('Umzug (Ziel: Bis Ende Juli · Deadline: 2026-07-31)');
-    expect(ctx).toContain('„Packliste Rom"');
+    expect(ctx).toContain('„Packliste Rom“');
     expect(ctx).not.toContain('Gelöschte Notiz');
   });
 
   it('sagt bei leerem Bestand ausdrücklich „keine" (verhindert Halluzinationen)', () => {
     const ctx = buildAppContext({ events: [], tasks: [], lists: [], notes: [], today: '2026-07-20' });
-    expect(ctx).toContain('Termine der nächsten ~5 Wochen:\n- keine');
+    expect(ctx).toContain('Termine von heute bis Mo 2026-08-24:\n- keine');
     expect(ctx).toContain('Offene Aufgaben:\n- keine');
-    expect(ctx).toContain('existiert in der App nicht');
+    expect(ctx).toContain('Erfinde nichts dazu');
   });
 
   it('kappt große Bestände (Limits)', () => {
-    const many = Array.from({ length: 60 }, (_, i) => task(`Aufgabe ${i}`, { dueDate: '2026-08-01' }));
+    const many = Array.from({ length: 75 }, (_, i) => task(`Aufgabe ${i}`, { dueDate: '2026-08-01' }));
     const ctx = buildAppContext({ events: [], tasks: many, lists: [], notes: [], today: '2026-07-20' });
     // Seit v1.36.0 trägt jede Zeile ihr Handle: '- [ab12cd] Aufgabe 3 · …'
-    expect((ctx.match(/- \[[^\]]+\] Aufgabe /g) ?? []).length).toBe(40);
+    expect((ctx.match(/- \[[^\]]+\] Aufgabe /g) ?? []).length).toBe(60);
+    // Gekappt heißt: gesagt, dass es mehr gibt — sonst hält das Modell den Auszug für alles.
+    expect(ctx).toContain('… und 15 weitere (aufgaben_suchen)');
   });
 });
 
@@ -306,7 +321,7 @@ describe('buildAppContext — Warten auf und Personen', () => {
     const offenerBlock = ctx.split('Offene Aufgaben:')[1].split('Warten auf')[0];
     expect(offenerBlock).toContain('Steuer');
     expect(offenerBlock).not.toContain('Angebot');
-    expect(ctx).not.toContain('Angebot · fällig 2026-07-10 (überfällig)');
+    expect(ctx).not.toContain('Angebot · fällig Fr 2026-07-10 (überfällig)');
   });
 
   it('sagt „nichts" und „keine", wenn es weder Wartendes noch Personen gibt', () => {
@@ -332,45 +347,7 @@ describe('buildAppContext — Kalenderzugriff', () => {
   it('sagt „unbekannt" statt „keine", wenn der Kalenderzugriff fehlt', () => {
     const ctx = buildAppContext({ events: [], tasks: [], lists: [], notes: [], today: '2026-07-20', calendarDenied: true });
     expect(ctx).toContain('keinen Kalenderzugriff');
-    expect(ctx).not.toContain('Termine der nächsten ~5 Wochen:\n- keine');
-  });
-});
-
-describe('createSseParser / extractChunkText — Streaming', () => {
-  const event = (text: string) => `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n`;
-
-  it('extrahiert Chunk-Text OHNE trim (Wortabstände bleiben erhalten)', () => {
-    expect(extractChunkText({ candidates: [{ content: { parts: [{ text: ' Welt' }] } }] })).toBe(' Welt');
-    expect(extractChunkText({ kaputt: true })).toBe('');
-    expect(extractChunkText(null)).toBe('');
-  });
-
-  it('liefert Deltas aus vollständigen data-Zeilen', () => {
-    const p = createSseParser();
-    expect(p.push(event('Hallo') + event(' Welt'))).toEqual(['Hallo', ' Welt']);
-  });
-
-  it('puffert Chunk-Grenzen mitten in einer Zeile', () => {
-    const p = createSseParser();
-    const line = event('Zusammen');
-    expect(p.push(line.slice(0, 20))).toEqual([]);
-    expect(p.push(line.slice(20))).toEqual(['Zusammen']);
-  });
-
-  it('flush liest eine letzte Zeile ohne Zeilenumbruch', () => {
-    const p = createSseParser();
-    expect(p.push('data: {"candidates":[{"content":{"parts":[{"text":"Ende"}]}}]}')).toEqual([]);
-    expect(p.flush()).toEqual(['Ende']);
-  });
-
-  it('ignoriert Leerzeilen, [DONE] und kaputtes JSON still', () => {
-    const p = createSseParser();
-    expect(p.push('\r\n' + 'data: [DONE]\n' + 'data: {kaputt\n' + event('ok'))).toEqual(['ok']);
-  });
-
-  it('verkraftet CRLF-Zeilenenden', () => {
-    const p = createSseParser();
-    expect(p.push(event('a').replace('\n', '\r\n'))).toEqual(['a']);
+    expect(ctx).not.toContain('Termine von heute bis Mo 2026-08-24:\n- keine');
   });
 });
 
@@ -446,8 +423,8 @@ describe('Schritte → Unteraufgaben', () => {
   // Einzelaufgaben — die Regel ist der eigentliche Fix, nicht das Parsen.
   it('Prompt und Braindump-Kontext verlangen das Bündeln', () => {
     expect(SYSTEM_PROMPT).toContain('schritte');
-    expect(SYSTEM_PROMPT).toContain('NICHT viele Aufgaben');
-    expect(buildBraindumpContext('Montag, 27. Juli 2026 (2026-07-27)')).toContain('BÜNDELN statt zerstückeln');
+    expect(SYSTEM_PROMPT).toContain('EINE Aufgabe „Einkaufen“');
+    expect(systemPrompt('erfassen')).toContain('BÜNDELN');
   });
 });
 
@@ -485,30 +462,6 @@ describe('Aktions-Sprache: Wiederholung, Tags, Notiz, Projekte', () => {
   });
 });
 
-describe('Merkzettel', () => {
-  const body = (memory: string | null) =>
-    (buildRequestBody([msg('user', 'Hi', '1')], 'Kontext', new Date('2026-07-27T09:00:00'), memory) as {
-      systemInstruction: { parts: { text: string }[] };
-    }).systemInstruction.parts[0].text;
-
-  it('steht vor dem Datenkontext und ist als Vorgabe des Nutzers ausgewiesen', () => {
-    const text = body('Besorgungen kommen in die Liste Erledigungen.');
-    expect(text).toContain('MERKZETTEL');
-    expect(text).toContain('Besorgungen kommen in die Liste Erledigungen.');
-    expect(text.indexOf('MERKZETTEL')).toBeLessThan(text.indexOf('Kontext aus der App'));
-  });
-
-  it('ohne Merkzettel bleibt die Instruktion unverändert', () => {
-    expect(body(null)).not.toContain('MERKZETTEL');
-    expect(body('   ')).not.toContain('MERKZETTEL');
-  });
-
-  it('deckelt die Länge — er geht bei JEDEM Aufruf mit', () => {
-    expect(body('x'.repeat(5000))).toContain('x'.repeat(MEMORY_LIMIT));
-    expect(body('x'.repeat(5000))).not.toContain('x'.repeat(MEMORY_LIMIT + 1));
-  });
-});
-
 describe('Änderungen an bestehenden Aufgaben', () => {
   const t = (id: string, title: string): Task => ({
     id, listId: 'default', title, note: null, dueDate: null, dueTime: null, rrule: null,
@@ -537,7 +490,7 @@ describe('Änderungen an bestehenden Aufgaben', () => {
     const { actions } = extractActions(
       '```stoa-aktionen\n{"aenderungen":[{"handle":"abc123","datum":"2026-08-03"},{"handle":"leer"}]}\n```',
     );
-    expect(actions!.aenderungen).toEqual([{ handle: 'abc123', datum: '2026-08-03', erledigt: undefined, zeit: undefined, titel: undefined, liste: undefined, papierkorb: undefined }]);
+    expect(actions!.aenderungen).toEqual([{ handle: 'abc123', datum: '2026-08-03' }]);
   });
 
   it('unterscheidet „Datum entfernen" (null) von „nicht angefasst" (fehlt)', () => {
@@ -556,8 +509,8 @@ describe('Änderungen an bestehenden Aufgaben', () => {
   });
 
   it('der Prompt verbietet endgültiges Löschen und erfundene Handles', () => {
-    expect(SYSTEM_PROMPT).toContain('ENDGÜLTIG LÖSCHEN KANNST DU NICHT');
-    expect(SYSTEM_PROMPT).toContain('nie erfundene');
+    expect(SYSTEM_PROMPT).toContain('Endgültig löschen kannst du nicht');
+    expect(SYSTEM_PROMPT).toContain('Verwende nur Kürzel, die du gesehen hast');
   });
 
   it('der App-Überblick trägt die Handles', () => {
@@ -592,7 +545,7 @@ describe('Werkzeuge (Function Calling)', () => {
 
   it('die Werkzeuge sind ausschließlich LESEND — nichts darf still schreiben', () => {
     const namen = ASSISTANT_TOOLS.map((x) => x.name);
-    expect(namen).toEqual(['aufgaben_suchen', 'liste_inhalt', 'notiz_lesen']);
+    expect(namen).toEqual(['aufgaben_suchen', 'liste_inhalt', 'termine_suchen', 'notizen_suchen', 'notiz_lesen']);
     expect(namen.some((n) => /anleg|erstell|lösch|ändern|schreib/i.test(n))).toBe(false);
   });
 
@@ -603,41 +556,64 @@ describe('Werkzeuge (Function Calling)', () => {
     expect(Object.keys(data)).not.toContain('journal');
   });
 
-  it('findet auch Erledigtes — das steht im Überblick gar nicht', () => {
-    const alle = runAssistantTool({ name: 'aufgaben_suchen', args: { text: 'karton' } }, data);
+  it('findet auch Erledigtes — das steht im Überblick gar nicht', async () => {
+    const alle = await runAssistantTool({ name: 'aufgaben_suchen', args: { text: 'karton' } }, data);
     expect(alle).toContain('Kartons kaufen');
     expect(alle).toContain('erledigt');
-    const nurOffen = runAssistantTool({ name: 'aufgaben_suchen', args: { erledigt: false } }, data);
+    const nurOffen = await runAssistantTool({ name: 'aufgaben_suchen', args: { erledigt: false } }, data);
     expect(nurOffen).not.toContain('Kartons kaufen');
   });
 
-  it('filtert nach Liste und Tag', () => {
-    expect(runAssistantTool({ name: 'aufgaben_suchen', args: { tag: '#Umzug' } }, data)).toContain('Kaution');
-    expect(runAssistantTool({ name: 'liste_inhalt', args: { name: 'umzug' } }, data)).not.toContain('Zahnarzt');
+  it('filtert nach Liste und Tag', async () => {
+    expect(await runAssistantTool({ name: 'aufgaben_suchen', args: { tag: '#Umzug' } }, data)).toContain('Kaution');
+    expect(await runAssistantTool({ name: 'liste_inhalt', args: { name: 'umzug' } }, data)).not.toContain('Zahnarzt');
   });
 
-  it('liest den Notiz-INHALT, den der Überblick nie zeigt', () => {
-    expect(runAssistantTool({ name: 'notiz_lesen', args: { titel: 'Umzugsplan' } }, data)).toContain('Schlüssel am 30.');
+  it('liest den Notiz-INHALT, den der Überblick nie zeigt', async () => {
+    expect(await runAssistantTool({ name: 'notiz_lesen', args: { titel: 'Umzugsplan' } }, data)).toContain('Schlüssel am 30.');
   });
 
-  it('antwortet ehrlich statt zu raten', () => {
-    expect(runAssistantTool({ name: 'liste_inhalt', args: { name: 'Gibtsnicht' } }, data)).toContain('gibt es nicht');
-    expect(runAssistantTool({ name: 'notiz_lesen', args: { titel: 'Fehlt' } }, data)).toContain('Keine Notiz');
-    expect(runAssistantTool({ name: 'zaubern', args: {} }, data)).toContain('Unbekanntes Werkzeug');
+  it('antwortet ehrlich statt zu raten', async () => {
+    expect(await runAssistantTool({ name: 'liste_inhalt', args: { name: 'Gibtsnicht' } }, data)).toContain('gibt es nicht');
+    expect(await runAssistantTool({ name: 'notiz_lesen', args: { titel: 'Fehlt' } }, data)).toContain('Keine Notiz');
+    expect(await runAssistantTool({ name: 'zaubern', args: {} }, data)).toContain('Unbekanntes Werkzeug');
   });
 
-  it('erkennt Werkzeug-Aufrufe in der Antwort', () => {
-    const calls = extractCalls({ candidates: [{ content: { parts: [{ functionCall: { name: 'notiz_lesen', args: { titel: 'X' } } }] } }] });
-    expect(calls).toEqual([{ name: 'notiz_lesen', args: { titel: 'X' } }]);
-    expect(extractCalls({ candidates: [{ content: { parts: [{ text: 'nur Text' }] } }] })).toEqual([]);
-    expect(extractCalls(null)).toEqual([]);
+  it('deklariert das Nachsehen NUR, wenn es erlaubt ist — vorschlagen geht immer', () => {
+    const namen = (nachsehen: boolean) =>
+      (buildRequestBody({ messages: [msg('user', 'Hi', '1')], context: null, nachsehen }).tools as { functionDeclarations: { name: string }[] }[])[0]
+        .functionDeclarations.map((f) => f.name);
+    expect(namen(false)).toEqual(['vorschlagen']);
+    expect(namen(true)).toEqual(['vorschlagen', ...ASSISTANT_TOOLS.map((t) => t.name)]);
   });
 
-  it('deklariert Werkzeuge NUR, wenn sie erlaubt sind', () => {
-    const ohne = buildRequestBody([msg('user', 'Hi', '1')], null, new Date(), null, false) as Record<string, unknown>;
-    expect(ohne.tools).toBeUndefined();
-    const mit = buildRequestBody([msg('user', 'Hi', '1')], null, new Date(), null, true) as Record<string, unknown>;
-    expect(mit.tools).toBeDefined();
+  it('findet mehrere Wörter in beliebiger Reihenfolge, nach Person und Zeitraum', async () => {
+    const mehr: ToolData = {
+      ...data,
+      people: [{ id: 'anna', name: 'Anna', note: null, sort: 0, createdAt: '' }],
+      tasks: [...data.tasks, t({ id: 'dddd444444', title: 'Geschenk besorgen', personId: 'anna', dueDate: '2026-08-10' })],
+    };
+    expect(await runAssistantTool({ name: 'aufgaben_suchen', args: { text: 'zurückfordern kaution' } }, mehr)).toContain('Kaution');
+    expect(await runAssistantTool({ name: 'aufgaben_suchen', args: { person: 'anna' } }, mehr)).toContain('Geschenk');
+    const zeit = await runAssistantTool({ name: 'aufgaben_suchen', args: { von: '2026-07-15', bis: '2026-07-31' } }, mehr);
+    expect(zeit).toContain('Kartons kaufen'); // erledigt am 20.7.
+    expect(zeit).not.toContain('Geschenk');
+  });
+
+  it('durchsucht Notiz-Inhalte und Termine außerhalb des Überblicks', async () => {
+    expect(await runAssistantTool({ name: 'notizen_suchen', args: { text: 'schlüssel' } }, data)).toContain('„Umzugsplan“');
+    const gefragt: string[][] = [];
+    const mit: ToolData = {
+      ...data,
+      termine: async (von, bis) => {
+        gefragt.push([von, bis]);
+        return [{ title: 'Zahnarzt', start: new Date(2025, 2, 3, 9, 0), end: new Date(2025, 2, 3, 10, 0), allDay: false, location: 'Graz', notes: null }];
+      },
+    };
+    expect(await runAssistantTool({ name: 'termine_suchen', args: { von: '2025-01-01', bis: '2025-12-31', text: 'zahnarzt' } }, mit)).toContain('Mo 3.3.2025 09:00–10:00: Zahnarzt (Ort: Graz)');
+    expect(gefragt).toEqual([['2025-01-01', '2025-12-31']]);
+    // Kein Zugriff ist etwas anderes als „keine Termine“.
+    expect(await runAssistantTool({ name: 'termine_suchen', args: {} }, data)).toContain('Kein Kalenderzugriff');
   });
 
   it('die Runden sind gedeckelt', () => {
@@ -676,31 +652,29 @@ describe('Fehlersuche v1.38.0 — stille Lücken der Aktions-Sprache', () => {
 describe('Bildkanal', () => {
   const bild = (n: string): AssistantImage => ({ mimeType: 'image/jpeg', data: `DATEN-${n}` });
   const parts = (images: AssistantImage[], msgs = [msg('user', 'Was steht drauf?', '1')]) =>
-    (buildRequestBody(msgs, null, new Date('2026-07-27T09:00:00'), null, false, images) as {
-      contents: { role: string; parts: unknown[] }[];
-    }).contents;
+    buildRequestBody({ messages: msgs, context: null, images }).contents;
 
   it('hängt Bilder als inlineData an die Nachricht', () => {
     const c = parts([bild('a')]);
-    expect(c[0].parts).toEqual([
+    expect(c[0].parts.slice(1)).toEqual([
       { text: 'Was steht drauf?' },
       { inlineData: { mimeType: 'image/jpeg', data: 'DATEN-a' } },
     ]);
   });
 
   it('ohne Bilder bleibt der Aufbau exakt wie vorher', () => {
-    expect(parts([])[0].parts).toEqual([{ text: 'Was steht drauf?' }]);
+    expect(parts([])[0].parts.slice(1)).toEqual([{ text: 'Was steht drauf?' }]);
   });
 
   it('hängt sie an die LETZTE Nutzer-Nachricht, nicht an die erste', () => {
     const c = parts([bild('a')], [msg('user', 'alt', '1'), msg('assistant', 'ok', '2'), msg('user', 'neu', '3')]);
     expect(c[0].parts).toHaveLength(1);
-    expect(c[2].parts).toHaveLength(2);
+    expect(c[2].parts.at(-1)).toHaveProperty('inlineData');
   });
 
   it('deckelt die Anzahl — Bilder kosten ein Vielfaches von Text', () => {
     const viele = Array.from({ length: 10 }, (_, i) => bild(String(i)));
-    expect(parts(viele)[0].parts).toHaveLength(1 + IMAGE_LIMIT);
+    expect(parts(viele)[0].parts).toHaveLength(2 + IMAGE_LIMIT);
   });
 
   it('der Prompt sagt, dass nichts dazugeraten werden darf', () => {
@@ -722,25 +696,19 @@ describe('Erfassen-Modus (kurzer Prompt, JSON-Zwang)', () => {
     expect(voll).toContain('aufgaben_suchen');
   });
 
-  it('behält, was zum Erfassen nötig ist — Rolle, Aktions-Block, Bilder', () => {
-    expect(erfassen).toContain('AKTIONEN');
+  it('behält, was zum Erfassen nötig ist — Rolle, Sortieren, Bilder', () => {
+    expect(erfassen).toContain('SO SORTIERST DU');
     expect(erfassen).toContain('BILDER');
     expect(erfassen.length).toBeLessThan(voll.length);
   });
 
-  it('SYSTEM_PROMPT bleibt der volle Prompt (Bestandsschutz)', () => {
-    expect(SYSTEM_PROMPT).toBe(voll);
-  });
-
-  it('json:true erzwingt das Antwort-Schema, sonst bleibt der Aufbau unverändert', () => {
-    const cfg = (json: boolean) =>
-      (buildRequestBody([msg('user', 'Milch kaufen', '1')], null, new Date('2026-07-27T09:00:00'), null, false, [], 'erfassen', json) as {
-        generationConfig: Record<string, unknown>;
-      }).generationConfig;
-    expect(cfg(false).responseMimeType).toBeUndefined();
-    expect(cfg(false).responseSchema).toBeUndefined();
-    expect(cfg(true).responseMimeType).toBe('application/json');
-    expect(cfg(true).responseSchema).toBeTruthy();
+  it('Erfassen erzwingt JSON in fester Form und hat keine Werkzeuge; sonst umgekehrt', () => {
+    const body = (mode: 'voll' | 'erfassen') => buildRequestBody({ messages: [msg('user', 'Milch kaufen', '1')], context: null, mode });
+    expect(body('erfassen').generationConfig).toMatchObject({ responseMimeType: 'application/json' });
+    expect(body('erfassen').tools).toBeUndefined();
+    expect(JSON.stringify(body('erfassen').generationConfig)).not.toContain('aenderungen');
+    expect(JSON.stringify(body('voll').generationConfig)).not.toContain('response');
+    expect(body('voll').tools).toBeDefined();
   });
 
   it('extractActions liest auch rohes JSON ohne umschließenden Block', () => {
@@ -756,60 +724,6 @@ describe('Erfassen-Modus (kurzer Prompt, JSON-Zwang)', () => {
     const { clean, actions } = extractActions('Klingt gut, das trage ich so ein.');
     expect(clean).toBe('Klingt gut, das trage ich so ein.');
     expect(actions).toBeNull();
-  });
-});
-
-describe('Zwei API-Dialekte (temperature ↔ thinkingLevel)', () => {
-  const cfgVon = (model: string, mode: 'voll' | 'erfassen', konservativ = false) => {
-    const body = buildRequestBody([msg('user', 'Milch kaufen', '1')], null, new Date('2026-07-28T09:00:00'), null, false, [], mode, mode === 'erfassen');
-    return (tuneForModel(body, model, konservativ) as { generationConfig: Record<string, unknown> }).generationConfig;
-  };
-
-  it('erkennt die Generation an der Versionsnummer', () => {
-    expect(usesNewConfigDialect('gemini-3.6-flash')).toBe(true);
-    expect(usesNewConfigDialect('gemini-3.5-flash-lite')).toBe(true);
-    expect(usesNewConfigDialect('gemini-3.1-flash-lite')).toBe(false);
-    expect(usesNewConfigDialect('gemini-2.5-flash')).toBe(false);
-    // Aliasse ohne Versionsnummer zeigen immer auf das aktuelle Modell.
-    expect(usesNewConfigDialect('gemini-flash-latest')).toBe(true);
-  });
-
-  it('schickt nie beide Fassungen gleichzeitig', () => {
-    const neu = cfgVon('gemini-3.6-flash', 'erfassen');
-    expect(neu.temperature).toBeUndefined();
-    expect(neu.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
-
-    const alt = cfgVon('gemini-2.5-flash', 'erfassen');
-    expect(alt.temperature).toBe(0.4);
-    expect(alt.thinkingConfig).toBeUndefined();
-  });
-
-  it('„minimal" nur beim Erfassen — Chat und Verwalter dürfen denken', () => {
-    expect(cfgVon('gemini-3.6-flash', 'voll').thinkingConfig).toBeUndefined();
-  });
-
-  it('lässt den Rest der Konfiguration unangetastet', () => {
-    const neu = cfgVon('gemini-3.6-flash', 'erfassen');
-    expect(neu.maxOutputTokens).toBe(3000);
-    expect(neu.responseMimeType).toBe('application/json');
-  });
-
-  it('konservativ lässt beide Fassungen weg — die Notlösung nach einem 400er', () => {
-    const nackt = cfgVon('gemini-3.6-flash', 'erfassen', true);
-    expect(nackt.temperature).toBeUndefined();
-    expect(nackt.thinkingConfig).toBeUndefined();
-    // Was die Antwort FORMT, bleibt: sonst käme Prosa statt des Aktions-Blocks.
-    expect(nackt.responseMimeType).toBe('application/json');
-    expect(nackt.maxOutputTokens).toBe(3000);
-  });
-
-  it('die neueste ID steht vorn, die alten bleiben als Netz darunter', () => {
-    expect(MODEL_CHAIN[0]).toBe('gemini-3.6-flash');
-    expect(LITE_CHAIN[0]).toBe('gemini-3.5-flash-lite');
-    // Das Netz muss bleiben: Google zieht IDs zurück, dann trägt die Kette.
-    expect(MODEL_CHAIN).toContain('gemini-flash-latest');
-    expect(LITE_CHAIN).toContain('gemini-flash-lite-latest');
-    expect(MODEL_CHAIN.length).toBeGreaterThan(2);
   });
 });
 
@@ -844,8 +758,8 @@ describe('Wochentags-Wiederholungen im Aktions-Block', () => {
   });
 
   it('der Prompt nennt die Form, sonst benutzt sie niemand', () => {
-    expect(SYSTEM_PROMPT).toContain('wd:1,4');
-    expect(systemPrompt('erfassen')).toContain('wd:1,4');
+    expect(FELDER('voll')).toContain('wd:1,4');
+    expect(FELDER('erfassen')).toContain('wd:1,4');
   });
 });
 
@@ -902,10 +816,8 @@ describe('ortZusatz', () => {
 
 describe('Prompt-Regel zum Ort', () => {
   it('erlaubt freie Orte, verbietet aber das Erfinden', () => {
-    expect(SYSTEM_PROMPT).toContain('„ort" nur, wenn im Text wirklich einer steht');
-    expect(SYSTEM_PROMPT).toContain('niemals raten');
-    // Die JSON-Vorlage muss das Feld nennen, sonst kommt es nie zurück.
-    expect(SYSTEM_PROMPT).toContain('"ort"');
+    expect(FELDER('voll')).toContain('nie raten');
+    expect(FELDER('erfassen')).toContain('"ort"');
   });
 });
 
@@ -927,8 +839,7 @@ describe('mehrtägige Termine im Aktions-Block', () => {
   });
 
   it('der Prompt verlangt das Ende im Feld statt in der Notiz', () => {
-    expect(SYSTEM_PROMPT).toContain('enddatum');
-    expect(SYSTEM_PROMPT).toContain('NICHT in die Notiz');
+    expect(FELDER('voll')).toContain('Letzter Tag EINSCHLIESSLICH');
   });
 });
 
@@ -942,62 +853,6 @@ describe('terminDatum', () => {
   it('zeigt EIN Datum, wenn es nur einen Tag gibt', () => {
     expect(terminDatum({ datum: '2026-08-03' }, fmt)).toBe('03.08.');
     expect(terminDatum({ datum: '2026-08-03', enddatum: '2026-08-03' }, fmt)).toBe('03.08.');
-  });
-});
-
-describe('HTTP 400 ist kein Anmelde-Fehler', () => {
-  const koerper = (o: unknown) => JSON.stringify({ error: o });
-
-  it('liest Googles Fehler-Körper', () => {
-    const g = parseGeminiFehler(
-      koerper({ code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] }),
-    );
-    expect(g.reason).toBe('API_KEY_INVALID');
-    expect(g.status).toBe('INVALID_ARGUMENT');
-    expect(g.message).toContain('API key not valid');
-  });
-
-  it('bleibt bei Unsinn im Körper einfach leer', () => {
-    expect(parseGeminiFehler('')).toEqual({});
-    expect(parseGeminiFehler('<html>502</html>')).toEqual({});
-    expect(parseGeminiFehler('{"nichts":1}')).toEqual({});
-  });
-
-  it('nennt den Schlüssel NUR, wenn Google ihn wirklich meint', () => {
-    expect(istSchluesselFehler(401)).toBe(true);
-    expect(istSchluesselFehler(403)).toBe(true);
-    expect(istSchluesselFehler(400, { reason: 'API_KEY_INVALID' })).toBe(true);
-    expect(istSchluesselFehler(400, { status: 'PERMISSION_DENIED' })).toBe(true);
-    expect(istSchluesselFehler(400, { message: 'API key not valid' })).toBe(true);
-    // Ein Formfehler der ANFRAGE — genau der Fall, der bis v1.67 als
-    // „dein Schlüssel wurde abgelehnt" gemeldet wurde.
-    expect(istSchluesselFehler(400, { status: 'INVALID_ARGUMENT', message: 'Unknown name "enddatum" at ...' })).toBe(false);
-    expect(istSchluesselFehler(400)).toBe(false);
-    expect(istSchluesselFehler(429)).toBe(false);
-  });
-
-  it('sagt bei einem Formfehler, dass es NICHT an der Einrichtung liegt', () => {
-    const m = describeError(400, { status: 'INVALID_ARGUMENT', message: 'Invalid JSON payload received.' });
-    expect(m).toContain('Gemini hat die Anfrage abgelehnt');
-    expect(m).toContain('Invalid JSON payload received.');
-    // ⚠️ Das Wort darf NICHT vorkommen: `betrifftSchluessel` böte sonst den
-    // Weg zum Portal an — ein falscher Rat.
-    expect(m).not.toContain('Schlüssel');
-  });
-
-  it('kürzt eine ausufernde Google-Meldung, ohne sie zu verfälschen', () => {
-    const lang = 'x'.repeat(400);
-    const m = describeError(400, { message: lang });
-    // Der zitierte Teil ist gedeckelt (160), der Rahmensatz bleibt ganz.
-    const zitat = m.slice(m.indexOf('(') + 1, m.indexOf(')'));
-    expect(zitat.length).toBeLessThanOrEqual(160);
-    expect(zitat.endsWith('…')).toBe(true);
-    expect(m).toContain('Gemini hat die Anfrage abgelehnt');
-  });
-
-  it('meldet den abgelehnten Schlüssel weiterhin klar', () => {
-    expect(describeError(400, { reason: 'API_KEY_INVALID' })).toContain('Schlüssel wurde abgelehnt');
-    expect(describeError(403)).toContain('Schlüssel wurde abgelehnt');
   });
 });
 
@@ -1088,39 +943,158 @@ describe('Der Kalender-Blick des Assistenten', () => {
   });
 });
 
-describe('Die Denk-Signatur der Werkzeug-Runde', () => {
-  // Gemini 3 hängt sie an den `functionCall`-TEIL und verlangt sie unverändert
-  // zurück. Ging sie verloren, antwortete Google mit 400 — und die App meldete
-  // bis v1.68 „der Schlüssel wurde abgelehnt", obwohl der Schlüssel in Ordnung
-  // war. Es traf nur Wege MIT Werkzeugen (Zeile, Chat), nie den Braindump.
-  const antwort = (parts: unknown[]) => ({ candidates: [{ content: { parts } }] });
+describe('mitlesen', () => {
+  it('verbirgt nur den Aktions-Block, nicht jeden Code', () => {
+    expect(mitlesen('So geht es:\n```\nls -la\n```\nFertig.')).toContain('Fertig.');
+    expect(mitlesen('Gern.\n\n```stoa-aktionen\n{"auf')).toBe('Gern.');
+  });
+});
 
-  it('liest die Signatur vom TEIL, nicht aus dem Aufruf', () => {
-    const calls = extractCalls(
-      antwort([{ functionCall: { name: 'aufgaben_suchen', args: { begriff: 'reifen' } }, thoughtSignature: 'SIG-1' }]),
-    );
-    expect(calls).toHaveLength(1);
-    expect(calls[0].name).toBe('aufgaben_suchen');
-    expect(calls[0].thoughtSignature).toBe('SIG-1');
+describe('Änderungen: Wiederholung, Notiz, Schritte, entfernen', () => {
+  it('liest sie, führt doppelte Kürzel zusammen und beschreibt sie', () => {
+    const a = leseVorschlag({
+      aenderungen: [
+        { handle: '[abc123]', schritte: ['Kleber'], notiz: 'Baumarkt' },
+        { handle: 'abc123', schritte: ['Pinsel'], wiederholung: 'weekly', notiz: 'Bis 18 Uhr' },
+        { handle: 'def456', entfernen: ['wartet_auf', 'wiederholung'] },
+        { handle: 'nichts' },
+      ],
+    })!;
+    expect(a.aenderungen).toHaveLength(2);
+    expect(a.aenderungen[0]).toMatchObject({ handle: 'abc123', schritte: ['Kleber', 'Pinsel'], notiz: 'Baumarkt\nBis 18 Uhr', wiederholung: 'weekly' });
+    expect(a.aenderungen[1]).toMatchObject({ wartet_auf: null, wiederholung: null });
+    const wort = describeAenderung(a.aenderungen[0], (d) => d);
+    expect(wort).toContain('Wöchentlich');
+    expect(wort).toContain('2 Schritte: Kleber, Pinsel');
+    expect(wort).toContain('Notiz: Baumarkt');
+    expect(describeAenderung(a.aenderungen[1], (d) => d)).toContain('nicht mehr wiederholen');
+  });
+});
+
+describe('Kontexte für den Chat', () => {
+  it('ganztägige Termine: örtliche Tage für die Such-Links, der letzte Tag ist der letzte', () => {
+    const ctx = buildEventContext({ title: 'Rom', start: new Date(2026, 7, 3), end: new Date(2026, 7, 6), allDay: true, location: null, notes: null } as Parameters<typeof buildEventContext>[0]);
+    expect(ctx).toContain('Check-in-Datum (ISO): 2026-08-03');
+    expect(ctx).toContain('Check-out-Datum (ISO): 2026-08-05');
+    expect(ctx).toContain('Beginn: Mo');
+    expect(ctx).toContain('Ende: Mi');
   });
 
-  it('kommt ohne Signatur klar — ältere Modelle schicken keine', () => {
-    const calls = extractCalls(antwort([{ functionCall: { name: 'liste_inhalt', args: {} } }]));
-    expect(calls[0].thoughtSignature).toBeUndefined();
+  it('eine verknüpfte Aufgabe trägt ihr Kürzel — sonst kann „zerleg das“ nur Neues anlegen', () => {
+    const t = { id: 'aaaaaaaa111111', title: 'Umzug', note: null, dueDate: null, dueTime: null, rrule: null, subtasks: [], tags: [] } as unknown as Task;
+    expect(buildTaskContext(t)).toContain('[111111]');
+  });
+});
+
+describe('askAssistant — eine Antwort von Anfang bis Ende', () => {
+  const t = (id: string, title: string) =>
+    ({ id, listId: 'default', title, note: null, dueDate: null, dueTime: null, rrule: null, flagged: false, eventId: null, completedAt: null, notificationId: null, tags: [], subtasks: [], createdAt: '', sort: 1 }) as Task;
+  const toolData: ToolData = {
+    today: '2026-07-27',
+    tasks: [t('xxxxabc123', 'Zahnarzt')],
+    lists: [{ id: 'default', name: 'Erinnerungen' }] as ToolData['lists'],
+    notes: [{ id: 'n', body: 'Gästeliste\nAnna, Papa', deletedAt: null }] as ToolData['notes'],
+  };
+  const [A, B] = MODEL_CHAIN;
+  const frag = (opts: Parameters<typeof askAssistant>[4] = {}) => askAssistant('k', [msg('user', 'Verschieb den Zahnarzt', '1')], 'Überblick', null, { toolData, ...opts });
+
+  beforeEach(() => vergissModelle());
+  afterAll(() => setzeFetch(null));
+
+  it('Text und Karte kommen getrennt an und landen in EINER Nachricht', async () => {
+    google({ [A]: [{ teile: [text('Passt.'), ruf('vorschlagen', { aenderungen: [{ handle: 'abc123', datum: '2026-07-29' }] })] }] });
+    const { clean, actions } = extractActions(await frag());
+    expect(clean).toBe('Passt.');
+    expect(actions?.aenderungen).toEqual([{ handle: 'abc123', datum: '2026-07-29' }]);
   });
 
-  it('nimmt eine leere Signatur NICHT auf — sie zurückzuschicken wäre schlimmer als keine', () => {
-    const calls = extractCalls(antwort([{ functionCall: { name: 'liste_inhalt', args: {} }, thoughtSignature: '' }]));
-    expect(calls[0].thoughtSignature).toBeUndefined();
+  it('schlägt nach und schickt Kennung, Signatur und Ergebnis zurück', async () => {
+    const teil = ruf('notiz_lesen', { titel: 'Gästeliste' }, { thoughtSignature: 'SIG' });
+    const an = google({ [A]: [{ teile: [text('Ich sehe nach …'), teil] }, { teile: [text('Anna und Papa.')] }] });
+    let gezeigt = '';
+    expect(await frag({ onDelta: (d) => (gezeigt += d), onNeu: () => (gezeigt = '') })).toBe('Anna und Papa.');
+    expect(gezeigt).toBe('Anna und Papa.');
+    const [modellzug, antwort] = an[1].body.contents.slice(-2);
+    expect(modellzug).toEqual({ role: 'model', parts: [text('Ich sehe nach …'), teil] });
+    expect(antwort.parts[0].functionResponse).toMatchObject({ id: 'id-notiz_lesen', name: 'notiz_lesen', response: { result: expect.stringContaining('Anna, Papa') } });
   });
 
-  it('hält mehrere Aufrufe samt eigener Signatur auseinander', () => {
-    const calls = extractCalls(
-      antwort([
-        { functionCall: { name: 'aufgaben_suchen', args: { begriff: 'a' } }, thoughtSignature: 'SIG-A' },
-        { functionCall: { name: 'notiz_lesen', args: { titel: 'b' } }, thoughtSignature: 'SIG-B' },
-      ]),
-    );
-    expect(calls.map((c) => c.thoughtSignature)).toEqual(['SIG-A', 'SIG-B']);
+  it('ein erfundenes Kürzel geht EINMAL zurück, die berichtigte Karte gilt', async () => {
+    const karte = (handle: string) => ({ teile: [ruf('vorschlagen', { aenderungen: [{ handle, erledigt: true }] })] });
+    const an = google({ [A]: [karte('zzz999'), karte('abc123')] });
+    expect(extractActions(await frag()).actions?.aenderungen).toEqual([{ handle: 'abc123', erledigt: true }]);
+    expect(JSON.stringify(an[1].body.contents.at(-1))).toContain('zzz999');
+  });
+
+  it('fragt das Modell stattdessen nach, bleibt nichts Unbekanntes auf der Karte', async () => {
+    google({
+      [A]: [
+        { teile: [ruf('vorschlagen', { aenderungen: [{ handle: 'zzz999', erledigt: true }], notizen: ['Merken'] })] },
+        { teile: [text('Welche Aufgabe meinst du?')] },
+      ],
+    });
+    const { clean, actions } = extractActions(await frag());
+    expect(clean).toBe('Welche Aufgabe meinst du?');
+    expect(actions?.aenderungen).toEqual([]);
+    expect(actions?.notizen).toEqual(['Merken']);
+  });
+
+  it('die Woche braucht einen Text — kommt nur die Karte, wird er nachgefordert', async () => {
+    const plan = () => ({ [A]: [{ teile: [ruf('vorschlagen', { notizen: ['x'] })] }, { teile: [text('Mittwoch wird eng.')] }] });
+    google(plan());
+    expect(extractActions(await frag({ textNoetig: true }))).toMatchObject({ clean: 'Mittwoch wird eng.', actions: { notizen: ['x'] } });
+    google(plan());
+    expect(extractActions(await frag())).toMatchObject({ clean: '', actions: { notizen: ['x'] } });
+  });
+
+  it('scheitert die Nachbesserung, bleibt, was schon da war', async () => {
+    google({ [A]: [{ teile: [text('Zwei Dinge.'), ruf('vorschlagen', { aenderungen: [{ handle: 'zzz999', erledigt: true }], notizen: ['Merken'] })] }] }, { status: 400, fehler: { status: 'FAILED_PRECONDITION' } });
+    expect(extractActions(await frag())).toMatchObject({ clean: 'Zwei Dinge.', actions: { aenderungen: [], notizen: ['Merken'] } });
+  });
+
+  it('versteht ein anderes Modell die Signaturen nicht, bekommt es das Nachgesehene als Text', async () => {
+    const an = google({
+      [A]: [{ teile: [ruf('notiz_lesen', { titel: 'Gästeliste' }, { thoughtSignature: 'SIG' })] }, { status: 503 }],
+      [B]: [{ status: 400, fehler: { message: 'Thought signature is not valid.' } }, { teile: [text('Anna und Papa.')] }],
+    }, { status: 503 });
+    expect(await frag()).toBe('Anna und Papa.');
+    expect(JSON.stringify(an.at(-1)?.body.contents.at(-1))).toContain('Du hast schon nachgesehen');
+  });
+
+  it('gräbt nicht ewig: nach den Runden gibt es nur noch Antwort oder Vorschlag', async () => {
+    const suche = { teile: [ruf('liste_inhalt', { name: 'Erinnerungen' })] };
+    const an = google({ [A]: [...Array.from({ length: MAX_TOOL_ROUNDS }, () => suche), { teile: [text('Fertig.')] }] });
+    expect(await frag()).toBe('Fertig.');
+    expect(JSON.stringify(an.at(-1)?.body.toolConfig)).toContain('"allowedFunctionNames":["vorschlagen"]');
+  });
+
+  it('eine Checkliste ohne offene Notiz wird eine Notiz statt zu verschwinden', async () => {
+    const plan = () => ({ [A]: [{ teile: [ruf('vorschlagen', { checkliste: ['Zelt', 'Lampe'] })] }] });
+    google(plan());
+    expect(extractActions(await frag()).actions?.notizen).toEqual(['Checkliste\n- [ ] Zelt\n- [ ] Lampe']);
+    google(plan());
+    expect(extractActions(await frag({ mitCheckliste: true })).actions?.checkliste).toEqual(['Zelt', 'Lampe']);
+  });
+
+  it('eine am Längenlimit gekappte Antwort sagt das dazu', async () => {
+    google({ [A]: [{ teile: [text('Sehr lang')], ende: 'MAX_TOKENS' }] });
+    expect(await frag()).toContain('hier abgebrochen');
+  });
+
+  it('pruefeVorschlag nennt unbekannte Listen, außer sie entstehen gerade', () => {
+    const roh = { aufgaben: [{ titel: 'A', liste: 'Garten' }] };
+    const pruefe = (r: object) => pruefeVorschlag(r, leseVorschlag(r), { tasks: [], lists: [{ name: 'Erinnerungen' }] });
+    expect(pruefe(roh)[0]).toContain('„Garten“');
+    expect(pruefe({ ...roh, listen: [{ name: 'Garten' }] })).toEqual([]);
+    expect(pruefe({ termine: [{ titel: 'Kino' }], notizen: ['x'] })[0]).toContain('Kino');
+  });
+
+  it('Erfassen: unlesbar → ein strengerer Versuch, dann die Antwort zeigen', async () => {
+    const an = google({ [A]: [{ teile: [text('Klar!')] }, { teile: [text('{"aufgaben":[{"titel":"Milch"}]}')] }] });
+    expect((await erfasse('k', 'milch', null, { listen: ['Einkauf'] })).actions?.aufgaben[0].titel).toBe('Milch');
+    expect(JSON.stringify(an[0].body)).not.toContain('WICHTIG: Deine letzte');
+    expect(JSON.stringify(an[1].body)).toContain('WICHTIG: Deine letzte');
+    google({ [A]: [{ teile: [text('Hm.')] }, { teile: [text('Weiß nicht.')] }] });
+    expect(await erfasse('k', 'milch', null, { listen: [] })).toEqual({ actions: null, antwort: 'Weiß nicht.' });
   });
 });

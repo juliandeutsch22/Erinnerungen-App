@@ -22,7 +22,7 @@ import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { Type } from '@/components/Type';
 import type { Task } from '@/data/types';
-import { type AssistantAction, describeAenderung, describeExtras, describeSchritte, terminUnter, resolveTaskHandle } from '@/lib/assistant';
+import { type AssistantAction, describeAenderung, describeExtras, describeSchritte, mitlesen, terminUnter, resolveTaskHandle } from '@/lib/assistant';
 import type { AssistantRun } from '@/lib/assistantRun';
 import { formatDueDate } from '@/lib/dates';
 import { warteText, type AssistentGrund } from '@/lib/inputRoute';
@@ -121,7 +121,7 @@ export function OmniResult({
           {/* Sobald Worte eintreffen, treten sie an die Stelle des Hinweises —
               dieselbe Wartezeit fühlt sich dann viel kürzer an. */}
           <Type variant="caption" tone="text3" numberOfLines={3} style={{ flex: 1 }}>
-            {run.stream.split('```')[0].trim() || warteText(grund)}
+            {mitlesen(run.stream).trim() || warteText(grund)}
           </Type>
           {schliessen}
         </View>
@@ -163,8 +163,8 @@ export function OmniResult({
                   const aus = deselected.has(z.key);
                   const inhalt = (
                     <>
-                      <Type variant="body" numberOfLines={1}>{z.titel}</Type>
-                      {z.unter && <Type variant="caption" tone="text3" numberOfLines={1} tabular>{z.unter}</Type>}
+                      <Type variant="body" numberOfLines={2}>{z.titel}</Type>
+                      {z.unter && <Type variant="caption" tone="text3" numberOfLines={4} tabular>{z.unter}</Type>}
                     </>
                   );
                   return (

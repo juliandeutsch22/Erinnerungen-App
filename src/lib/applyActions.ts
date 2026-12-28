@@ -218,6 +218,18 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
       patch.waitingFor = c.wartet_auf;
     }
     if (c.person !== undefined) patch.personId = await resolvePerson(c.person);
+    if (c.wiederholung === null) {
+      patch.rrule = null;
+      patch.rruleUntil = null;
+    } else if (c.wiederholung) {
+      patch.rrule = c.wiederholung;
+      // Ohne Datum liefe die Wiederholung nie an.
+      const datum = patch.dueDate === undefined ? t.dueDate : patch.dueDate;
+      if (!datum) patch.dueDate = actionDueDate({ wiederholung: c.wiederholung }, deps.today);
+    }
+    // Notiz und Schritte kommen dazu — überschrieben wird nichts.
+    if (c.notiz) patch.note = t.note?.trim() ? `${t.note.trimEnd()}\n${c.notiz}` : c.notiz;
+    if (c.schritte) patch.subtasks = [...t.subtasks, ...subtasksFromSchritte(c.schritte)];
     // Was ein neues Datum mit verändert (Lebensspanne), muss ins „vorher“.
     patch = mitNeuemDatum(t, patch);
     if (Object.keys(patch).length > 0) {

@@ -6,7 +6,7 @@
 // Der Termin-Kontext steckt als Snapshot im Chat und wandert in die
 // System-Instruction; Notiz/Aufgabe werden live mitgelesen.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowUp, CalendarDays, Check, ChevronLeft, Link2, NotebookPen, Pencil, Sparkles, Trash2 } from 'lucide-react-native';
+import { ArrowUp, CalendarDays, Check, ChevronLeft, Link2, NotebookPen, Pencil, Sparkles, Square, Trash2 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -30,20 +30,19 @@ import { Type } from '@/components/Type';
 import { Verweise } from '@/components/Verweise';
 import * as Clipboard from 'expo-clipboard';
 
-import { useDeviceEvents, useTermin } from '@/data/calendarQueries';
+import { useAssistentWissen } from '@/data/assistentWissen';
+import { useTermin } from '@/data/calendarQueries';
 import { getChatRepository, getNoteRepository } from '@/data/index';
-import { usePeople } from '@/data/personQueries';
 import { useAppendMessage, useChatMessages, useChats, useDeleteChat, useUpdateChat } from '@/data/chatQueries';
 import { useCreateNote, useNotes, useUpdateNote } from '@/data/noteQueries';
-import { useLists, useTasks } from '@/data/queries';
+import { useTasks } from '@/data/queries';
 import type { Chat, ChatMessage, Task } from '@/data/types';
 import { melde, rememberUndo } from '@/lib/undo';
 import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
-import { askAssistant, type AssistantAction, buildAppContext, buildEventContext, buildNoteContext, buildTaskContext, type ChatLink, describeAenderung, describeExtras, describeSchritte, extractActions, generateChatTitle, terminUnter, promptChips, resolveTaskHandle, type ToolData } from '@/lib/assistant';
-import { runKeyForChat, useAssistantRuns } from '@/lib/assistantRun';
-import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
+import { askAssistant, type AssistantAction, buildEventContext, buildNoteContext, buildTaskContext, type ChatLink, describeAenderung, describeExtras, describeSchritte, extractActions, generateChatTitle, mitlesen, terminUnter, promptChips, resolveTaskHandle } from '@/lib/assistant';
+import { runKeyForChat, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
+import { formatDueDate, toDateStr } from '@/lib/dates';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline, SPALTE } from '@/theme/layout';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
@@ -334,19 +333,12 @@ function ChatInhalt() {
   // der Assistent arbeitet immer mit dem aktuellen Inhalt.
   const { data: notes } = useNotes();
   const { data: tasks } = useTasks();
-  const { data: lists } = useLists();
-  const { data: people } = usePeople();
 
-  // App-Schnappschuss (abschaltbar in den Einstellungen): Termine der
-  // nächsten ~5 Wochen + offene Aufgaben + Listen + Notiz-Titel. Das Journal
-  // bleibt bewusst außen vor.
+  // Überblick und Nachschlagen (abschaltbar in den Einstellungen). Die
+  // Abendbetrachtung bleibt bewusst außen vor.
   const assistantContextEnabled = useSettings((s) => s.assistantContextEnabled);
-  const [calGranted, setCalGranted] = useState(false);
-  useEffect(() => {
-    void hasCalendarPermission().then(setCalGranted);
-  }, []);
+  const ladeWissen = useAssistentWissen();
   const today = useToday();
-  const { data: events } = useDeviceEvents(today, addDays(today, 35), calGranted && assistantContextEnabled);
   const linkedNote = chat?.noteId ? (notes ?? []).find((n) => n.id === chat.noteId) : undefined;
   const linkedTask = chat?.taskId ? (tasks ?? []).find((t) => t.id === chat.taskId) : undefined;
   // Alles, woran der Chat hängt, liest mit — nicht nur das Erste davon.
@@ -364,7 +356,10 @@ function ChatInhalt() {
   const [renameSheet, setRenameSheet] = useState(false);
   const runKey = runKeyForChat(String(id ?? ''));
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Zwei Quellen: das Übernehmen scheitert hier, die Anfrage im Lauf — der
+  // überlebt das Verlassen des Chats, seine Meldung also auch.
+  const [eigenerFehler, setError] = useState<string | null>(null);
+  const [angehalten, setAngehalten] = useState(false);
   // Dauerhaft und im Konto: sonst böte die Karte nach dem Neuladen an, alles
   // ein zweites Mal anzulegen.
   const antworten = useSettings((s) => s.antwortStand);
@@ -374,6 +369,12 @@ function ChatInhalt() {
   const updateNote = useUpdateNote();
   const scrollRef = useRef<ScrollView>(null);
   const listHeight = useRef(0);
+  // Wer nach oben gescrollt hat, um nachzulesen, wird vom Mitlaufen nicht
+  // wieder nach unten gerissen.
+  const amEnde = useRef(true);
+  const ansEnde = (animated: boolean) => {
+    if (amEnde.current) scrollRef.current?.scrollToEnd({ animated });
+  };
 
   // Nachrichten aus dem GELADENEN Verlauf treten NICHT auf — nur neue, die
   // während der Sitzung dazukommen. Merke die IDs, sobald der Verlauf zum
@@ -387,11 +388,9 @@ function ChatInhalt() {
   // Streaming: der wachsende Antwort-Text. Er bleibt sichtbar, bis die
   // persistierte Nachricht im Verlauf angekommen ist — sonst blinkt der Übergang.
   const run = useAssistantRuns((st) => st.runs[runKey]);
-  const beginRun = useAssistantRuns((st) => st.begin);
-  const deltaRun = useAssistantRuns((st) => st.delta);
-  const failRun = useAssistantRuns((st) => st.fail);
   const clearRun = useAssistantRuns((st) => st.clear);
   const pending = run?.status === 'running';
+  const error = eigenerFehler ?? run?.error ?? null;
   const streamText = pending && run.stream.length > 0 ? run.stream : null;
   // Sobald der Nutzer selbst umbenennt, hält der Auto-Titel für immer still.
   const userRenamedRef = useRef(false);
@@ -464,37 +463,28 @@ function ChatInhalt() {
   const requestAnswer = async (history: ChatMessage[]) => {
     if (!id) return;
     setError(null);
-    beginRun(runKey, chat?.title ?? 'Chat');
+    setAngehalten(false);
+    amEnde.current = true;
+    const lauf = starteLauf(runKey, chat?.title ?? 'Chat');
     try {
-      const appContext = assistantContextEnabled
-        ? buildAppContext({
-            events: events ?? [],
-            tasks: tasks ?? [],
-            lists: lists ?? [],
-            notes: notes ?? [],
-            people: people ?? [],
-            today,
-            calendarDenied: !calGranted,
-          })
-        : null;
-      const combined = [effectiveContext, appContext].filter(Boolean).join('\n\n') || null;
-      // Werkzeuge hängen am SELBEN Schalter wie der Überblick: Wer „App-Überblick
+      // Überblick und Nachschlagen hängen an EINEM Schalter: Wer „App-Überblick
       // aus" wählt, will nicht, dass der Assistent stattdessen nachschlägt.
-      const toolData: ToolData | null = assistantContextEnabled
-        ? { tasks: tasks ?? [], lists: lists ?? [], notes: notes ?? [], today }
-        : null;
-      const answer = await askAssistant(apiKey, history, combined, memory, {
-        toolData,
+      const wissen = assistantContextEnabled ? await ladeWissen() : null;
+      const answer = await askAssistant(apiKey, history, [wissen?.kontext, effectiveContext].filter(Boolean).join('\n\n') || null, memory, {
+        toolData: wissen?.toolData,
+        aenderbar: linkedTask ? [linkedTask] : [],
+        mitCheckliste: !!linkedNote,
+        uebernommen: (mid) => !!antworten[mid]?.uebernommen,
+        denken: 'medium',
+        signal: lauf.signal,
+        onNeu: lauf.neu,
         onDelta: (delta) => {
-          deltaRun(runKey, delta);
-          scrollRef.current?.scrollToEnd({ animated: false });
+          lauf.delta(delta);
+          ansEnde(false);
         },
       });
-      const saved = await appendMessage.mutateAsync({ chatId: id, role: 'assistant', content: answer });
-      clearOnMessageId.current = saved.id;
-      // Die Antwort ist gespeichert — der Lauf hat seinen Zweck erfuellt und
-      // wird abgeraeumt, damit kein Geister-Hinweis stehen bleibt.
-      clearRun(runKey);
+      if (!lauf.gilt()) return;
+      await sichere(answer);
       hapticSuccess();
 
       // Auto-Titel nach dem ERSTEN Austausch — es sei denn, der Nutzer hat schon
@@ -506,16 +496,39 @@ function ChatInhalt() {
         });
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Unbekannter Fehler.';
-      failRun(runKey, msg);
-      setError(msg);
+      lauf.fail(e);
     }
+  };
+
+  /** Die Antwort ablegen und den Lauf wegräumen — in dieser Reihenfolge, sonst
+   *  blitzt zwischen beidem ein leerer Verlauf auf. */
+  const sichert = useRef(false);
+  const sichere = async (content: string) => {
+    sichert.current = true;
+    try {
+      const saved = await appendMessage.mutateAsync({ chatId: id, role: 'assistant', content });
+      clearOnMessageId.current = saved.id;
+      clearRun(runKey);
+    } finally {
+      sichert.current = false;
+    }
+  };
+
+  /** Anhalten: was schon dasteht, bleibt stehen. */
+  const halteAn = async () => {
+    // Im letzten Moment getippt: die ganze Antwort wird schon abgelegt.
+    if (sichert.current) return;
+    hapticSelect();
+    const bisher = mitlesen(useAssistantRuns.getState().runs[runKey]?.stream ?? '').trim();
+    clearRun(runKey);
+    if (bisher) await sichere(`${bisher}\n\n*Angehalten.*`);
+    else setAngehalten(true);
   };
 
   // Mitten in der Antwort geschlossen oder neu geladen: die Frage ist
   // gespeichert, der Lauf dahin. Ohne Angebot bliebe sie für immer stehen.
   const letzte = messages?.[messages.length - 1];
-  const unbeantwortet = !pending && apiKey.length > 0 && letzte?.role === 'user' && !isNewMessage(letzte.id);
+  const unbeantwortet = !pending && !angehalten && apiKey.length > 0 && letzte?.role === 'user' && !isNewMessage(letzte.id);
 
   /** Erneut versuchen: der Verlauf endet bereits mit der Nutzer-Nachricht. */
   const retry = () => {
@@ -538,7 +551,7 @@ function ChatInhalt() {
 
   // Bei neuen Nachrichten ans Ende scrollen.
   useEffect(() => {
-    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    const t = setTimeout(() => ansEnde(true), 80);
     return () => clearTimeout(t);
   }, [messages?.length, pending]);
 
@@ -587,6 +600,7 @@ function ChatInhalt() {
     await requestAnswer([...(messages ?? []), userMsg]);
   };
   const send = () => sendText(draft);
+  const kannSenden = draft.trim().length > 0 && apiKey.length > 0;
 
   // „Plane meinen Tag" & Co.: mitgegebene Frage einmalig automatisch senden.
   const autoAsked = useRef(false);
@@ -619,7 +633,7 @@ function ChatInhalt() {
   }, [messages]);
 
   // Während des Streamens den (noch unvollständigen) Aktions-Block verbergen.
-  const streamVisible = streamText !== null ? streamText.split('```')[0] : null;
+  const streamVisible = streamText !== null ? mitlesen(streamText) : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -687,6 +701,10 @@ function ChatInhalt() {
         {/* Verlauf */}
         <ScrollView
           ref={scrollRef}
+          scrollEventThrottle={32}
+          onScroll={({ nativeEvent: n }) => {
+            amEnde.current = n.contentOffset.y + n.layoutMeasurement.height > n.contentSize.height - 80;
+          }}
           keyboardShouldPersistTaps="handled"
           {...rollenKlapptZu}
           // Schrumpft die Fläche (Tastatur, wachsende Eingabezeile), ans Ende
@@ -822,9 +840,11 @@ function ChatInhalt() {
             </Appear>
           )}
           {pending && (streamVisible === null || streamVisible.length === 0) && <ThinkingDots />}
-          {(error || unbeantwortet) && (
+          {(error || angehalten || unbeantwortet) && (
             <View style={{ gap: Spacing.xs, paddingHorizontal: Spacing.sm }}>
-              <Type variant="caption" tone="danger">{error ?? 'Diese Frage blieb ohne Antwort — Stoa wurde vorher geschlossen.'}</Type>
+              <Type variant="caption" tone={error ? 'danger' : 'text3'}>
+                {error ?? (angehalten ? 'Angehalten.' : 'Diese Frage blieb ohne Antwort — Stoa wurde vorher geschlossen.')}
+              </Type>
               <PressableScale accessibilityLabel="Erneut versuchen" onPress={retry} style={{ alignSelf: 'flex-start' }}>
                 <Type variant="label" tone="teal">Erneut versuchen</Type>
               </PressableScale>
@@ -836,7 +856,7 @@ function ChatInhalt() {
           )}
         </ScrollView>
 
-        {/* Eingabe — bleibt während des Wartens tippbar, nur Senden pausiert. */}
+        {/* Eingabe — bleibt während des Wartens tippbar. */}
         <View
           style={{
             flexDirection: 'row',
@@ -885,20 +905,25 @@ function ChatInhalt() {
               onListeningChange={setDictating}
             />
           )}
+          {/* Während der Antwort wird aus Senden Anhalten — an derselben Stelle. */}
           <PressableScale
-            accessibilityLabel="Senden"
-            onPress={() => void send()}
-            disabled={draft.trim().length === 0 || pending || apiKey.length === 0}
+            accessibilityLabel={pending ? 'Antwort anhalten' : 'Senden'}
+            onPress={() => void (pending ? halteAn() : send())}
+            disabled={!pending && !kannSenden}
             style={{
               width: 40,
               height: 40,
               borderRadius: R.md,
-              backgroundColor: draft.trim().length > 0 && !pending && apiKey ? colors.fill : colors.bg3,
+              backgroundColor: pending || kannSenden ? colors.fill : colors.bg3,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <ArrowUp size={20} color={draft.trim().length > 0 && !pending && apiKey ? colors.auf : colors.text3} strokeWidth={2.4} />
+            {pending ? (
+              <Square size={14} color={colors.auf} fill={colors.auf} strokeWidth={2} />
+            ) : (
+              <ArrowUp size={20} color={kannSenden ? colors.auf : colors.text3} strokeWidth={2.4} />
+            )}
           </PressableScale>
         </View>
       </KeyboardAvoidingView>

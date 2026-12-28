@@ -34,8 +34,7 @@ export function weekReviewDue(today: string, hour: number): boolean {
 export function buildWeekPlanContext(today: string): string {
   const { label } = weekWindow(today);
   return (
-    `Heute ist ${parseDateStr(today).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${today}). ` +
-    `Der Nutzer bittet dich um einen Blick auf die kommende Woche (${label}). ` +
+    `Der Nutzer bittet dich um einen Blick auf die kommende Woche (${label}, ab ${today}). ` +
     'Sieh dir den App-Überblick an und schreibe HÖCHSTENS fünf kurze Beobachtungen — ' +
     'je eine Zeile, ohne Aufzählungszeichen-Wüste, in ruhigem Deutsch. ' +
     'Sag, wo es eng wird, was ohne Datum liegen geblieben ist, welche Projekt-Deadline näher ' +
@@ -44,10 +43,10 @@ export function buildWeekPlanContext(today: string): string {
     'WICHTIG: Zähle nichts aus und bewerte nicht. Keine Prozente, keine Quoten, kein „du hast ' +
     'nur …", kein Lob und kein Tadel. Es geht um das, was NÄCHSTE Woche nicht aufgeht — nicht ' +
     'darum, wie der Nutzer ist. Wenn die Woche ruhig aussieht, sag genau das in einem Satz. ' +
-    'Hänge dann den stoa-aktionen-Block an mit dem, was du konkret vorschlägst: ' +
-    '"aenderungen" für Verschiebungen bestehender Aufgaben (nur Handles aus dem Überblick), ' +
+    'Schreib zuerst diesen Text und rufe danach „vorschlagen“ auf, wenn du konkret etwas vorschlägst: ' +
+    '"aenderungen" für Verschiebungen bestehender Aufgaben (nur Kürzel aus dem Überblick), ' +
     '"aufgaben" nur für Dinge, die offensichtlich fehlen. ' +
-    'Schlage NICHTS vor, was du nicht begründet hast — jede Änderung im Block muss zu einer ' +
+    'Schlage NICHTS vor, was du nicht begründet hast — jede Änderung muss zu einer ' +
     'deiner Zeilen gehören. Erledigtes hakt der Nutzer selbst ab; schlage kein "erledigt" vor. ' +
     'Nichts in den Papierkorb ohne einen klaren Grund im Text.'
   );

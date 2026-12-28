@@ -25,17 +25,17 @@ import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
 import { BottomSheet } from '@/components/BottomSheet';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
+import { AnhaltenKnopf } from '@/components/AnhaltenKnopf';
 import { GlassButton } from '@/components/GlassButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { useLists } from '@/data/queries';
-import type { ChatMessage } from '@/data/types';
-import { type AssistantAction, askAssistant, buildBraindumpContext, describeExtras, describeSchritte, extractActions, hasCapturableActions, terminUnter } from '@/lib/assistant';
+import { type AssistantAction, describeExtras, describeSchritte, erfasse, terminUnter } from '@/lib/assistant';
 import { melde, rememberUndo } from '@/lib/undo';
 import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
-import { RUN_QUICKVOICE, useAssistantRuns } from '@/lib/assistantRun';
-import { formatDueDate, parseDateStr } from '@/lib/dates';
+import { RUN_QUICKVOICE, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
+import { formatDueDate } from '@/lib/dates';
 import { useDictation } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
@@ -87,7 +87,6 @@ export function QuickVoiceView({
   phase,
   interim,
   transcript,
-  stream = '',
   actions,
   deselected,
   error,
@@ -99,6 +98,8 @@ export function QuickVoiceView({
   onEditItem,
   onSpeakAgain,
   onSpeakFresh,
+  onAnhalten,
+  onNochmal,
   onOpenSettings,
   onOpenCalendar,
   onSchluesselWeg,
@@ -106,8 +107,6 @@ export function QuickVoiceView({
   phase: QuickVoicePhase;
   interim: string;
   transcript: string;
-  /** Laufende Assistenten-Antwort (Streaming) — macht das Warten lebendig. */
-  stream?: string;
   actions: AssistantAction | null;
   deselected: Set<string>;
   error: string | null;
@@ -124,6 +123,10 @@ export function QuickVoiceView({
   onSpeakAgain?: () => void;
   /** Neu — verwirft das Erkannte und hört frisch zu. */
   onSpeakFresh?: () => void;
+  /** Die laufende Anfrage abbrechen. */
+  onAnhalten?: () => void;
+  /** Dasselbe Gesagte noch einmal sortieren lassen. */
+  onNochmal?: () => void;
   onOpenSettings?: () => void;
   onOpenCalendar?: () => void;
   /** Das Sheet schließen, bevor der Schlüssel-Weg woandershin führt — ein
@@ -166,22 +169,16 @@ export function QuickVoiceView({
   }
 
   if (phase === 'thinking') {
-    // Sobald der Assistent zu schreiben beginnt, treten seine Worte an die
-    // Stelle des Gehörten — dieselbe Wartezeit fühlt sich viel kürzer an.
-    const leading = stream.split('```')[0].trim();
     return (
       <View style={{ gap: Spacing.md, paddingVertical: Spacing.lg, alignItems: 'center' }}>
         <MicOrb active={false} label="Assistent denkt nach" />
         <Type variant="eyebrow" tone="text3">Einen Moment</Type>
-        {leading.length > 0 ? (
-          <Type variant="body" tone="text" style={{ textAlign: 'center' }}>{leading}</Type>
-        ) : (
-          transcript.trim().length > 0 && (
-            <Type variant="body" tone="text2" style={{ textAlign: 'center' }}>
-              „{transcript.trim()}"
-            </Type>
-          )
+        {transcript.trim().length > 0 && (
+          <Type variant="body" tone="text2" style={{ textAlign: 'center' }}>
+            „{transcript.trim()}"
+          </Type>
         )}
+        {onAnhalten && <AnhaltenKnopf onAnhalten={onAnhalten} />}
       </View>
     );
   }
@@ -213,10 +210,25 @@ export function QuickVoiceView({
         <Type variant="caption" tone="danger">{error ?? 'Das hat nicht geklappt.'}</Type>
         {/* Beim Schlüssel hilft „noch einmal sprechen" nicht — nur der Weg dorthin. */}
         {betrifftSchluessel(error) && <SchluesselWeg onWeg={onSchluesselWeg} />}
-        <GlassButton accessibilityLabel="Noch einmal sprechen" onPress={onSpeakAgain}>
-          <Mic size={17} color={colors.auf} strokeWidth={2.2} />
-          <Type variant="label" tone="auf">Noch einmal sprechen</Type>
-        </GlassButton>
+        {/* Das Gesagte ist noch da — es muss niemand zweimal sprechen, nur weil
+            das Netz gerade weg war. */}
+        {transcript.trim().length > 0 && (
+          <>
+            <Type variant="body" tone="text2">„{transcript.trim()}"</Type>
+            <GlassButton accessibilityLabel="Erneut sortieren" onPress={onNochmal}>
+              <RotateCcw size={16} color={colors.auf} strokeWidth={2.2} />
+              <Type variant="label" tone="auf">Erneut versuchen</Type>
+            </GlassButton>
+          </>
+        )}
+        <PressableScale
+          accessibilityLabel="Weiter sprechen"
+          onPress={onSpeakAgain}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'center' }}
+        >
+          <Mic size={15} color={colors.teal} strokeWidth={2} />
+          <Type variant="label" tone="teal">Weiter sprechen</Type>
+        </PressableScale>
       </View>
     );
   }
@@ -349,13 +361,10 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
   // Der Lauf lebt im Store, nicht im Sheet — schließt man das Sheet, während
   // der Assistent sortiert, läuft er weiter und liegt beim Öffnen fertig da.
   const run = useAssistantRuns((s) => s.runs[RUN_QUICKVOICE]);
-  const beginRun = useAssistantRuns((s) => s.begin);
-  const deltaRun = useAssistantRuns((s) => s.delta);
   const finishRun = useAssistantRuns((s) => s.finish);
   const failRun = useAssistantRuns((s) => s.fail);
   const clearRun = useAssistantRuns((s) => s.clear);
   const actions = run?.status === 'done' ? run.actions : null;
-  const stream = run?.stream ?? '';
   const error = (run?.status === 'error' ? run.error : null) ?? localError;
 
   const interimRef = useRef('');
@@ -370,44 +379,20 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
     },
   });
 
-  const dateLabel = `${parseDateStr(today).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${today})`;
-
   const sort = async (dump: string) => {
     setPhase('thinking');
     setLocalError(null);
-    beginRun(RUN_QUICKVOICE, 'Diktat', dump);
+    const lauf = starteLauf(RUN_QUICKVOICE, 'Diktat', dump);
     try {
-      const listNames = (lists ?? []).filter((l) => !l.deletedAt).map((l) => l.name);
-      const msg: ChatMessage = { id: 'qv', chatId: 'qv', role: 'user', content: dump, createdAt: new Date().toISOString() };
-      const answer = await askAssistant(apiKey, [msg], buildBraindumpContext(dateLabel, false, listNames), memory, {
-        // Wie im Braindump: kurzer Prompt, verbindlicher JSON-Block, kleines
-        // Modell zuerst. Bilder gibt es hier bewusst nicht — man fotografiert
-        // nicht, während man spricht.
-        mode: 'erfassen',
-        json: true,
-        onDelta: (delta) => deltaRun(RUN_QUICKVOICE, delta),
+      const { actions: vorschlaege, antwort } = await erfasse(apiKey, dump, memory, {
+        listen: (lists ?? []).map((l) => l.name),
+        signal: lauf.signal,
       });
-      let parsed = extractActions(answer).actions;
-      // „aenderungen" kann hier niemand anwenden (kein App-Überblick, keine
-      // Handles) — ein Block, der NUR daraus besteht, zählt als leer, sonst
-      // stünde da eine Vorschlagskarte ohne Zeilen mit totem Knopf.
-      if (parsed && !hasCapturableActions(parsed)) parsed = null;
-      if (!parsed) {
-        const retry = await askAssistant(apiKey, [msg], buildBraindumpContext(dateLabel, true, listNames), memory, {
-          mode: 'erfassen',
-          json: true,
-        });
-        const zweiter = extractActions(retry).actions;
-        parsed = zweiter && hasCapturableActions(zweiter) ? zweiter : null;
-      }
-      if (!parsed) {
-        failRun(RUN_QUICKVOICE, `Konnte es nicht sortieren. Antwort: ${extractActions(answer).clean}`);
-      } else {
-        finishRun(RUN_QUICKVOICE, { clean: '', actions: parsed });
-        setDeselected(new Set());
-      }
+      setDeselected(new Set());
+      if (vorschlaege) lauf.finish({ clean: '', actions: vorschlaege });
+      else lauf.fail(new Error(`Konnte es nicht sortieren.${antwort ? ` Antwort: ${antwort}` : ' Versuch es noch einmal.'}`));
     } catch (e) {
-      failRun(RUN_QUICKVOICE, e instanceof Error ? e.message : 'Unbekannter Fehler.');
+      lauf.fail(e);
     }
   };
 
@@ -600,7 +585,6 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
           phase={phase}
           interim={interim}
           transcript={transcript}
-          stream={stream}
           actions={actions}
           deselected={deselected}
           error={error}
@@ -612,6 +596,11 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
           onEditItem={openEdit}
           onSpeakAgain={speakAgain}
           onSpeakFresh={speakFresh}
+          onAnhalten={() => {
+            clearRun(RUN_QUICKVOICE);
+            schliessen();
+          }}
+          onNochmal={() => void sort(transcriptRef.current)}
           onOpenSettings={() => void Linking.openSettings()}
           onSchluesselWeg={onClose}
           onOpenCalendar={() => {

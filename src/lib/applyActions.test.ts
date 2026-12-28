@@ -421,3 +421,31 @@ describe('Personen an Terminen', () => {
     expect(d.log.filter((x) => x.startsWith('termin-person:'))).toEqual([]);
   });
 });
+
+describe('Änderungen: Wiederholung, Notiz und Schritte', () => {
+  const alt = task('aaaaaaaa111111', 'Garten', {
+    note: 'Schlüssel bei Papa',
+    subtasks: [{ id: 's1', title: 'Rasen', done: true }],
+  });
+
+  it('hängt an, statt zu überschreiben — und nimmt genau das wieder zurück', async () => {
+    const d = deps({ tasks: [alt] });
+    const res = await applyAssistantActions({ ...leer, aenderungen: [{ handle: '111111', notiz: 'Handschuhe mit', schritte: ['Hecke'] }] }, d.deps);
+    const patch = d.patches[0].patch;
+    expect(patch.note).toBe('Schlüssel bei Papa\nHandschuhe mit');
+    expect(patch.subtasks?.map((s) => [s.title, s.done])).toEqual([['Rasen', true], ['Hecke', false]]);
+    expect(res.rueckgaengig.aenderungen).toEqual([{ id: alt.id, vorher: { note: alt.note, subtasks: alt.subtasks } }]);
+  });
+
+  it('eine neue Wiederholung bekommt ein Datum, sonst liefe sie nie an', async () => {
+    const d = deps({ tasks: [alt] });
+    await applyAssistantActions({ ...leer, aenderungen: [{ handle: '111111', wiederholung: 'weekly' }] }, d.deps);
+    expect(d.patches[0].patch).toMatchObject({ rrule: 'weekly', dueDate: '2026-07-27' });
+  });
+
+  it('beendet eine Wiederholung und lässt das Datum stehen', async () => {
+    const d = deps({ tasks: [{ ...alt, rrule: 'weekly', dueDate: '2026-08-01' }] });
+    await applyAssistantActions({ ...leer, aenderungen: [{ handle: '111111', wiederholung: null }] }, d.deps);
+    expect(d.patches[0].patch).toEqual({ rrule: null, rruleUntil: null });
+  });
+});

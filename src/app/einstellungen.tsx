@@ -104,7 +104,6 @@ export default function EinstellungenScreen() {
   const setDayIntentions = useSettings((s) => s.setDayIntentions);
   const assistantMemory = useSettings((s) => s.assistantMemory);
   const assistantModel = useSettings((s) => s.assistantModel);
-  const assistantLiteModel = useSettings((s) => s.assistantLiteModel);
   const setAssistantMemory = useSettings((s) => s.setAssistantMemory);
   const appLockEnabled = useSettings((s) => s.appLockEnabled);
   const setAppLockEnabled = useSettings((s) => s.setAppLockEnabled);
@@ -658,20 +657,11 @@ export default function EinstellungenScreen() {
               Assistent aktiv — Einstieg über ✨ auf „Heute" oder aus einem Termin heraus.
             </Type>
           )}
-          {/* Welches Modell wirklich antwortet. Google zieht IDs zurück, die App
-              weicht dann still auf die nächste aus — ohne diese Zeile merkt man
-              nie, dass man seit Monaten auf einem alten Modell sitzt.
-              Beide getrennt: Sortieren (Braindump, Diktat) läuft absichtlich über
-              das kleine Modell und rührt die Hauptkette nie an — es ist also
-              normal, dass zuerst nur eines der beiden dasteht. */}
-          {(assistantModel.length > 0 || assistantLiteModel.length > 0) && (
+          {/* Welches Modell wirklich antwortet: Google zieht Namen zurück, und bei
+              Überlast weicht die App aus — hier sieht man, wohin. */}
+          {assistantModel.length > 0 && geminiApiKey.length > 0 && (
             <Type variant="caption" tone="text3" style={{ marginTop: Spacing.xs }} tabular>
-              {[
-                assistantModel.length > 0 ? `Antworten über ${assistantModel}` : '',
-                assistantLiteModel.length > 0 ? `Sortieren über ${assistantLiteModel}` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {`Zuletzt geantwortet: ${assistantModel}`}
             </Type>
           )}
 
@@ -683,9 +673,9 @@ export default function EinstellungenScreen() {
             <Schalter an={assistantContextEnabled} accessibilityLabel="App-Überblick für den Assistenten" onWechsel={() => setAssistantContextEnabled(!assistantContextEnabled)} />
           </View>
               <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
-                Der Assistent sieht bei jeder Frage Termine (~5 Wochen), offene Aufgaben, Listen und
-                Notiz-Titel — so kann er „Was steht diese Woche an?" direkt beantworten. Die
-                Abendbetrachtung bleibt immer außen vor.
+                Der Assistent sieht bei jeder Frage die Termine der nächsten fünf Wochen, offene Aufgaben,
+                Listen und Notiz-Titel. Reicht das nicht, schlägt er selbst nach: in erledigten Aufgaben,
+                in Notizen und im ganzen Kalender. Die Abendbetrachtung bleibt immer außen vor.
               </Type>
 
               <Seam />

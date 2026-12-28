@@ -4,7 +4,7 @@
 // den Anzeigestellen längst weg). Diese Tests halten die Meldungen aus
 // `describeError` und die Ausnahme fest, damit ein umformulierter Satz den
 // Knopf nicht still verschwinden lässt.
-import { describeError } from './assistant';
+import { describeError } from './gemini';
 import { betrifftSchluessel, SCHLUESSEL_URL } from './schluessel';
 
 describe('betrifftSchluessel', () => {

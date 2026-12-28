@@ -20,7 +20,7 @@ import { Seitenfahrt } from '@/components/Seitenfahrt';
 import { Seitenleiste } from '@/components/Seitenleiste';
 import { UndoBar } from '@/components/UndoBar';
 import { setOnTasksChanged } from '@/data/queries';
-import { primeWorkingModel, setModelPersister } from '@/lib/assistant';
+import { setModelPersister } from '@/lib/gemini';
 import { isAutoBackupDue, runAutoBackup } from '@/lib/autoBackup';
 import { runOrphanDocumentSweep } from '@/lib/orphanDocuments';
 import { rettungEinloesen, rettungOffen } from '@/lib/rettung';
@@ -67,15 +67,10 @@ function RootStack() {
   // Plan für den Server vorgemerkt (pushPlan.ts).
   const hydrated = useSettings((s) => s._hasHydrated);
 
-  // Tempo-Merkzettel des Assistenten: das zuletzt funktionierende Modell wird
-  // vorgegeben und künftige Funde werden gemerkt. Ohne das klappert JEDE erste
-  // Anfrage nach einem Kaltstart die Kandidatenkette ab. Erst nach der
-  // Hydration, sonst überschreibt der geladene Zustand den frischen Fund.
+  // Welches Modell zuletzt geantwortet hat, steht in den Einstellungen. Erst nach
+  // der Hydration, sonst überschreibt der geladene Zustand den frischen Fund.
   useEffect(() => {
-    if (!hydrated) return;
-    const s = useSettings.getState();
-    primeWorkingModel(s.assistantModel || null, s.assistantLiteModel || null);
-    setModelPersister((model, lite) => useSettings.getState().setAssistantModel(model, lite));
+    if (hydrated) setModelPersister((modell) => useSettings.getState().setAssistantModel(modell));
   }, [hydrated]);
 
   useEffect(() => {

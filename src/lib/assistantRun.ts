@@ -19,11 +19,14 @@
 import { create } from 'zustand';
 
 import type { AssistantAction } from '@/lib/assistant';
+import { Abgebrochen } from '@/lib/gemini';
 import type { Wechsel } from '@/lib/zeileVerlauf';
 
 export type RunStatus = 'running' | 'done' | 'error';
 
 export type AssistantRun = {
+  /** Unterscheidet zwei Läufe unter demselben Schlüssel (siehe `starteLauf`). */
+  id: number;
   /** Womit der Lauf beschriftet wird, wenn anderswo darauf hingewiesen wird. */
   label: string;
   /** Die Eingabe, aus der der Lauf entstand (Braindump-Text, Transkript).
@@ -67,15 +70,26 @@ type RunStore = {
   clear: (key: string) => void;
 };
 
+/** Der Weg, eine laufende Anfrage anzuhalten — je Schlüssel höchstens eine. */
+const anhalter = new Map<string, AbortController>();
+const halteAn = (key: string) => {
+  anhalter.get(key)?.abort();
+  anhalter.delete(key);
+};
+let zaehler = 0;
+
 export const useAssistantRuns = create<RunStore>((set) => ({
   runs: {},
-  begin: (key, label, input = '', verlauf = []) =>
+  begin: (key, label, input = '', verlauf = []) => {
+    halteAn(key);
+    zaehler += 1;
     set((s) => ({
       runs: {
         ...s.runs,
-        [key]: { label, input, status: 'running', stream: '', clean: '', actions: null, error: null, startedAt: Date.now(), verlauf },
+        [key]: { id: zaehler, label, input, status: 'running', stream: '', clean: '', actions: null, error: null, startedAt: Date.now(), verlauf },
       },
-    })),
+    }));
+  },
   delta: (key, text) =>
     set((s) => {
       const run = s.runs[key];
@@ -96,12 +110,57 @@ export const useAssistantRuns = create<RunStore>((set) => ({
       if (!run) return {};
       return { runs: { ...s.runs, [key]: { ...run, status: 'error', stream: '', error: message } } };
     }),
-  clear: (key) =>
+  /** Räumt den Lauf weg — und hält ihn an, falls er noch läuft. */
+  clear: (key) => {
+    halteAn(key);
     set((s) => {
       const { [key]: _weg, ...rest } = s.runs;
       return { runs: rest };
-    }),
+    });
+  },
 }));
+
+export type Lauf = {
+  signal: AbortSignal;
+  delta: (text: string) => void;
+  /** Das bisher Gezeigte verwerfen — die Antwort beginnt neu. */
+  neu: () => void;
+  finish: (result: { clean: string; actions: AssistantAction | null }) => void;
+  /** Meldet den Fehler; ein Anhalten ist keiner. */
+  fail: (e: unknown) => void;
+  /** Ist es noch derselbe Lauf, oder hat der Nutzer ihn weggeräumt? */
+  gilt: () => boolean;
+};
+
+/**
+ * Einen Lauf beginnen. Alles, was er zurückmeldet, hängt an IHM und nicht am
+ * Schlüssel: sonst schriebe eine angehaltene Anfrage, die doch noch eintrudelt,
+ * ihre Antwort unter die nächste Frage.
+ */
+export function starteLauf(key: string, label: string, input?: string, verlauf?: Wechsel[]): Lauf {
+  const store = useAssistantRuns.getState;
+  store().begin(key, label, input, verlauf);
+  const id = store().runs[key].id;
+  const stop = new AbortController();
+  anhalter.set(key, stop);
+  const gilt = () => store().runs[key]?.id === id && store().runs[key].status === 'running';
+  return {
+    signal: stop.signal,
+    gilt,
+    delta: (text) => {
+      if (gilt()) store().delta(key, text);
+    },
+    neu: () => {
+      if (gilt()) useAssistantRuns.setState((s) => ({ runs: { ...s.runs, [key]: { ...s.runs[key], stream: '' } } }));
+    },
+    finish: (result) => {
+      if (gilt()) store().finish(key, result);
+    },
+    fail: (e) => {
+      if (gilt() && !(e instanceof Abgebrochen)) store().fail(key, e instanceof Error ? e.message : 'Unbekannter Fehler.');
+    },
+  };
+}
 
 /** Läuft gerade irgendetwas? Für den stillen Hinweis auf „Heute". */
 export function anyRunning(runs: Record<string, AssistantRun>): boolean {

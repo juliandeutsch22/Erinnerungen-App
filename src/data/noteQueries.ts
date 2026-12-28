@@ -6,7 +6,7 @@ import { getNoteRepository } from './index';
 import type { Note } from './types';
 import { newId } from './types';
 
-const notesKey = ['notes'] as const;
+export const notesKey = ['notes'] as const;
 
 export function useNotes() {
   return useQuery<Note[]>({ queryKey: notesKey, queryFn: () => getNoteRepository().getAll() });

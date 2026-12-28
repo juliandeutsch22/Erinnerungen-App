@@ -1,31 +1,31 @@
 // zeileVerlauf.test.ts — das Gedächtnis der EINEN Zeile.
-import { VERLAUF_MAX, verlaufAntwort, verlaufErweitern, verlaufNachrichten, type Wechsel } from './zeileVerlauf';
+import { VERLAUF_MAX, verlaufErweitern, verlaufNachrichten, type Wechsel } from './zeileVerlauf';
 
-describe('verlaufAntwort', () => {
-  it('nimmt die Prosa, wenn es keine Vorschläge gibt', () => {
-    expect(verlaufAntwort('Morgen steht nur der Zahnarzt an.', [])).toBe('Morgen steht nur der Zahnarzt an.');
+describe('die Karte im Verlauf', () => {
+  const karte = [
+    { titel: 'Kartons besorgen', unter: 'Morgen', art: 'Aufgabe' },
+    { titel: 'Kaution 1200 EUR', art: 'Notiz' },
+  ];
+
+  it('steht vor der nächsten Frage, nicht in der Antwort — sonst schriebe das Modell sie nach', () => {
+    const m = verlaufNachrichten(verlaufErweitern([], 'Umzug planen', 'Mache ich.', karte), 'und die Schlüssel?');
+    expect(m[1].content).toBe('Mache ich.');
+    expect(m[2].content).toContain('Aufgabe „Kartons besorgen“ (Morgen); Notiz „Kaution 1200 EUR“');
+    expect(m[2].content.endsWith('und die Schlüssel?')).toBe(true);
   });
 
-  it('benennt Vorschläge in der Sprache der App — nicht als JSON', () => {
-    const a = verlaufAntwort('Mache ich.', [
-      { titel: 'Kartons besorgen', unter: 'Morgen', art: 'Aufgabe' },
-      { titel: 'Kaution 1200 EUR', art: 'Notiz' },
-    ]);
-    expect(a).toContain('Mache ich.');
-    expect(a).toContain('Vorgeschlagen: Aufgabe „Kartons besorgen" (Morgen); Notiz „Kaution 1200 EUR".');
-    expect(a).not.toContain('{');
+  it('zählt auch ohne ein Wort dazu als Runde', () => {
+    const v = verlaufErweitern([], 'Umzug planen', '', karte);
+    expect(v).toHaveLength(1);
+    expect(verlaufNachrichten(v, 'weiter')[1].content.length).toBeGreaterThan(0);
   });
 
-  it('kappt lange Listen, statt den halben Block zurückzuschicken', () => {
+  it('kappt lange Listen', () => {
     const viele = Array.from({ length: 12 }, (_, i) => ({ titel: `Nummer ${i + 1}`, art: 'Aufgabe' }));
-    const a = verlaufAntwort('', viele);
-    expect(a).toContain('Nummer 8');
-    expect(a).not.toContain('Nummer 9');
-    expect(a).toContain('… und 4 weitere');
-  });
-
-  it('erfindet nichts, wenn beides leer ist', () => {
-    expect(verlaufAntwort('   ', [])).toBe('');
+    const k = verlaufErweitern([], 'f', '', viele)[0].karte;
+    expect(k).toContain('Nummer 8');
+    expect(k).not.toContain('Nummer 9');
+    expect(k).toContain('… und 4 weitere');
   });
 });
 

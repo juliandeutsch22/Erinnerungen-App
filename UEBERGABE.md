@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.85.0 (Build 130)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.86.0 (Build 131)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -514,7 +514,8 @@ Segment, Kaestchen, Lot, Seitenleiste.
     **Wer hier etwas hinzufügt, muss sich entscheiden, auf welche der drei
     Ebenen es gehört** — sonst wird es wieder eine Reihe aus allem.
 
-31. **Tempo statt Warten** (v1.46.0) — der Assistent kam nicht deshalb spät,
+31. *(Transport, Modellwahl und JSON-Modus überholt durch §8.91.)*
+    **Tempo statt Warten** (v1.46.0) — der Assistent kam nicht deshalb spät,
     weil er langsam denkt, sondern weil er an jedem Einstiegspunkt dasselbe
     schwere Gepäck trug. Vier Hebel, alle rein lokal (kein Server, keine Kosten):
     · **Prompt nach Einstiegspunkt** (`systemPrompt(mode)`): `'erfassen'`
@@ -566,7 +567,8 @@ Segment, Kaestchen, Lot, Seitenleiste.
       ändern, abwählen, übernehmen) prüfbar statt behauptet. Ohne die Variable
       bleibt die Vorschau exakt wie vorher; nativ hat sie keinerlei Wirkung.
 
-33. **Zwei API-Dialekte in EINEM Anfrage-Körper** (v1.46.1) — ab der
+33. *(Überholt durch §8.91: `zuschneiden` in `gemini.ts`.)*
+    **Zwei API-Dialekte in EINEM Anfrage-Körper** (v1.46.1) — ab der
     3.5er-Generation sind `temperature`/`topP`/`topK` abgekündigt; gesteuert wird
     über `thinkingConfig.thinkingLevel`. Beides zusammen zu schicken ist ein
     Formfehler, und ein Formfehler kommt als **HTTP 400** zurück — das gilt in
@@ -2311,6 +2313,41 @@ Segment, Kaestchen, Lot, Seitenleiste.
       Klappbereiche; Zeilen rücken dort ohne Bewegung nach. Die Layout-Bewegungen
       von reanimated greifen tief in die native Schicht, ein Absturz wäre ohne
       Gerät nicht zu finden.
+
+91. **Der Assistent: schneller da, verlässlicher, genauer** (v1.86.0).
+    · **Zwei Dateien statt einer:** `gemini.ts` ist der Weg zu Google (Modelle,
+      Fristen, Überlast, Abriss, Fehlertexte), `assistant.ts` der Inhalt (Regeln,
+      Vorschläge, Nachsehen). Ganze Abläufe laufen in den Tests gegen
+      `geminiAttrappe.ts` — ohne Schlüssel und ohne Netz.
+    · **Modellwahl:** Gescheitert → sofort das nächste. Schweigt eins, läuft das
+      nächste nebenher (höchstens zwei), und wer zuerst spricht, gewinnt. Ein
+      leeres Kontingent gilt je Modell und wird gemerkt. Lite bleibt Rückfall.
+    · **Abriss:** Ohne Googles Schlusszeichen (`finishReason`) gilt eine Antwort
+      als abgerissen und wird neu geholt; `onNeu` leert, was schon dastand.
+      Attrappen brauchen deshalb ein `finishReason`.
+    · **400:** Statt aufzugeben, fragt `zuschneiden` stufenweise schlichter: ohne
+      Denkstufe, ohne Schema, ohne Werkzeuge.
+    · **Vorschläge sind ein Funktionsaufruf** (`vorschlagen`, Modus VALIDATED),
+      kein JSON im Text mehr. Was ein Feld bedeutet, steht im Schema, nicht im
+      Prompt. Im Verlauf liegt weiter der `stoa-aktionen`-Block, alte Chats bleiben
+      lesbar. Erfundene Kürzel, Listen und Daten gehen EINMAL ans Modell zurück.
+    · **Was vorn steht, bleibt gleich:** Uhrzeit und Überblick hängen an der
+      letzten Nachricht, nicht an den Regeln. Dazu zwei Wochen Kalender mit
+      Wochentag, damit das Modell nicht im Kopf rechnet.
+    · **Wissen im Moment der Frage** (`useAssistentWissen`): 35 Tage überall (die
+      Zeile kannte nur sechs) und neue Werkzeuge `termine_suchen`,
+      `notizen_suchen`. Weiter nur lesend, die Abendbetrachtung bleibt außen vor.
+    · **Änderungen können mehr:** Wiederholung, Notiz und Schritte ergänzen.
+      Angehängt wird, überschrieben nie.
+    · **Anhalten** an jedem Einstieg. `starteLauf` bindet Text, Ergebnis und
+      Abbruch an GENAU eine Anfrage — eine überholte schreibt nichts mehr.
+    · **Bilder im Browser** gehen auf 2048 px verkleinert hinaus.
+    · **Grenzen:** Geprüft gegen ein nachgestelltes Google; die Form der Anfrage
+      zusätzlich gegen den echten Dienst (er prüft sie VOR dem Schlüssel). Wie gut
+      und schnell die Modelle antworten, zeigt nur der Alltag. Das Gratis-Kontingent
+      setzt Google. Bestehende Termine kann der Assistent wie bisher nur lesen,
+      nicht verschieben oder löschen — noch nicht gebaut (Termine brauchten dafür
+      ein Kürzel wie Aufgaben und ein eigenes Rückgängig).
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

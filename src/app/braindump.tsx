@@ -10,6 +10,7 @@ import { Image, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop } from '@/components/Backdrop';
+import { AnhaltenKnopf } from '@/components/AnhaltenKnopf';
 import { GlassButton } from '@/components/GlassButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -25,14 +26,13 @@ import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCreateNote } from '@/data/noteQueries';
 import { useLists } from '@/data/queries';
-import type { ChatMessage } from '@/data/types';
-import { askAssistant, type AssistantImage, buildBraindumpContext, IMAGE_LIMIT, describeExtras, describeSchritte, extractActions, hasCapturableActions, terminUnter, type AssistantAction } from '@/lib/assistant';
+import { type AssistantImage, IMAGE_LIMIT, describeExtras, describeSchritte, erfasse, terminUnter, type AssistantAction } from '@/lib/assistant';
 import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
 import { rememberUndo } from '@/lib/undo';
 import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
-import { RUN_BRAINDUMP, useAssistantRuns } from '@/lib/assistantRun';
+import { RUN_BRAINDUMP, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
-import { formatDueDate, parseDateStr } from '@/lib/dates';
+import { formatDueDate } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline, SPALTE } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
@@ -84,8 +84,6 @@ export default function BraindumpScreen() {
   // Der Lauf lebt im Store, nicht im Bildschirm — deshalb ueberlebt er das
   // Verlassen des Braindumps (siehe lib/assistantRun.ts).
   const run = useAssistantRuns((s2) => s2.runs[RUN_BRAINDUMP]);
-  const beginRun = useAssistantRuns((s2) => s2.begin);
-  const deltaRun = useAssistantRuns((s2) => s2.delta);
   const finishRun = useAssistantRuns((s2) => s2.finish);
   const failRun = useAssistantRuns((s2) => s2.fail);
   const clearRun = useAssistantRuns((s2) => s2.clear);
@@ -99,7 +97,6 @@ export default function BraindumpScreen() {
   const [edit, setEdit] = useState<EditTarget | null>(null);
   const [doneEvents, setDoneEvents] = useState(0);
   const [notizWeg, setNotizWeg] = useState<string | null>(null);
-  const stream = run?.stream ?? '';
 
   // Punkt 5: Ist der Wurf genau EIN Link, geht er mit einem Tipp als „Notiz mit
   // Link" — ohne Assistent (Notiz-Body rendert die URL tappbar).
@@ -128,55 +125,20 @@ export default function BraindumpScreen() {
     setDone(null);
     setDoneEvents(0);
     setNotizWeg(null);
-    beginRun(RUN_BRAINDUMP, 'Braindump', dump);
+    const lauf = starteLauf(RUN_BRAINDUMP, 'Braindump', dump);
     try {
-      const listNames = (lists ?? []).filter((l) => !l.deletedAt).map((l) => l.name);
-      const dateLabel = `${parseDateStr(today).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${today})`;
-      const msg: ChatMessage = {
-        id: 'dump',
-        chatId: 'dump',
-        role: 'user',
-        content: dump || 'Lies das Foto und mach daraus Aufgaben, Termine und Notizen.',
-        createdAt: new Date().toISOString(),
-      };
-      const answer = await askAssistant(apiKey, [msg], buildBraindumpContext(dateLabel, false, listNames), memory, {
-        // Erfassen braucht weder Werkzeuge noch Änderungs-Regeln — der kürzere
-        // Prompt kommt schneller zurück. JSON-Zwang macht den Aktions-Block
-        // verbindlich, deshalb entfällt der Zweitversuch fast immer. Und das
-        // Sortieren selbst ist keine Denkaufgabe: kleines Modell zuerst.
-        mode: 'erfassen',
-        json: true,
-        images,
-        onDelta: (delta) => deltaRun(RUN_BRAINDUMP, delta),
-      });
-      let parsed = extractActions(answer).actions;
-      // Manche Modelle vergessen den Block — EIN strikter Zweitversuch, der ihn erzwingt.
-      // „aenderungen" kann hier niemand anwenden (kein App-Überblick, keine
-      // Handles) — ein Block, der NUR daraus besteht, zählt als leer, sonst
-      // stünde da eine Vorschlagskarte ohne Zeilen mit totem Knopf.
-      if (parsed && !hasCapturableActions(parsed)) parsed = null;
-      if (!parsed) {
-        const retry = await askAssistant(apiKey, [msg], buildBraindumpContext(dateLabel, true, listNames), memory, {
-          mode: 'erfassen',
-          json: true,
-          images,
-        });
-        const zweiter = extractActions(retry).actions;
-        parsed = zweiter && hasCapturableActions(zweiter) ? zweiter : null;
-      }
-      if (!parsed) {
-        // Auch der Zweitversuch scheiterte → die Roh-Antwort zeigen statt Sackgasse,
-        // damit nichts verloren geht (der Nutzer sieht wenigstens die Einschätzung).
-        failRun(
-          RUN_BRAINDUMP,
-          `Der Assistent konnte es nicht automatisch sortieren. Seine Antwort:\n\n${extractActions(answer).clean}`,
-        );
-      } else {
-        finishRun(RUN_BRAINDUMP, { clean: extractActions(answer).clean, actions: parsed });
-        setDeselected(new Set());
-      }
+      const { actions: vorschlaege, antwort } = await erfasse(
+        apiKey,
+        dump || 'Lies das Foto und mach daraus Aufgaben, Termine und Notizen.',
+        memory,
+        { listen: (lists ?? []).map((l) => l.name), images, signal: lauf.signal },
+      );
+      setDeselected(new Set());
+      if (vorschlaege) lauf.finish({ clean: '', actions: vorschlaege });
+      // Auch der zweite Versuch scheiterte: zeigen, was kam, statt Sackgasse.
+      else lauf.fail(new Error(`Der Assistent konnte es nicht automatisch sortieren.${antwort ? ` Seine Antwort:\n\n${antwort}` : ' Versuch es noch einmal.'}`));
     } catch (e) {
-      failRun(RUN_BRAINDUMP, e instanceof Error ? e.message : 'Unbekannter Fehler.');
+      lauf.fail(e);
     }
   };
 
@@ -372,14 +334,12 @@ export default function BraindumpScreen() {
             </GlassButton>
           )}
 
-          {/* Warten mit Leben: die ersten Worte laufen ein, der Aktions-Block
-              (alles ab ```) bleibt verborgen, bis sortiert ist. */}
-          {pending &&
-            (stream.split('```')[0].trim().length > 0 ? (
-              <Type variant="body" tone="text2">{stream.split('```')[0].trim()}</Type>
-            ) : (
+          {pending && (
+            <View style={{ alignItems: 'center' }}>
               <LoadingState label="Assistent sortiert…" />
-            ))}
+              <AnhaltenKnopf onAnhalten={() => clearRun(RUN_BRAINDUMP)} />
+            </View>
+          )}
           {error && (
             <View>
               <Type variant="caption" tone="danger">{error}</Type>

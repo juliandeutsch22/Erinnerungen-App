@@ -10,6 +10,7 @@ import { CalendarDays, Check, ChevronLeft, Sparkles } from 'lucide-react-native'
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
+import { AnhaltenKnopf } from '@/components/AnhaltenKnopf';
 import { GlassButton } from '@/components/GlassButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -19,27 +20,24 @@ import { Reveal } from '@/components/Reveal';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { Screen } from '@/components/Screen';
 import { Type } from '@/components/Type';
-import { useDeviceEvents } from '@/data/calendarQueries';
-import { usePeople } from '@/data/personQueries';
-import { useLists, useTasks } from '@/data/queries';
+import { useAssistentWissen } from '@/data/assistentWissen';
+import { useTasks } from '@/data/queries';
 import type { ChatMessage } from '@/data/types';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { rememberUndo } from '@/lib/undo';
 import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
-import { RUN_VERWALTER, useAssistantRuns } from '@/lib/assistantRun';
+import { RUN_VERWALTER, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import {
   askAssistant,
-  buildAppContext,
   describeAenderung,
   describeExtras,
   describeSchritte,
   extractActions,
+  mitlesen,
   resolveTaskHandle,
   type AssistantAction,
-  type ToolData,
 } from '@/lib/assistant';
-import { addDays, formatDueDate } from '@/lib/dates';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
+import { formatDueDate } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { buildWeekPlanContext, weekWindow } from '@/lib/verwalter';
 import { useColors } from '@/theme/ThemeProvider';
@@ -56,22 +54,12 @@ export default function VerwalterScreen() {
   const memory = useSettings((s) => s.assistantMemory);
 
   const { data: tasks } = useTasks();
-  const { data: lists } = useLists();
-  const { data: people } = usePeople();
+  const ladeWissen = useAssistentWissen();
   const uebernehmeVorschlaege = useUebernehmen();
-  const [calGranted, setCalGranted] = useState(false);
-  React.useEffect(() => {
-    void hasCalendarPermission().then(setCalGranted);
-  }, []);
-  const { data: events } = useDeviceEvents(today, addDays(today, 14), calGranted);
-
 
   // Der Lauf lebt im Store — der Entwurf ueberlebt es, wenn man zwischendurch
   // woanders hingeht (siehe lib/assistantRun.ts).
   const run = useAssistantRuns((s2) => s2.runs[RUN_VERWALTER]);
-  const beginRun = useAssistantRuns((s2) => s2.begin);
-  const deltaRun = useAssistantRuns((s2) => s2.delta);
-  const finishRun = useAssistantRuns((s2) => s2.finish);
   const failRun = useAssistantRuns((s2) => s2.fail);
   const clearRun = useAssistantRuns((s2) => s2.clear);
   const pending = run?.status === 'running';
@@ -85,17 +73,9 @@ export default function VerwalterScreen() {
   const ansehen = async () => {
     if (pending) return;
     setDone(null);
-    beginRun(RUN_VERWALTER, 'Die Woche');
+    const lauf = starteLauf(RUN_VERWALTER, 'Die Woche');
     try {
-      const appContext = buildAppContext({
-        events: events ?? [],
-        tasks: tasks ?? [],
-        lists: lists ?? [],
-        notes: [],
-        people: people ?? [],
-        today,
-        calendarDenied: !calGranted,
-      });
+      const { kontext, toolData } = await ladeWissen();
       const msg: ChatMessage = {
         id: 'woche',
         chatId: 'woche',
@@ -105,16 +85,18 @@ export default function VerwalterScreen() {
       };
       // Werkzeuge sind hier ausdrücklich erlaubt: Der Verwalter soll in ein
       // Projekt hineinsehen dürfen, statt aus dem gekappten Überblick zu raten.
-      const toolData: ToolData = { tasks: tasks ?? [], lists: lists ?? [], notes: [], today };
-      const answer = await askAssistant(apiKey, [msg], [buildWeekPlanContext(today), appContext].join('\n\n'), memory, {
+      const antwort = await askAssistant(apiKey, [msg], [kontext, buildWeekPlanContext(today)].join('\n\n'), memory, {
         toolData,
-        onDelta: (delta) => deltaRun(RUN_VERWALTER, delta),
+        denken: 'medium',
+        textNoetig: true,
+        signal: lauf.signal,
+        onDelta: lauf.delta,
+        onNeu: lauf.neu,
       });
-      const { clean, actions: parsed } = extractActions(answer);
-      finishRun(RUN_VERWALTER, { clean, actions: parsed });
       setDeselected(new Set());
+      lauf.finish(extractActions(antwort));
     } catch (e) {
-      failRun(RUN_VERWALTER, e instanceof Error ? e.message : 'Unbekannter Fehler.');
+      lauf.fail(e);
     }
   };
 
@@ -225,10 +207,11 @@ export default function VerwalterScreen() {
           )}
 
           {pending && (
-            <View style={{ marginTop: Spacing.lg }}>
+            <View style={{ marginTop: Spacing.lg, gap: Spacing.sm }}>
               <Type variant="body" tone="text2">
-                {stream.split('```')[0].trim() || 'Einen Moment — ich sehe mir die Woche an.'}
+                {mitlesen(stream).trim() || 'Einen Moment — ich sehe mir die Woche an.'}
               </Type>
+              <AnhaltenKnopf onAnhalten={() => clearRun(RUN_VERWALTER)} />
             </View>
           )}
 

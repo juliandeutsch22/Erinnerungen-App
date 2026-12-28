@@ -17,9 +17,11 @@
 //  · Bilder gehen NIE in den Verlauf. Sie gelten für genau die eine Anfrage,
 //    zu der sie angehängt wurden (siehe `assistantImage.ts`).
 import type { ChatMessage } from '@/data/types';
+import { kartenHinweis, kartenText } from '@/lib/assistant';
 
-/** Eine abgeschlossene Runde: was gefragt wurde und was zurückkam. */
-export type Wechsel = { frage: string; antwort: string };
+/** Eine abgeschlossene Runde: was gefragt wurde, was zurückkam und was auf der
+ *  Karte stand (samt dem, was der Nutzer daran geändert hat). */
+export type Wechsel = { frage: string; antwort: string; karte?: string };
 
 /**
  * Wie viele Runden mitgehen. Drei ist die Grenze, ab der es ein Gespräch wäre
@@ -27,36 +29,6 @@ export type Wechsel = { frage: string; antwort: string };
  * („welchen?" → „den beim Zahnarzt" → „und den Termin auch verschieben?").
  */
 export const VERLAUF_MAX = 3;
-
-/** Höchstens so viele Vorschläge werden im Verlauf einzeln benannt. */
-const VORSCHLAG_MAX = 8;
-
-/**
- * Was der Assistent gesagt hat — so, wie es für die nächste Runde nützlich ist.
- *
- * Der rohe Aktions-Block geht NICHT zurück: er würde das Modell einladen, ihn
- * wortgleich zu wiederholen, und er kostet viel für wenig. Stattdessen eine
- * Zeile in der Sprache der App — genau das, was auch auf der Karte steht, samt
- * der Änderungen, die der Nutzer inzwischen daran vorgenommen hat.
- */
-export function verlaufAntwort(
-  clean: string,
-  vorschlaege: { titel: string; unter?: string; art: string }[],
-): string {
-  const teile: string[] = [];
-  const prosa = clean.trim();
-  if (prosa.length > 0) teile.push(prosa);
-
-  if (vorschlaege.length > 0) {
-    const gezeigt = vorschlaege.slice(0, VORSCHLAG_MAX);
-    const rest = vorschlaege.length - gezeigt.length;
-    const liste = gezeigt.map((v) => `${v.art} „${v.titel}"${v.unter ? ` (${v.unter})` : ''}`).join('; ');
-    teile.push(`Vorgeschlagen: ${liste}${rest > 0 ? ` … und ${rest} weitere` : ''}.`);
-  }
-
-  // Leer bleibt leer — eine erfundene Antwort wäre schlimmer als gar keine.
-  return teile.join('\n\n');
-}
 
 /**
  * Die Nachrichtenkette für die nächste Anfrage: die letzten Runden, dann die
@@ -75,11 +47,15 @@ export function verlaufNachrichten(verlauf: Wechsel[], neueFrage: string): ChatM
 
   const gekappt = verlauf.slice(-VERLAUF_MAX);
   const nachrichten: ChatMessage[] = [];
+  // Was auf der Karte stand, gehört VOR die nächste Frage, nicht in die Antwort:
+  // stünde es dort, schriebe das Modell es nach, statt eine Karte zu zeigen.
+  let karte = '';
   for (const [i, w] of gekappt.entries()) {
-    nachrichten.push(bau('user', w.frage, i * 2));
-    nachrichten.push(bau('assistant', w.antwort, i * 2 + 1));
+    nachrichten.push(bau('user', karte + w.frage, i * 2));
+    nachrichten.push(bau('assistant', w.antwort || 'Hier ist mein Vorschlag.', i * 2 + 1));
+    karte = w.karte ? `${kartenHinweis(w.karte)}\n\n` : '';
   }
-  nachrichten.push(bau('user', neueFrage, gekappt.length * 2));
+  nachrichten.push(bau('user', karte + neueFrage, gekappt.length * 2));
   return nachrichten;
 }
 
@@ -89,7 +65,13 @@ export function verlaufNachrichten(verlauf: Wechsel[], neueFrage: string): ChatM
  * Eine Runde ohne Antwort wird NICHT aufgenommen: ein leerer Assistenten-Zug
  * im Verlauf verwirrt das Modell mehr, als er hilft.
  */
-export function verlaufErweitern(bisher: Wechsel[], frage: string, antwort: string): Wechsel[] {
-  if (frage.trim().length === 0 || antwort.trim().length === 0) return bisher.slice(-VERLAUF_MAX);
-  return [...bisher, { frage: frage.trim(), antwort: antwort.trim() }].slice(-VERLAUF_MAX);
+export function verlaufErweitern(
+  bisher: Wechsel[],
+  frage: string,
+  antwort: string,
+  vorschlaege: { titel: string; unter?: string; art: string }[] = [],
+): Wechsel[] {
+  const karte = kartenText(vorschlaege);
+  if (frage.trim().length === 0 || (antwort.trim().length === 0 && !karte)) return bisher.slice(-VERLAUF_MAX);
+  return [...bisher, { frage: frage.trim(), antwort: antwort.trim(), ...(karte ? { karte } : {}) }].slice(-VERLAUF_MAX);
 }
