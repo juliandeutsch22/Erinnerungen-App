@@ -1,6 +1,6 @@
 // PhotoViewer.tsx — Vollbild-Ansicht eines Fotos mit horizontalem Blättern
 // durch die Momente eines Termins. Tippen schließt; Löschen zweistufig.
-import { Trash2, X } from 'lucide-react-native';
+import { CalendarDays, Trash2, X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -20,11 +20,14 @@ export function PhotoViewer({
   index,
   onClose,
   onDelete,
+  onTermin,
 }: {
   photos: EventPhoto[];
   index: number;
   onClose: () => void;
   onDelete?: (photo: EventPhoto) => void;
+  /** Der Weg zum Termin — nur dort, wo man nicht schon in ihm steht. */
+  onTermin?: (photo: EventPhoto) => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -81,6 +84,16 @@ export function PhotoViewer({
         </ScrollView>
           </Animated.View>
         </GestureDetector>
+
+        {onTermin && (
+          <PressableScale
+            accessibilityLabel="Termin zu diesem Foto öffnen"
+            onPress={() => onTermin(photo)}
+            style={{ position: 'absolute', top: insets.top + Spacing.sm, left: Spacing.lg, padding: Spacing.sm }}
+          >
+            <CalendarDays size={24} color="#FFFFFF" strokeWidth={2} />
+          </PressableScale>
+        )}
 
         {/* Schließen */}
         <PressableScale

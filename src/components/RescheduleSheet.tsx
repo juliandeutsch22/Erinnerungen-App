@@ -18,12 +18,12 @@ import { PressableScale } from '@/components/PressableScale';
 import { Expanded, Group, RowDivider } from '@/components/SheetParts';
 import { Type } from '@/components/Type';
 import { useDeviceEvents } from '@/data/calendarQueries';
-import { useUpdateTask } from '@/data/queries';
+import { useTasks, useUpdateTask } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { addDays, nextWeekend } from '@/lib/dates';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
-import { findFreeSlots } from '@/lib/timeboxing';
+import { aufgabenBloecke, findFreeSlots } from '@/lib/timeboxing';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
@@ -78,16 +78,23 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
   const { data: events } = useDeviceEvents(today, tomorrow, calGranted && showSlots);
 
   const now = new Date();
+  // Nach 18 Uhr läge „18:00“ schon hinter einem — dann ohne Uhrzeit in den Abend.
+  const heuteAbend =
+    now.getHours() >= 18 ? { dueDate: today, dueTime: null, evening: true } : { dueDate: today, dueTime: '18:00', evening: false };
+
+  // Belegt ist auch, was andere Aufgaben mit Uhrzeit beanspruchen.
+  const { data: tasks } = useTasks();
+  const belegt = useMemo(() => [...(events ?? []), ...aufgabenBloecke((tasks ?? []).filter((t) => t.id !== task.id))], [events, tasks, task.id]);
   const slotDays = useMemo(
     () => [
-      { key: today, label: 'Heute', slots: findFreeSlots(events ?? [], today, { now, maxSlots: 3 }) },
-      { key: tomorrow, label: 'Morgen', slots: findFreeSlots(events ?? [], tomorrow, { maxSlots: 3 }) },
+      { key: today, label: 'Heute', slots: findFreeSlots(belegt, today, { now, maxSlots: 3 }) },
+      { key: tomorrow, label: 'Morgen', slots: findFreeSlots(belegt, tomorrow, { maxSlots: 3 }) },
     ],
-    [events, today, tomorrow], // eslint-disable-line react-hooks/exhaustive-deps
+    [belegt, today, tomorrow], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const noSlots = slotDays.every((d) => d.slots.length === 0);
 
-  const apply = (patch: { dueDate: string | null; dueTime?: string | null }) => {
+  const apply = (patch: { dueDate: string | null; dueTime?: string | null; evening?: boolean }) => {
     hapticSelect();
     updateTask.mutate({ id: task.id, patch });
     onClose();
@@ -100,7 +107,7 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
       </Type>
 
       <Group>
-        <Row colors={colors} icon={Moon} label="Heute Abend" onPress={() => apply({ dueDate: today, dueTime: '18:00' })} />
+        <Row colors={colors} icon={Moon} label="Heute Abend" onPress={() => apply(heuteAbend)} />
         <RowDivider />
         <Row colors={colors} icon={Sun} label="Morgen" onPress={() => apply({ dueDate: tomorrow })} />
         <RowDivider />

@@ -16,7 +16,7 @@ const AUSRICHTUNG = 'ausrichtung:';
 const FELDER = [
   'themePref', 'motionPref', 'defaultDueTime', 'summaryEnabled', 'summaryTime', 'savedFilters',
   'recentSearches', 'welcomeDismissed', 'journalReminderEnabled', 'journalReminderTime',
-  'journalCardOpen', 'assistantContextEnabled', 'assistantMemory', 'lastAutoBackupAt',
+  'journalCardOpen', 'assistantContextEnabled', 'assistantMemory', 'lastAutoBackupAt', 'antwortStand',
 ] as const;
 
 type Zustand = ReturnType<typeof useSettings.getState>;

@@ -1,6 +1,6 @@
 // taskLogic.ts — reine Ableitungen über Aufgaben (testbar, ohne UI/DB).
 import type { List, Rrule, Task } from '@/data/types';
-import { addDays, deadlineLabel, isAfterCompletionRule, nextOccurrenceAfter, parseRrule } from '@/lib/dates';
+import { addDays, deadlineLabel, isAfterCompletionRule, nextOccurrenceAfter, parseRrule, toDateStr } from '@/lib/dates';
 
 export function isOpen(t: Task): boolean {
   return t.completedAt === null;
@@ -55,7 +55,7 @@ export function kuerzeErledigte(erledigte: Task[], grenze: number = ERLEDIGT_KUR
  * `completedAt` gesetzt.
  */
 export function resolveCompletion(
-  t: Pick<Task, 'dueDate' | 'rrule' | 'rruleUntil'>,
+  t: Pick<Task, 'dueDate' | 'rrule' | 'rruleUntil'> & Partial<Pick<Task, 'subtasks' | 'waiting'>>,
   today: string,
   now: Date = new Date(),
 ): Partial<Task> {
@@ -69,18 +69,81 @@ export function resolveCompletion(
       : nextOccurrenceAfter(t.dueDate, rule, today);
     // Serienende erreicht → die Aufgabe ist endgültig fertig, statt ewig weiterzulaufen.
     if (t.rruleUntil && next > t.rruleUntil) return { completedAt: now.toISOString() };
-    return { dueDate: next };
+    // Das nächste Mal beginnt von vorn: abgehakte Schritte wären sonst schon
+    // „fertig“, und ein altes Warten hielte die Aufgabe aus „Heute“ heraus.
+    return {
+      dueDate: next,
+      ...(t.subtasks?.some((s) => s.done) ? { subtasks: t.subtasks.map((s) => ({ ...s, done: false })) } : {}),
+      ...(t.waiting ? { waiting: false, waitingFor: null } : {}),
+    };
   }
   return { completedAt: now.toISOString() };
 }
 
-/** Sortierung innerhalb einer Gruppe: Uhrzeit zuerst (ohne Uhrzeit ans Ende), dann Anlage. */
+/** Der Stand, den ein Zurücknehmen des Abhakens wiederherstellen muss — alles,
+ *  was `resolveCompletion` anfassen kann. */
+export type Abhakstand = Pick<Task, 'completedAt' | 'dueDate' | 'subtasks' | 'waiting' | 'waitingFor'>;
+export function abhakstand(t: Abhakstand): Abhakstand {
+  return { completedAt: t.completedAt, dueDate: t.dueDate, subtasks: t.subtasks, waiting: t.waiting ?? false, waitingFor: t.waitingFor ?? null };
+}
+
+/**
+ * Hält Datum und Lebensspanne widerspruchsfrei. Wer eine Aufgabe hinter ihr
+ * Verfallsdatum legt, will sie noch — sonst bliebe sie „Anlass vorbei“ und damit
+ * unsichtbar. Liegt das neue Datum vor dem Startdatum, gilt sinngemäß dasselbe.
+ * Ohne Datum gibt es weder Uhrzeit noch Wiederholung.
+ */
+export function mitNeuemDatum<P extends Partial<Omit<Task, 'id'>>>(
+  t: Pick<Task, 'startDate' | 'expiresOn'>,
+  patch: P,
+): P & Partial<Task> {
+  if (patch.dueDate === undefined) return patch;
+  const out: P & Partial<Task> = { ...patch };
+  if (patch.dueDate === null) {
+    out.dueTime = null;
+    out.rrule = null;
+    out.rruleUntil = null;
+    return out;
+  }
+  const ende = 'expiresOn' in patch ? patch.expiresOn : t.expiresOn;
+  const start = 'startDate' in patch ? patch.startDate : t.startDate;
+  if (ende && patch.dueDate > ende) out.expiresOn = null;
+  if (start && patch.dueDate < start) out.startDate = null;
+  return out;
+}
+
+/** Neue Aufgaben tragen als `sort` ihren Anlage-Zeitstempel; nach dem Sortieren
+ *  von Hand sind es kleine, gleichmäßige Zahlen (`useReorderTasks`). */
+export function istVonHandSortiert(t: Pick<Task, 'sort'>): boolean {
+  return t.sort < 1e11;
+}
+
+/**
+ * Reihenfolge einer LISTE. Hat jemand sie von Hand sortiert, gilt genau das —
+ * Neues hängt sich hinten an. Sonst: Fälliges zuerst, der Rest nach Anlage.
+ */
+export function listenReihenfolge(tasks: Task[]): Task[] {
+  const out = [...tasks];
+  if (tasks.some(istVonHandSortiert)) return out.sort((a, b) => a.sort - b.sort);
+  return out.sort((a, b) => {
+    if (a.dueDate !== b.dueDate) {
+      if (a.dueDate === null) return 1;
+      if (b.dueDate === null) return -1;
+      return a.dueDate < b.dueDate ? -1 : 1;
+    }
+    return byTimeThenCreation(a, b);
+  });
+}
+
+/** Sortierung innerhalb einer Gruppe: Uhrzeit zuerst (ohne Uhrzeit ans Ende),
+ *  dann die Reihenfolge von Hand bzw. die der Anlage. */
 export function byTimeThenCreation(a: Task, b: Task): number {
   if (a.dueTime !== b.dueTime) {
     if (a.dueTime === null) return 1;
     if (b.dueTime === null) return -1;
     return a.dueTime < b.dueTime ? -1 : 1;
   }
+  if (a.sort !== b.sort) return a.sort - b.sort;
   return a.createdAt < b.createdAt ? -1 : 1;
 }
 
@@ -141,6 +204,9 @@ export function groupUpcomingDays(tasks: Task[], today: string, days: number = 6
   for (const t of tasks) {
     if (!isOpen(t) || t.dueDate === null) continue;
     if (t.dueDate <= today || t.dueDate > horizon) continue;
+    // Gemessen am TAG der Fälligkeit: was heute noch schlummert, dann aber dran
+    // ist, gehört in die Vorschau. Wartendes nicht.
+    if (!isCurrent(t, t.dueDate)) continue;
     const arr = byDate.get(t.dueDate) ?? [];
     arr.push(t);
     byDate.set(t.dueDate, arr);
@@ -150,9 +216,9 @@ export function groupUpcomingDays(tasks: Task[], today: string, days: number = 6
     .map(([date, dayTasks]) => ({ date, tasks: dayTasks.sort(byTimeThenCreation) }));
 }
 
-export type PlannedGroup = { key: 'heute' | 'morgen' | 'woche' | 'spaeter'; title: string; tasks: Task[] };
+export type PlannedGroup = { key: 'ueberfaellig' | 'heute' | 'morgen' | 'woche' | 'spaeter'; title: string; tasks: Task[] };
 
-/** „Geplant"-Gruppierung: Heute / Morgen / Diese Woche (7 Tage) / Später. */
+/** „Geplant"-Gruppierung: Überfällig / Heute / Morgen / Diese Woche (7 Tage) / Später. */
 export function groupPlanned(tasks: Task[], today: string): PlannedGroup[] {
   const open = tasks
     .filter((t) => isOpen(t) && t.dueDate !== null)
@@ -160,7 +226,8 @@ export function groupPlanned(tasks: Task[], today: string): PlannedGroup[] {
   const tomorrow = addDays(today, 1);
   const weekEnd = addDays(today, 7);
   const groups: PlannedGroup[] = [
-    { key: 'heute', title: 'Heute', tasks: open.filter((t) => t.dueDate! <= today) },
+    { key: 'ueberfaellig', title: 'Überfällig', tasks: open.filter((t) => t.dueDate! < today) },
+    { key: 'heute', title: 'Heute', tasks: open.filter((t) => t.dueDate! === today) },
     { key: 'morgen', title: 'Morgen', tasks: open.filter((t) => t.dueDate! === tomorrow) },
     { key: 'woche', title: 'Diese Woche', tasks: open.filter((t) => t.dueDate! > tomorrow && t.dueDate! <= weekEnd) },
     { key: 'spaeter', title: 'Später', tasks: open.filter((t) => t.dueDate! > weekEnd) },
@@ -319,4 +386,27 @@ export function lifespanLabel(
   if (isDormant(t, today)) return `ab ${t.startDate}`;
   if (t.expiresOn) return `bis ${t.expiresOn}`;
   return null;
+}
+
+/**
+ * Welche Aufgaben an einem Tag unter IHREM Termin stehen: was dran ist (offen,
+ * nicht wartend, nicht für einen späteren Tag) und was an diesem Tag erledigt
+ * wurde. Alles andere bleibt in seiner eigenen Gruppe — sonst zöge ein
+ * wöchentlicher Termin auch die Aufgabe für nächste Woche mit.
+ */
+export function anTerminen(tasks: Task[], eventIds: Set<string>, tag: string): Map<string, Task[]> {
+  const m = new Map<string, Task[]>();
+  for (const t of tasks) {
+    if (!t.eventId || !eventIds.has(t.eventId) || t.deletedAt) continue;
+    const zeigen =
+      t.completedAt !== null
+        ? toDateStr(new Date(t.completedAt)) === tag
+        : isCurrent(t, tag) && (t.dueDate === null || t.dueDate <= tag);
+    if (!zeigen) continue;
+    const arr = m.get(t.eventId) ?? [];
+    arr.push(t);
+    m.set(t.eventId, arr);
+  }
+  for (const arr of m.values()) arr.sort((a, b) => Number(a.completedAt !== null) - Number(b.completedAt !== null) || byTimeThenCreation(a, b));
+  return m;
 }

@@ -18,6 +18,7 @@ import type { EventPhoto } from '@/data/PhotoRepository';
 import { useColors } from '@/theme/ThemeProvider';
 import { MAX_CONTENT_WIDTH, useBreit, useInhaltsbreite } from '@/theme/layout';
 import { R, Spacing } from '@/theme/theme.tokens';
+import { terminWeg } from '@/lib/verlassen';
 import { zurueck } from '@/lib/zurueck';
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -101,6 +102,10 @@ export default function RueckblickScreen() {
           photos={all}
           index={viewerAt}
           onClose={() => setViewerAt(null)}
+          onTermin={(photo) => {
+            setViewerAt(null);
+            router.push(terminWeg(photo.eventId));
+          }}
           onDelete={(photo) => removePhoto.mutate(photo)}
         />
       )}

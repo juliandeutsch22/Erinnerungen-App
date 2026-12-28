@@ -32,7 +32,7 @@ export function useAllChatMessages() {
 export function useCreateChat() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { title?: string; eventId?: string | null; taskId?: string | null; noteId?: string | null; listId?: string | null; context?: string | null }) => {
+    mutationFn: async (input: { title?: string; eventId?: string | null; taskId?: string | null; noteId?: string | null; listId?: string | null; personId?: string | null; context?: string | null }) => {
       const now = new Date().toISOString();
       const chat: Chat = {
         id: newId(),
@@ -41,6 +41,7 @@ export function useCreateChat() {
         taskId: input.taskId ?? null,
         noteId: input.noteId ?? null,
         listId: input.listId ?? null,
+        personId: input.personId ?? null,
         context: input.context ?? null,
         deletedAt: null,
         createdAt: now,

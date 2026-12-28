@@ -11,6 +11,8 @@ export type QuickAddResult = {
   dueTime: string | null;
   rrule: Rrule | null;
   tags: string[];
+  /** „heute Abend“ ohne Uhrzeit — gehört in den Abend, nicht in den Tag. */
+  evening: boolean;
 };
 
 const WEEKDAYS: Record<string, number> = {
@@ -22,7 +24,8 @@ const WEEKDAYS: Record<string, number> = {
   sa: 6, samstag: 6,
   so: 0, sonntag: 0,
 };
-const WEEKDAY_ALTS = 'montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so';
+const WEEKDAY_LANG = 'montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag';
+const WEEKDAY_ALTS = `${WEEKDAY_LANG}|mo|di|mi|do|fr|sa|so`;
 
 /** Nächstes Vorkommen des Wochentags NACH heute (heute gemeint → „heute" tippen). */
 function nextWeekday(today: string, targetDow: number): string {
@@ -31,29 +34,34 @@ function nextWeekday(today: string, targetDow: number): string {
   return addDays(today, delta);
 }
 
-/** Nächstes Vorkommen von Tag/Monat ab heute (dieses Jahr, sonst nächstes). */
-function nextDayMonth(today: string, day: number, month: number, year?: number): string {
-  const t = parseDateStr(today);
-  if (year !== undefined) {
-    const full = year < 100 ? 2000 + year : year;
-    return toDateStr(new Date(full, month - 1, day));
-  }
-  const candidate = new Date(t.getFullYear(), month - 1, day);
-  if (toDateStr(candidate) < today) candidate.setFullYear(candidate.getFullYear() + 1);
-  return toDateStr(candidate);
+/** Den Tag, wenn es ihn gibt — `new Date(2026, 1, 31)` wäre still der 3. März. */
+function echterTag(jahr: number, monat: number, tag: number): string | null {
+  const d = new Date(jahr, monat, tag);
+  return d.getDate() === tag && d.getMonth() === ((monat % 12) + 12) % 12 ? toDateStr(d) : null;
 }
 
-/** Nächstes Vorkommen eines Monatstags („am 1.") ab heute. */
-function nextDayOfMonth(today: string, day: number): string {
-  const t = parseDateStr(today);
-  const candidate = new Date(t.getFullYear(), t.getMonth(), Math.min(day, 31));
-  candidate.setDate(day);
-  if (candidate.getDate() !== day || toDateStr(candidate) < today) {
-    const next = new Date(t.getFullYear(), t.getMonth() + 1, 1);
-    next.setDate(day);
-    return toDateStr(next);
+/** Nächstes Vorkommen von Tag/Monat ab heute. null = den Tag gibt es nicht. */
+function nextDayMonth(today: string, day: number, month: number, year?: number): string | null {
+  if (month < 1 || month > 12) return null;
+  if (year !== undefined) return echterTag(year < 100 ? 2000 + year : year, month - 1, day);
+  const jahr = parseDateStr(today).getFullYear();
+  // Bis zu acht Jahre voraus: der 29. Februar kommt nur alle vier (bzw. acht).
+  for (let i = 0; i <= 8; i += 1) {
+    const d = echterTag(jahr + i, month - 1, day);
+    if (d && d >= today) return d;
   }
-  return toDateStr(candidate);
+  return null;
+}
+
+/** Nächstes Vorkommen eines Monatstags („am 1.") ab heute — Monate ohne 30.
+ *  oder 31. werden übersprungen. */
+function nextDayOfMonth(today: string, day: number): string | null {
+  const t = parseDateStr(today);
+  for (let i = 0; i <= 3; i += 1) {
+    const d = echterTag(t.getFullYear(), t.getMonth() + i, day);
+    if (d && d >= today) return d;
+  }
+  return null;
 }
 
 export function parseQuickAdd(input: string, today: string): QuickAddResult {
@@ -61,6 +69,7 @@ export function parseQuickAdd(input: string, today: string): QuickAddResult {
   let dueDate: string | null = null;
   let dueTime: string | null = null;
   let rrule: Rrule | null = null;
+  let evening = false;
   const tags: string[] = [];
 
   // onMatch darf `false` zurückgeben → Treffer NICHT aus dem Titel entfernen
@@ -93,12 +102,16 @@ export function parseQuickAdd(input: string, today: string): QuickAddResult {
 
   // 2. Explizites Datum „15.8." / „15.08.2026" / „am 15.8."
   strip(/(?<=\s)(?:am\s+)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})?(?=[\s,!]|$)/i, (m) => {
-    dueDate = nextDayMonth(today, Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : undefined);
+    const d = nextDayMonth(today, Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : undefined);
+    if (!d) return false;
+    dueDate = d;
   });
 
   // 2b. Nur Monatstag „am 1." (typisch mit „jeden monat").
   strip(/(?<=\s)am\s+(\d{1,2})\.(?=[\s,!]|$)/i, (m) => {
-    if (!dueDate) dueDate = nextDayOfMonth(today, Number(m[1]));
+    const d = nextDayOfMonth(today, Number(m[1]));
+    if (!d) return false;
+    if (!dueDate) dueDate = d;
   });
 
   // 3a. Relative Spannen: „in 3 tagen", „in 2 wochen", „in 1 monat", „in 2 jahren".
@@ -141,16 +154,36 @@ export function parseQuickAdd(input: string, today: string): QuickAddResult {
     if (!dueDate) dueDate = nextWeekday(today, 6);
   });
 
+  // 2c. „heute Abend“, „Freitagabend“ — der Tag bleibt für die Schritte unten
+  // stehen, nur der Abend wird herausgenommen.
+  strip(new RegExp(`(?<=\\s)(heute|morgen|übermorgen|${WEEKDAY_ALTS})\\s+abends?(?=[\\s,.!]|$)`, 'i'), (m) => {
+    evening = true;
+    text = text.replace(m[0], m[1]);
+    return false;
+  });
+  strip(new RegExp(`(?<=\\s)(${WEEKDAY_LANG})abend(?=[\\s,.!]|$)`, 'i'), (m) => {
+    evening = true;
+    text = text.replace(m[0], m[1]);
+    return false;
+  });
+
   // 3. Relativ: heute / morgen / übermorgen.
   strip(/(?<=\s)übermorgen(?=[\s,.!]|$)/i, () => { dueDate = dueDate ?? addDays(today, 2); });
   strip(/(?<=\s)morgen(?=[\s,.!]|$)/i, () => { dueDate = dueDate ?? addDays(today, 1); });
   strip(/(?<=\s)heute(?=[\s,.!]|$)/i, () => { dueDate = dueDate ?? today; });
 
   // 4. Wochentag („mo", „montag") → nächstes Vorkommen.
-  strip(new RegExp(`(?<=\\s)(${WEEKDAY_ALTS})(?=[\\s,.!]|$)`, 'i'), (m) => {
+  const wochentag = (m: RegExpMatchArray) => {
+    // Steht das Datum schon fest, verschwindet der Treffer trotzdem.
     if (!dueDate) dueDate = nextWeekday(today, WEEKDAYS[m[1].toLowerCase()]);
-    else text = text; // Datum schon gesetzt → Treffer trotzdem entfernen
-  });
+  };
+  strip(new RegExp(`(?<=\\s)(?:am\\s+)?(${WEEKDAY_ALTS.replace(/\|so$/, '')})(?=[\\s,.!]|$)`, 'i'), wochentag);
+  // „so“ ist meistens das Wort und nicht der Sonntag („so schnell wie möglich“).
+  // Als Tag gilt es mit „am“, vor einer Uhrzeit, vor dem Abend — oder groß
+  // geschrieben mitten im Satz bzw. am Ende.
+  strip(/(?<=\s)am\s+(so)(?=[\s,.!]|$)/i, wochentag);
+  strip(/(?<=\s)(so)(?=\s+(?:um\s+)?\d{1,2}(?::\d{2}|\.\d{2}\s*uhr|\s*uhr)|\s+um\s)/i, wochentag);
+  strip(evening ? /(?<=\s)(so)(?=[\s,.!]|$)/i : /(?<=\S\s+)(So)(?=[\s,.!]|$)/, wochentag);
 
   // 5. Uhrzeit „9:30", „9.30 uhr", „9 uhr", „um 9 uhr".
   // Ungültige Zeiten geben `false` zurück → bleiben im Titel statt zu verschwinden.
@@ -174,9 +207,17 @@ export function parseQuickAdd(input: string, today: string): QuickAddResult {
     if (!dueTime) dueTime = `${String(h).padStart(2, '0')}:00`;
   });
 
+  // „heute Abend 8 Uhr“ meint 20:00. Mit Uhrzeit steht die Aufgabe auf der
+  // Zeitachse; dann ist die Abend-Markierung überflüssig.
+  if (evening && dueTime) {
+    const h = Number((dueTime as string).slice(0, 2));
+    if (h >= 1 && h < 12) dueTime = `${h + 12}${(dueTime as string).slice(2)}`;
+    evening = false;
+  }
+
   // Uhrzeit oder Wiederholung ohne Datum → heute.
   if (!dueDate && (dueTime || rrule)) dueDate = today;
 
   const title = text.replace(/\s+/g, ' ').replace(/\s+([,.!])/g, '$1').trim().replace(/^[,\s]+|[,\s]+$/g, '');
-  return { title, dueDate, dueTime, rrule, tags };
+  return { title, dueDate, dueTime, rrule, tags, evening };
 }

@@ -21,18 +21,15 @@ import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { rollenKlapptZu } from '@/lib/tastatur';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { LoadingState } from '@/components/StateView';
-import { LIST_COLORS } from '@/components/listMeta';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
-import { useCreateAssistantEvents } from '@/data/calendarQueries';
-import { useToggleEventPerson } from '@/data/eventPersonQueries';
-import { useCreatePerson, usePeople } from '@/data/personQueries';
 import { useCreateNote } from '@/data/noteQueries';
-import { useCompleteTask, useCreateList, useCreateTask, useDeleteTask, useLists, useUpdateTask } from '@/data/queries';
+import { useLists } from '@/data/queries';
 import type { ChatMessage } from '@/data/types';
 import { askAssistant, type AssistantImage, buildBraindumpContext, IMAGE_LIMIT, describeExtras, describeSchritte, extractActions, hasCapturableActions, terminUnter, type AssistantAction } from '@/lib/assistant';
 import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
-import { applyAssistantActions } from '@/lib/applyActions';
+import { rememberUndo } from '@/lib/undo';
+import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
 import { RUN_BRAINDUMP, useAssistantRuns } from '@/lib/assistantRun';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
 import { formatDueDate, parseDateStr } from '@/lib/dates';
@@ -50,17 +47,9 @@ export default function BraindumpScreen() {
   const insets = useSafeAreaInsets();
   const apiKey = useSettings((s) => s.geminiApiKey);
   const memory = useSettings((s) => s.assistantMemory);
-  const createTask = useCreateTask();
-  const createList = useCreateList();
-  const updateTask = useUpdateTask();
-  const completeTask = useCompleteTask();
-  const deleteTask = useDeleteTask();
   const createNote = useCreateNote();
-  const createEvents = useCreateAssistantEvents();
   const { data: lists } = useLists();
-  const { data: people } = usePeople();
-  const createPerson = useCreatePerson();
-  const linkEventPerson = useToggleEventPerson();
+  const uebernehmen = useUebernehmen();
   const today = useToday();
 
   // Geteilter Text (iOS-Kurzbefehl → stille://braindump?text=…) füllt das Feld
@@ -109,6 +98,7 @@ export default function BraindumpScreen() {
   // Welcher Vorschlag wird gerade zurechtgerueckt?
   const [edit, setEdit] = useState<EditTarget | null>(null);
   const [doneEvents, setDoneEvents] = useState(0);
+  const [notizWeg, setNotizWeg] = useState<string | null>(null);
   const stream = run?.stream ?? '';
 
   // Punkt 5: Ist der Wurf genau EIN Link, geht er mit einem Tipp als „Notiz mit
@@ -117,10 +107,11 @@ export default function BraindumpScreen() {
   const isBareUrl = /^https?:\/\/\S+$/.test(trimmed) && !/\s/.test(trimmed);
   const saveUrlAsNote = async () => {
     hapticSuccess();
-    await createNote.mutateAsync({ body: trimmed });
+    const n = await createNote.mutateAsync({ body: trimmed });
     setText('');
     setDoneEvents(0);
     setDone('Als Notiz mit Link gesichert.');
+    setNotizWeg(n.id);
   };
 
   const addImages = async (neu: Promise<AssistantImage[]>) => {
@@ -136,6 +127,7 @@ export default function BraindumpScreen() {
     if ((!dump && images.length === 0) || pending) return;
     setDone(null);
     setDoneEvents(0);
+    setNotizWeg(null);
     beginRun(RUN_BRAINDUMP, 'Braindump', dump);
     try {
       const listNames = (lists ?? []).filter((l) => !l.deletedAt).map((l) => l.name);
@@ -218,22 +210,7 @@ export default function BraindumpScreen() {
     // Releases lang unentdeckt).
     let res;
     try {
-      res = await applyAssistantActions(gewaehlt, {
-        lists: lists ?? [],
-        tasks: [],
-        today,
-        people: people ?? [],
-        createList: (input) => createList.mutateAsync(input),
-        createPerson: (input) => createPerson.mutateAsync(input),
-        createTask: (input) => createTask.mutateAsync(input),
-        createNote: (body) => createNote.mutateAsync({ body }),
-        updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
-        completeTask: (t) => completeTask.mutateAsync(t),
-        trashTask: (id) => deleteTask.mutateAsync(id),
-        createEvents: (termine) => createEvents(termine),
-        linkEventPerson: (eventId, personId) => linkEventPerson.mutateAsync({ eventId, personId, dran: false }),
-        colorAt: (i) => LIST_COLORS[i % LIST_COLORS.length],
-      });
+      res = await uebernehmen(gewaehlt);
     } catch (e) {
       failRun(RUN_BRAINDUMP, `Konnte die Vorschläge nicht anlegen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
@@ -242,13 +219,13 @@ export default function BraindumpScreen() {
     setText('');
     setImages([]);
     setDoneEvents(res.termine);
-    const parts = [
-      ...(res.projekte > 0 ? [`${res.projekte} ${res.projekte === 1 ? 'Projekt' : 'Projekte'}`] : []),
-      `${res.aufgaben} ${res.aufgaben === 1 ? 'Aufgabe' : 'Aufgaben'}`,
-      ...(res.termine > 0 ? [`${res.termine} ${res.termine === 1 ? 'Termin im Kalender' : 'Termine im Kalender'}`] : []),
-      `${res.notizen} ${res.notizen === 1 ? 'Notiz' : 'Notizen'}`,
-    ];
-    setDone(`${parts.join(', ')} angelegt. Kopf frei.`);
+    setDone(`${res.text || 'Nichts'} angelegt. Kopf frei.`);
+    if (res.zurueck) {
+      rememberUndo(`${res.text} angelegt`, async () => {
+        await res.zurueck!();
+        setDone(zurueckgenommen(res.termine));
+      });
+    }
   };
 
   const selectedCount = actions
@@ -415,6 +392,16 @@ export default function BraindumpScreen() {
           {done && (
             <View style={{ gap: Spacing.xs }}>
               <Type variant="label" tone="teal">{done}</Type>
+              {notizWeg && (
+                <PressableScale
+                  accessibilityLabel="Notiz öffnen"
+                  onPress={() => router.push(`/notiz/${notizWeg}`)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 36 }}
+                >
+                  <NotebookPen size={15} color={colors.teal} strokeWidth={2} />
+                  <Type variant="label" tone="teal">Notiz öffnen</Type>
+                </PressableScale>
+              )}
               {doneEvents > 0 && (
                 <PressableScale
                   accessibilityLabel="Im Kalender ansehen"

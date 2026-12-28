@@ -18,12 +18,14 @@ export function LinkedNotes({
   taskId,
   eventId,
   listId,
+  personId,
   onNavigate,
 }: {
   taskId?: string;
   eventId?: string;
   /** Zugehörige Liste/Projekt — Stoas Ordner-Ersatz (siehe `Note.listId`). */
   listId?: string;
+  personId?: string;
   /** Wird vor dem Navigieren gerufen (Sheet schließen). */
   onNavigate: () => void;
 }) {
@@ -39,9 +41,10 @@ export function LinkedNotes({
           n.deletedAt === null &&
           ((taskId ? n.taskId === taskId : false) ||
             (eventId ? n.eventId === eventId : false) ||
-            (listId ? n.listId === listId : false)),
+            (listId ? n.listId === listId : false) ||
+            (personId ? n.personId === personId : false)),
       ),
-    [notes, taskId, eventId, listId],
+    [notes, taskId, eventId, listId, personId],
   );
 
   const openNote = (id: string) => {
@@ -52,7 +55,7 @@ export function LinkedNotes({
   const addNote = () => {
     hapticSuccess();
     createNote.mutate(
-      { taskId: taskId ?? null, eventId: eventId ?? null, listId: listId ?? null },
+      { taskId: taskId ?? null, eventId: eventId ?? null, listId: listId ?? null, personId: personId ?? null },
       { onSuccess: (note) => openNote(note.id) },
     );
   };

@@ -14,7 +14,7 @@ import { PersonWahl } from '@/components/PersonWahl';
 import { PressableScale } from '@/components/PressableScale';
 import { Group, RowDivider } from '@/components/SheetParts';
 import { Type } from '@/components/Type';
-import { useDeviceEvents } from '@/data/calendarQueries';
+import { useDeviceEvents, useTermin } from '@/data/calendarQueries';
 import { useChats, useUpdateChat } from '@/data/chatQueries';
 import { useNotes } from '@/data/noteQueries';
 import { useLists, useTasks } from '@/data/queries';
@@ -59,6 +59,9 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
         .slice(0, 30),
     [tasks],
   );
+  // Was schon verknüpft ist, steht immer da — auch erledigt oder weiter hinten.
+  const verknuepft = (tasks ?? []).find((t) => t.id === chat?.taskId);
+  const aufgaben = verknuepft && !openTasks.includes(verknuepft) ? [verknuepft, ...openTasks] : openTasks;
   const activeNotes = useMemo(
     () => (notes ?? []).filter((n) => n.deletedAt === null).slice(0, 30),
     [notes],
@@ -72,12 +75,20 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
     });
   }, [events]);
 
+  const termin = useTermin(chat?.eventId).data;
+  const termine = termin && !upcomingEvents.some((e) => e.id === termin.id) ? [termin, ...upcomingEvents] : upcomingEvents;
+
   if (!chat) return null;
 
   const toggle = (patch: { taskId?: string | null; noteId?: string | null; eventId?: string | null; listId?: string | null; personId?: string | null; context?: string | null }) => {
     hapticSelect();
     updateChat.mutate({ id: chat.id, patch });
   };
+
+  const notizen = (() => {
+    const n = (notes ?? []).find((x) => x.id === chat.noteId && !x.deletedAt);
+    return n && !activeNotes.includes(n) ? [n, ...activeNotes] : activeNotes;
+  })();
 
   return (
     <BottomSheet visible title="Chat zuweisen" onClose={onClose}>
@@ -107,10 +118,10 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
       <PersonWahl selected={chat.personId ?? null} onSelect={(personId) => toggle({ personId })} />
 
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Notizen</Type>
-      {activeNotes.length === 0 && <Type variant="caption" tone="text3">Keine Notizen.</Type>}
-      {activeNotes.length > 0 && (
+      {notizen.length === 0 && <Type variant="caption" tone="text3">Keine Notizen.</Type>}
+      {notizen.length > 0 && (
         <Group>
-          {activeNotes.map((n, i) => (
+          {notizen.map((n, i) => (
             <View key={n.id}>
               {i > 0 && <RowDivider />}
               <PressableScale
@@ -126,15 +137,15 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
         </Group>
       )}
 
-      <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Erinnerungen</Type>
-      {openTasks.length === 0 && <Type variant="caption" tone="text3">Keine offenen Erinnerungen.</Type>}
-      {openTasks.length > 0 && (
+      <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Aufgaben</Type>
+      {aufgaben.length === 0 && <Type variant="caption" tone="text3">Keine offenen Aufgaben.</Type>}
+      {aufgaben.length > 0 && (
         <Group>
-          {openTasks.map((t, i) => (
+          {aufgaben.map((t, i) => (
             <View key={t.id}>
               {i > 0 && <RowDivider />}
               <PressableScale
-                accessibilityLabel={`Erinnerung ${t.title} ${chat.taskId === t.id ? 'lösen' : 'zuweisen'}`}
+                accessibilityLabel={`Aufgabe ${t.title} ${chat.taskId === t.id ? 'lösen' : 'zuweisen'}`}
                 onPress={() => toggle({ taskId: chat.taskId === t.id ? null : t.id })}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.md }}
               >
@@ -150,14 +161,14 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
       )}
 
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Termine</Type>
-      {upcomingEvents.length === 0 && (
+      {termine.length === 0 && (
         <Type variant="caption" tone="text3">
           {calGranted ? 'Keine Termine in den nächsten 14 Tagen.' : 'Kalender-Zugriff nicht erteilt.'}
         </Type>
       )}
-      {upcomingEvents.length > 0 && (
+      {termine.length > 0 && (
         <Group>
-          {upcomingEvents.map((ev, i) => (
+          {termine.map((ev, i) => (
             <View key={ev.id}>
               {i > 0 && <RowDivider />}
               <PressableScale

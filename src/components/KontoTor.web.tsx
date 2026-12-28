@@ -101,7 +101,7 @@ function Buehne() {
           <Lot color={colors.teal} />
         </View>
       </View>
-      <Type variant="heading" style={{ maxWidth: 360 }}>Ein ruhiger Ort für Erinnerungen, Termine und Notizen.</Type>
+      <Type variant="heading" style={{ maxWidth: 360 }}>Ein ruhiger Ort für Aufgaben, Termine und Notizen.</Type>
     </View>
   );
 }

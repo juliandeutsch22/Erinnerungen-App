@@ -20,6 +20,8 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
   const addDocument = useAddDocument();
   const removeDocument = useRemoveDocument();
   const [picking, setPicking] = useState(false);
+  // Zweistufig wie bei Fotos: die Datei ist danach wirklich weg.
+  const [fragt, setFragt] = useState<string | null>(null);
   const [hinweis, setHinweis] = useState<string | null>(null);
 
   const list = (docs ?? []).filter((d) => d.eventId === eventId);
@@ -69,14 +71,19 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
             <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{d.name}</Type>
           </PressableScale>
           <PressableScale
-            accessibilityLabel={`Dokument ${d.name} entfernen`}
+            accessibilityLabel={fragt === d.id ? `Dokument ${d.name} endgültig löschen` : `Dokument ${d.name} entfernen`}
             hitSlop={8}
             onPress={() => {
-              deleteStoredDocument(d.uri);
-              removeDocument.mutate(d.id);
+              if (fragt !== d.id) {
+                hapticSelect();
+                setFragt(d.id);
+                return;
+              }
+              // Erst der Eintrag, dann die Datei — scheitert das Erste, bleibt beides.
+              void removeDocument.mutateAsync(d.id).then(() => deleteStoredDocument(d.uri), () => {});
             }}
           >
-            <X size={16} color={colors.text3} strokeWidth={2} />
+            {fragt === d.id ? <Type variant="label" tone="danger">Löschen?</Type> : <X size={16} color={colors.text3} strokeWidth={2} />}
           </PressableScale>
         </View>
       ))}

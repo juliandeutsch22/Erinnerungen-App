@@ -6,10 +6,23 @@
 // Der Kalender wird nur GELESEN — die Aufgabe bekommt einfach eine Uhrzeit in
 // echter freier Zeit. So bleibt alles im lokalen Datenmodell (keine neuen
 // Rechte, kein Sync), und die App fühlt sich trotzdem an wie ein Planer.
+import type { Task } from '@/data/types';
 import { parseDateStr, toDateStr } from '@/lib/dates';
 
 /** Nur die Zeitfelder eines Termins — testbar ohne den vollen DeviceEvent. */
 export type BusyEvent = { start: Date; end: Date; allDay: boolean };
+
+/** Aufgaben mit Uhrzeit belegen ihren Platz — eine halbe Stunde, so lang wie
+ *  ein Vorschlag. Sonst böte die Suche zweimal dieselbe Zeit an. */
+export function aufgabenBloecke(tasks: Pick<Task, 'dueDate' | 'dueTime' | 'completedAt' | 'waiting' | 'deletedAt'>[]): BusyEvent[] {
+  return tasks.flatMap((t) => {
+    if (!t.dueDate || !t.dueTime || t.completedAt || t.waiting || t.deletedAt) return [];
+    const [h, m] = t.dueTime.split(':').map(Number);
+    const start = parseDateStr(t.dueDate);
+    start.setHours(h, m, 0, 0);
+    return [{ start, end: new Date(start.getTime() + 30 * 60_000), allDay: false }];
+  });
+}
 
 export type Slot = { start: string; end: string };
 

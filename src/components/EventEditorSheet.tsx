@@ -2,6 +2,7 @@
 // Formsprache des Aufgaben-Editors: Titel + Notiz oben, kompakte Detail-Zeilen
 // (Kalender / Beginnt / Endet), Primär-Button fest im Footer. Termine können
 // sich über mehrere Tage erstrecken; Uhrzeiten über natives iOS-Rad.
+import { useRouter } from 'expo-router';
 import { CalendarDays, MapPin, Plus, Trash2, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -29,6 +30,8 @@ import { buildEventContext } from '@/lib/assistant';
 import { useSettings } from '@/theme/settings.store';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { useCompleteTask, useCreateTask, useReopenTask, useTasks, useUpdateTask } from '@/data/queries';
+import { beginnSetzen, endtagSetzen, endzeitSetzen, type Zeitspanne } from '@/lib/calendarLogic';
+import { useEntwurf } from '@/lib/verlassen';
 import { addDays, formatDueDate, parseDateStr, toDateStr } from '@/lib/dates';
 import type { DeviceCalendar, DeviceEvent } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
@@ -93,33 +96,33 @@ export function EventEditorSheet({
   const [ort, setOrt] = useState(event?.location ?? '');
   const [notes, setNotes] = useState(event?.notes ?? '');
   const [calendarId, setCalendarId] = useState(event?.calendarId ?? writable[0]?.id ?? '');
-  const [startDay, setStartDay] = useState(event ? toDateStr(event.start) : defaultDate);
-  const [endDay, setEndDay] = useState(initialEndDay);
+  const [spanne, setSpanne] = useState<Zeitspanne>({
+    startDay: event ? toDateStr(event.start) : defaultDate,
+    endDay: initialEndDay,
+    startTime: event && !event.allDay ? hm(event.start) : '09:00',
+    endTime: event && !event.allDay ? hm(event.end) : '10:00',
+  });
+  const { startDay, endDay, startTime, endTime } = spanne;
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
-  const [startTime, setStartTime] = useState(event && !event.allDay ? hm(event.start) : '09:00');
-  const [endTime, setEndTime] = useState(event && !event.allDay ? hm(event.end) : '10:00');
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Personen für einen NEUEN Termin: es gibt noch keine Event-ID, an der die
   // Verknüpfung hängen könnte — die Auswahl wartet hier, bis der Termin steht.
   const [neuePersonen, setNeuePersonen] = useState<string[]>([]);
+  /** Angefangene Aufgabe zum Termin — „Sichern“ nimmt sie mit. */
+  const [aufgabe, setAufgabe] = useState('');
+  const createTask = useCreateTask();
+  const router = useRouter();
   const [section, setSection] = useState<'calendar' | WhenRow | null>(isEdit ? null : 'start');
 
-  const canSave = title.trim().length > 0 && calendarId.length > 0;
   const currentCalendar = calendars.find((c) => c.id === calendarId);
+  // Feiertage, abonnierte Kalender: iOS lässt dort nichts ändern.
+  const nurLesen = isEdit && currentCalendar !== undefined && !currentCalendar.allowsModifications;
+  const canSave = title.trim().length > 0 && calendarId.length > 0 && !nurLesen;
   const multiDay = endDay !== startDay;
 
   const toggleSection = (s: 'calendar' | WhenRow) => {
     hapticSelect();
     setSection((cur) => (cur === s ? null : s));
-  };
-
-  // Ende nie vor Beginn: schiebt den Endtag mit, wenn der Beginn danach liegt.
-  const setStartDaySafe = (d: string) => {
-    setStartDay(d);
-    if (endDay < d) setEndDay(d);
-  };
-  const setEndDaySafe = (d: string) => {
-    setEndDay(d < startDay ? startDay : d);
   };
 
   const startLabel = allDay
@@ -129,7 +132,9 @@ export function EventEditorSheet({
     ? formatDueDate(endDay, today)
     : `${formatDueDate(endDay, today)}, ${endTime}`;
 
-  const save = () => {
+  const entwurf = useEntwurf([title.trim(), ort.trim(), notes.trim(), spanne, allDay, neuePersonen, aufgabe.trim()]);
+
+  const sichern = () => {
     if (!canSave) return;
     let start: Date;
     let end: Date;
@@ -165,7 +170,21 @@ export function EventEditorSheet({
       // `useCreateEvent`.
       createEvent.mutate({ calendarId, draft, personIds: neuePersonen });
     }
+    if (isEdit && aufgabe.trim()) createTask.mutate({ listId: DEFAULT_LIST_ID, title: aufgabe.trim(), eventId: event.id, dueDate: startDay });
     onSaved?.();
+  };
+  const save = () => {
+    if (!canSave) return;
+    sichern();
+    onClose();
+  };
+  const schliessen = () => {
+    if (canSave) entwurf.verworfen(isEdit ? 'Änderungen verworfen' : 'Termin verworfen', sichern);
+    onClose();
+  };
+  /** Einer Verknüpfung folgen: Getipptes wird vorher gesichert. */
+  const verlassen = () => {
+    if (canSave && entwurf.geaendert) sichern();
     onClose();
   };
 
@@ -174,7 +193,7 @@ export function EventEditorSheet({
       <GlassButton accessibilityLabel={isEdit ? 'Termin sichern' : 'Termin anlegen'} onPress={save} disabled={!canSave}>
         <Type variant="label" tone="auf">{isEdit ? 'Sichern' : 'Termin anlegen'}</Type>
       </GlassButton>
-      {isEdit && (
+      {isEdit && !nurLesen && (
         <PressableScale
           accessibilityLabel={confirmDelete ? 'Endgültig löschen' : 'Termin löschen'}
           onPress={() => {
@@ -197,7 +216,7 @@ export function EventEditorSheet({
   );
 
   return (
-    <BottomSheet visible title={isEdit ? 'Termin bearbeiten' : 'Neuer Termin'} onClose={onClose} footer={footer}>
+    <BottomSheet visible title={nurLesen ? 'Termin' : isEdit ? 'Termin bearbeiten' : 'Neuer Termin'} onClose={schliessen} footer={nurLesen ? undefined : footer}>
       <TextInput
         value={title}
         onChangeText={setTitle}
@@ -261,7 +280,12 @@ export function EventEditorSheet({
         ]}
       />
 
-      {event?.recurring && (
+      {nurLesen && (
+        <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
+          {`„${currentCalendar.title}“ lässt sich nur lesen. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.`}
+        </Type>
+      )}
+      {event?.recurring && !nurLesen && (
         <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
           Serientermin — Änderungen können die ganze Serie betreffen.
         </Type>
@@ -320,10 +344,10 @@ export function EventEditorSheet({
           expanded={section === 'start'}
           onPress={() => toggleSection('start')}
           day={startDay}
-          onSelectDay={setStartDaySafe}
+          onSelectDay={(d) => setSpanne((s) => beginnSetzen(s, { startDay: d }, allDay))}
           allDay={allDay}
           time={startTime}
-          onChangeTime={setStartTime}
+          onChangeTime={(t) => VALID_TIME.test(t) && setSpanne((s) => beginnSetzen(s, { startTime: t }, allDay))}
           today={today}
         />
         <RowDivider />
@@ -335,10 +359,10 @@ export function EventEditorSheet({
           expanded={section === 'end'}
           onPress={() => toggleSection('end')}
           day={endDay}
-          onSelectDay={setEndDaySafe}
+          onSelectDay={(d) => setSpanne((s) => endtagSetzen(s, d, allDay))}
           allDay={allDay}
           time={endTime}
-          onChangeTime={setEndTime}
+          onChangeTime={(t) => VALID_TIME.test(t) && setSpanne((s) => endzeitSetzen(s, t))}
           today={today}
           minDay={startDay}
         />
@@ -346,7 +370,7 @@ export function EventEditorSheet({
 
       {multiDay && (
         <Type variant="caption" tone="text3" style={{ marginTop: Spacing.sm }}>
-          Erstreckt sich über mehrere Tage.
+          {endDay === addDays(startDay, 1) && !allDay && endTime <= startTime ? 'Geht über Nacht.' : 'Erstreckt sich über mehrere Tage.'}
         </Type>
       )}
 
@@ -370,7 +394,16 @@ export function EventEditorSheet({
         <View style={{ marginTop: Spacing.md }}>
           <Hairline />
           <View style={{ marginTop: Spacing.md }}>
-            <EventTasks eventId={event.id} eventDay={startDay} />
+            <EventTasks
+              eventId={event.id}
+              eventDay={startDay}
+              draft={aufgabe}
+              setDraft={setAufgabe}
+              onOpen={(id) => {
+                verlassen();
+                router.push(`/aufgabe/${id}`);
+              }}
+            />
           </View>
         </View>
       )}
@@ -384,7 +417,7 @@ export function EventEditorSheet({
               eventId={event.id}
               title={event.title}
               context={buildEventContext(event)}
-              onNavigate={onClose}
+              onNavigate={verlassen}
             />
           </View>
         </View>
@@ -395,7 +428,7 @@ export function EventEditorSheet({
         <View style={{ marginTop: Spacing.md }}>
           <Hairline />
           <View style={{ marginTop: Spacing.md }}>
-            <LinkedNotes eventId={event.id} onNavigate={onClose} />
+            <LinkedNotes eventId={event.id} onNavigate={verlassen} />
           </View>
         </View>
       )}
@@ -430,14 +463,25 @@ export function EventEditorSheet({
 
 /** Aufgaben, die an diesen Termin gehängt sind: abhaken, lösen, direkt anlegen.
  *  Bewusst inline (kein zweites Sheet über dem Sheet) — nur Eingabe + Buttons. */
-function EventTasks({ eventId, eventDay }: { eventId: string; eventDay: string }) {
+function EventTasks({
+  eventId,
+  eventDay,
+  draft,
+  setDraft,
+  onOpen,
+}: {
+  eventId: string;
+  eventDay: string;
+  draft: string;
+  setDraft: (t: string) => void;
+  onOpen: (taskId: string) => void;
+}) {
   const colors = useColors();
   const { data: tasks } = useTasks();
   const createTask = useCreateTask();
   const completeTask = useCompleteTask();
   const reopenTask = useReopenTask();
   const updateTask = useUpdateTask();
-  const [draft, setDraft] = useState('');
 
   const linked = useMemo(
     () =>
@@ -468,14 +512,16 @@ function EventTasks({ eventId, eventDay }: { eventId: string; eventDay: string }
               accessibilityLabel={done ? `${t.title} wieder öffnen` : `${t.title} erledigen`}
               onToggle={(next) => (next ? completeTask.mutate(t) : reopenTask.mutate(t.id))}
             />
-            <Type
-              variant="body"
-              tone={done ? 'text3' : 'text'}
-              numberOfLines={2}
-              style={{ flex: 1, textDecorationLine: done ? 'line-through' : 'none' }}
-            >
-              {t.title}
-            </Type>
+            <PressableScale accessibilityLabel={`Aufgabe „${t.title}" öffnen`} onPress={() => onOpen(t.id)} pressedScale={0.99} style={{ flex: 1, paddingVertical: Spacing.xs }}>
+              <Type
+                variant="body"
+                tone={done ? 'text3' : 'text'}
+                numberOfLines={2}
+                style={{ textDecorationLine: done ? 'line-through' : 'none' }}
+              >
+                {t.title}
+              </Type>
+            </PressableScale>
             <PressableScale
               accessibilityLabel={`„${t.title}" vom Termin lösen`}
               onPress={() => {

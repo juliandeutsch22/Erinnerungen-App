@@ -3,8 +3,8 @@
 // Live-Filter, Treffer öffnen den Editor. Bereichs-Chips grenzen die Suche ein;
 // ohne Eingabe zeigt die Seite die zuletzt gesuchten Begriffe.
 import { useRouter } from 'expo-router';
-import { FileText, History, MoonStar, NotebookPen, Search, Sparkles, UserRound } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import { CalendarDays, FileText, History, MoonStar, NotebookPen, Search, Sparkles, UserRound } from 'lucide-react-native';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { Chip } from '@/components/Chip';
@@ -30,7 +30,11 @@ import { useJournal } from '@/data/journalQueries';
 import { useNotes } from '@/data/noteQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { formatDueDate, toDateStr } from '@/lib/dates';
+import { useDeviceEvents } from '@/data/calendarQueries';
+import { naechsteVorkommen } from '@/lib/calendarLogic';
+import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
+import { type DeviceEvent, hasCalendarPermission } from '@/lib/deviceCalendar';
+import { terminWeg } from '@/lib/verlassen';
 import { openDocument } from '@/lib/documents';
 import { hapticSelect } from '@/lib/haptics';
 import { noteMatchLine, noteTitle } from '@/lib/noteLogic';
@@ -43,10 +47,11 @@ import { Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 /** Bereichs-Filter: „Alle" oder genau ein Bereich. */
-type Scope = 'alle' | 'aufgaben' | 'listen' | 'personen' | 'notizen' | 'dokumente' | 'chats' | 'abend';
+type Scope = 'alle' | 'aufgaben' | 'termine' | 'listen' | 'personen' | 'notizen' | 'dokumente' | 'chats' | 'abend';
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'alle', label: 'Alle' },
   { value: 'aufgaben', label: 'Aufgaben' },
+  { value: 'termine', label: 'Termine' },
   { value: 'listen', label: 'Listen' },
   { value: 'personen', label: 'Personen' },
   { value: 'notizen', label: 'Notizen' },
@@ -93,7 +98,7 @@ export default function SucheScreen() {
 
   const listHitsAlle = useMemo(() => {
     if (!q) return [];
-    return (lists ?? []).filter((l) => l.name.toLowerCase().includes(q));
+    return (lists ?? []).filter((l) => l.name.toLowerCase().includes(q) || (l.goal ?? '').toLowerCase().includes(q));
   }, [lists, q]);
 
   // Personen: Name UND Notiz - „Dachdecker“ findet sie auch, wenn sie
@@ -102,6 +107,21 @@ export default function SucheScreen() {
     if (!q) return [];
     return (people ?? []).filter((p) => p.name.toLowerCase().includes(q) || (p.note ?? '').toLowerCase().includes(q));
   }, [people, q]);
+
+  // Termine: ein Jahr zurück, ein Jahr voraus; eine Serie zählt einmal.
+  const [calGranted, setCalGranted] = useState(false);
+  useEffect(() => {
+    void hasCalendarPermission().then(setCalGranted);
+  }, []);
+  const { data: events } = useDeviceEvents(addDays(today, -365), addDays(today, 365), calGranted && q.length > 0);
+  const terminHitsAlle = useMemo(() => {
+    if (!q) return [];
+    const passt = (e: DeviceEvent) => [e.title, e.location, e.notes].some((x) => (x ?? '').toLowerCase().includes(q));
+    // Was kommt, vor dem, was war — und Vergangenes vom Jüngsten an.
+    const alle = naechsteVorkommen((events ?? []).filter(passt), today);
+    const kommt = alle.filter((e) => toDateStr(e.end) >= today);
+    return [...kommt, ...alle.filter((e) => toDateStr(e.end) < today).reverse()];
+  }, [events, q, today]);
 
   const noteHitsAlle = useMemo(() => {
     if (!q) return [];
@@ -141,6 +161,7 @@ export default function SucheScreen() {
   // zur Kappungsgrenze mit („Notizen 30", obwohl 87 passen). Gezeigt wird
   // weiterhin dieselbe Menge wie vorher.
   const taskHits = inScope('aufgaben') ? taskHitsAlle.slice(0, 50) : [];
+  const terminHits = inScope('termine') ? terminHitsAlle.slice(0, 30) : [];
   const listHits = inScope('listen') ? listHitsAlle : [];
   const personHits = inScope('personen') ? personHitsAlle : [];
   const noteHits = inScope('notizen') ? noteHitsAlle.slice(0, 30) : [];
@@ -152,6 +173,7 @@ export default function SucheScreen() {
   const proBereich = useMemo(() => {
     const m = new Map<Scope, number>();
     m.set('aufgaben', taskHitsAlle.length);
+    m.set('termine', terminHitsAlle.length);
     m.set('listen', listHitsAlle.length);
     m.set('personen', personHitsAlle.length);
     m.set('notizen', noteHitsAlle.length);
@@ -159,7 +181,7 @@ export default function SucheScreen() {
     m.set('abend', journalHitsAlle.length);
     m.set('chats', chatHitsAlle.length);
     return m;
-  }, [taskHitsAlle, listHitsAlle, personHitsAlle, noteHitsAlle, docHitsAlle, journalHitsAlle, chatHitsAlle]);
+  }, [taskHitsAlle, terminHitsAlle, listHitsAlle, personHitsAlle, noteHitsAlle, docHitsAlle, journalHitsAlle, chatHitsAlle]);
 
   /**
    * Nur Bereiche, in denen wirklich etwas liegt — mit Anzahl. Eine Reihe aus
@@ -171,6 +193,16 @@ export default function SucheScreen() {
     () => SCOPES.filter((s) => s.value === 'alle' || (proBereich.get(s.value) ?? 0) > 0),
     [proBereich],
   );
+
+  // Der erste Abschnitt mit Treffern steht ohne Trenner da — in der
+  // Reihenfolge, in der sie unten stehen.
+  const erster = (
+    [
+      ['listen', listHits], ['personen', personHits], ['aufgaben', taskHits], ['termine', terminHits],
+      ['notizen', noteHits], ['dokumente', docHits], ['chats', chatHits], ['abend', journalHits],
+    ] as [Scope, unknown[]][]
+  ).find(([, treffer]) => treffer.length > 0)?.[0];
+  const trenner = (bereich: Scope) => erster !== bereich && <Seam marginVertical={Spacing.md} />;
 
   const toggle = (task: Task) => (next: boolean) => {
     if (next) complete.mutate(task);
@@ -208,7 +240,7 @@ export default function SucheScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Aufgaben, Notizen, Listen…"
+            placeholder="Aufgaben, Termine, Notizen…"
             placeholderTextColor={colors.text3}
             autoCorrect={false}
             returnKeyType="search"
@@ -291,7 +323,7 @@ export default function SucheScreen() {
               <EmptyState
                 icon={<Search size={20} color={colors.teal} strokeWidth={2} />}
                 title="Alles auffindbar"
-                body="Ein Begriff genügt — durchsucht werden Aufgaben, Listen, Personen, Notizen, Dokumente, Chats und die Abendbetrachtung."
+                body="Ein Begriff genügt — durchsucht werden Aufgaben, Termine, Listen, Personen, Notizen, Dokumente, Chats und die Abendbetrachtung."
               />
             )}
           </GlassPanel>
@@ -301,7 +333,7 @@ export default function SucheScreen() {
       {q.length > 0 && (
         <Reveal delay={90}>
           <GlassPanel>
-            {taskHits.length === 0 && listHits.length === 0 && personHits.length === 0 && noteHits.length === 0 && chatHits.length === 0 && journalHits.length === 0 && docHits.length === 0 ? (
+            {!erster ? (
               <EmptyState
                 icon={<Search size={20} color={colors.teal} strokeWidth={2} />}
                 title="Keine Treffer"
@@ -330,16 +362,19 @@ export default function SucheScreen() {
                             style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
                           >
                             <Icon size={18} color={ton(l.color)} strokeWidth={2} />
-                            <Type variant="body">{l.name}</Type>
+                            <View style={{ flex: 1 }}>
+                              <Type variant="body" numberOfLines={1}><Highlighted text={l.name} query={q} /></Type>
+                              {l.goal && <Type variant="caption" tone="text3" numberOfLines={1}><Highlighted text={l.goal} query={q} /></Type>}
+                            </View>
                           </PressableScale>
                         );
                       })}
                     </View>
-                    {taskHits.length > 0 && <Seam marginVertical={Spacing.md} />}
                   </>
                 )}
                 {personHits.length > 0 && (
                   <>
+                    {trenner('personen')}
                     <Type variant="eyebrow" tone="text3">Personen</Type>
                     <View style={{ marginTop: Spacing.xs }}>
                       {personHits.map((p) => (
@@ -367,11 +402,11 @@ export default function SucheScreen() {
                         </PressableScale>
                       ))}
                     </View>
-                    <Seam marginVertical={Spacing.md} />
                   </>
                 )}
                 {taskHits.length > 0 && (
                   <>
+                    {trenner('aufgaben')}
                     <Type variant="eyebrow" tone="text3">Aufgaben</Type>
                     <View style={{ marginTop: Spacing.xs }}>
                       {taskHits.map((t) => (
@@ -393,9 +428,36 @@ export default function SucheScreen() {
                     </View>
                   </>
                 )}
+                {terminHits.length > 0 && (
+                  <>
+                    {trenner('termine')}
+                    <Type variant="eyebrow" tone="text3">Termine</Type>
+                    <View style={{ marginTop: Spacing.xs }}>
+                      {terminHits.map((e) => (
+                        <PressableScale
+                          key={e.key}
+                          accessibilityLabel={`Termin ${e.title} öffnen`}
+                          onPress={() => {
+                            remember();
+                            router.push(terminWeg(e.id, toDateStr(e.start)));
+                          }}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
+                        >
+                          <CalendarDays size={18} color={colors.text3} strokeWidth={2} />
+                          <View style={{ flex: 1, gap: 1 }}>
+                            <Type variant="body" numberOfLines={1}><Highlighted text={e.title} query={q} /></Type>
+                            <Type variant="caption" tone="text3" numberOfLines={1} tabular>
+                              {`${formatDueDate(toDateStr(e.start), today)}${e.allDay ? '' : ` · ${e.start.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`}${e.location ? ` · ${e.location}` : ''}`}
+                            </Type>
+                          </View>
+                        </PressableScale>
+                      ))}
+                    </View>
+                  </>
+                )}
                 {noteHits.length > 0 && (
                   <>
-                    {(taskHits.length > 0 || listHits.length > 0 || personHits.length > 0) && <Seam marginVertical={Spacing.md} />}
+                    {trenner('notizen')}
                     <Type variant="eyebrow" tone="text3">Notizen</Type>
                     <View style={{ marginTop: Spacing.xs }}>
                       {noteHits.map((n) => {
@@ -430,31 +492,42 @@ export default function SucheScreen() {
                 )}
                 {docHits.length > 0 && (
                   <>
-                    {(taskHits.length > 0 || listHits.length > 0 || noteHits.length > 0) && <Seam marginVertical={Spacing.md} />}
+                    {trenner('dokumente')}
                     <Type variant="eyebrow" tone="text3">Dokumente</Type>
                     <View style={{ marginTop: Spacing.xs }}>
                       {docHits.map((d) => (
-                        <PressableScale
-                          key={d.id}
-                          accessibilityLabel={`Dokument ${d.name} öffnen`}
-                          onPress={() => {
-                            remember();
-                            void openDocument(d.uri, d.name);
-                          }}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
-                        >
-                          <FileText size={18} color={colors.text3} strokeWidth={2} />
-                          <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>
-                            <Highlighted text={d.name} query={q} />
-                          </Type>
-                        </PressableScale>
+                        <View key={d.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <PressableScale
+                            accessibilityLabel={`Dokument ${d.name} öffnen`}
+                            onPress={() => {
+                              remember();
+                              void openDocument(d.uri, d.name);
+                            }}
+                            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
+                          >
+                            <FileText size={18} color={colors.text3} strokeWidth={2} />
+                            <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>
+                              <Highlighted text={d.name} query={q} />
+                            </Type>
+                          </PressableScale>
+                          <PressableScale
+                            accessibilityLabel={`Termin zu ${d.name} öffnen`}
+                            onPress={() => {
+                              remember();
+                              router.push(terminWeg(d.eventId));
+                            }}
+                            style={{ padding: Spacing.sm }}
+                          >
+                            <CalendarDays size={18} color={colors.teal} strokeWidth={2} />
+                          </PressableScale>
+                        </View>
                       ))}
                     </View>
                   </>
                 )}
                 {chatHits.length > 0 && (
                   <>
-                    {(taskHits.length > 0 || listHits.length > 0 || noteHits.length > 0 || docHits.length > 0) && <Seam marginVertical={Spacing.md} />}
+                    {trenner('chats')}
                     <Type variant="eyebrow" tone="text3">Chats</Type>
                     <View style={{ marginTop: Spacing.xs }}>
                       {chatHits.map((c) => (
@@ -483,7 +556,7 @@ export default function SucheScreen() {
                 )}
                 {journalHits.length > 0 && (
                   <>
-                    {(taskHits.length > 0 || listHits.length > 0 || noteHits.length > 0 || chatHits.length > 0 || docHits.length > 0) && <Seam marginVertical={Spacing.md} />}
+                    {trenner('abend')}
                     <Type variant="eyebrow" tone="text3">Abendbetrachtung</Type>
                     <View style={{ marginTop: Spacing.xs }}>
                       {journalHits.map((e) => {
@@ -497,7 +570,7 @@ export default function SucheScreen() {
                             accessibilityLabel={`Betrachtung vom ${e.date} öffnen`}
                             onPress={() => {
                               remember();
-                              router.push('/journal');
+                              router.push(`/journal?tag=${e.date}`);
                             }}
                             style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
                           >

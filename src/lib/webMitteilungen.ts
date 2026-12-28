@@ -52,7 +52,7 @@ export function planBauen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilun
     if (wahl.summaryEnabled && sammel > von) {
       const tag = todayStr(sammel);
       const n = countUntimedDue(aktive, tag);
-      if (n > 0) out.push({ at: sammel.getTime(), tag: `heute-${tag}`, title: 'Erinnerungen', body: n === 1 ? '1 Ding für heute.' : `${n} Dinge für heute.`, url: '/heute' });
+      if (n > 0) out.push({ at: sammel.getTime(), tag: `heute-${tag}`, title: 'Heute', body: n === 1 ? '1 Ding für heute.' : `${n} Dinge für heute.`, url: '/heute' });
     }
     const abend = uhr(wahl.journalReminderTime);
     if (wahl.journalReminderEnabled && abend > von) {

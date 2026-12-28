@@ -29,21 +29,17 @@ import { GlassButton } from '@/components/GlassButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
-import { useCreateAssistantEvents } from '@/data/calendarQueries';
-import { useToggleEventPerson } from '@/data/eventPersonQueries';
-import { useCreatePerson, usePeople } from '@/data/personQueries';
-import { useCreateNote } from '@/data/noteQueries';
-import { useCompleteTask, useCreateList, useCreateTask, useDeleteTask, useLists, useUpdateTask } from '@/data/queries';
+import { useLists } from '@/data/queries';
 import type { ChatMessage } from '@/data/types';
 import { type AssistantAction, askAssistant, buildBraindumpContext, describeExtras, describeSchritte, extractActions, hasCapturableActions, terminUnter } from '@/lib/assistant';
-import { applyAssistantActions } from '@/lib/applyActions';
+import { melde, rememberUndo } from '@/lib/undo';
+import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
 import { RUN_QUICKVOICE, useAssistantRuns } from '@/lib/assistantRun';
 import { formatDueDate, parseDateStr } from '@/lib/dates';
 import { useDictation } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
-import { LIST_COLORS } from '@/components/listMeta';
 import { Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
@@ -328,20 +324,17 @@ export function QuickVoiceView({
 }
 
 export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean; onClose: () => void; apiKey: string }) {
+  const angebot = useRef<(() => void) | null>(null);
+  const schliessen = () => {
+    angebot.current?.();
+    angebot.current = null;
+    onClose();
+  };
   const colors = useColors();
   const memory = useSettings((s) => s.assistantMemory);
   const router = useRouter();
-  const createTask = useCreateTask();
-  const createList = useCreateList();
-  const updateTask = useUpdateTask();
-  const completeTask = useCompleteTask();
-  const deleteTask = useDeleteTask();
-  const createNote = useCreateNote();
-  const createEvents = useCreateAssistantEvents();
   const { data: lists } = useLists();
-  const { data: people } = usePeople();
-  const createPerson = useCreatePerson();
-  const linkEventPerson = useToggleEventPerson();
+  const uebernehmen = useUebernehmen();
   const today = useToday();
 
   const [phase, setPhase] = useState<QuickVoicePhase>('listening');
@@ -548,37 +541,24 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
     // scheinbar nichts und niemand erfährt, warum.
     let res;
     try {
-    res = await applyAssistantActions(gewaehlt, {
-        lists: lists ?? [],
-        tasks: [],
-        today,
-        people: people ?? [],
-        createList: (input) => createList.mutateAsync(input),
-        createPerson: (input) => createPerson.mutateAsync(input),
-        createTask: (input) => createTask.mutateAsync(input),
-        createNote: (body) => createNote.mutateAsync({ body }),
-        updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
-        completeTask: (t) => completeTask.mutateAsync(t),
-        trashTask: (id) => deleteTask.mutateAsync(id),
-        createEvents: (termine) => createEvents(termine),
-        linkEventPerson: (eventId, personId) => linkEventPerson.mutateAsync({ eventId, personId, dran: false }),
-        colorAt: (i) => LIST_COLORS[i % LIST_COLORS.length],
-      });
+      res = await uebernehmen(gewaehlt);
     } catch (e) {
       failRun(RUN_QUICKVOICE, `Konnte es nicht anlegen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
     }
-    const parts: string[] = [];
-    if (res.projekte > 0) parts.push(`${res.projekte} ${res.projekte === 1 ? 'Projekt' : 'Projekte'}`);
-    if (res.aufgaben > 0) parts.push(`${res.aufgaben} ${res.aufgaben === 1 ? 'Aufgabe' : 'Aufgaben'}`);
-    if (res.termine > 0) parts.push(`${res.termine} ${res.termine === 1 ? 'Termin im Kalender' : 'Termine im Kalender'}`);
-    if (res.notizen > 0) parts.push(`${res.notizen} ${res.notizen === 1 ? 'Notiz' : 'Notizen'}`);
-    setSummary(`${parts.join(' und ') || 'Nichts'} angelegt.`);
+    setSummary(`${res.text || 'Nichts'} angelegt.`);
+    // Das Angebot liegt unter dem Bogen — es zählt erst, wenn er zu ist.
+    angebot.current = res.zurueck
+      ? () => rememberUndo(`${res.text} angelegt`, async () => {
+          await res.zurueck!();
+          melde(zurueckgenommen(res.termine));
+        })
+      : null;
     setCreatedEvents(res.termine);
     clearRun(RUN_QUICKVOICE);
     setPhase('done');
     // Mit Terminen bleibt das „Erledigt" stehen (Tipp „Im Kalender ansehen"); sonst schnell weiter.
-    if (res.termine === 0) setTimeout(onClose, 1100);
+    if (res.termine === 0) setTimeout(schliessen, 1100);
   };
 
   const title =
@@ -615,7 +595,7 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
 
   return (
     <>
-      <BottomSheet visible={visible && !edit} onClose={onClose} title={title} footer={footer}>
+      <BottomSheet visible={visible && !edit} onClose={schliessen} title={title} footer={footer}>
         <QuickVoiceView
           phase={phase}
           interim={interim}
@@ -635,7 +615,7 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
           onOpenSettings={() => void Linking.openSettings()}
           onSchluesselWeg={onClose}
           onOpenCalendar={() => {
-            onClose();
+            schliessen();
             router.push('/kalender');
           }}
         />

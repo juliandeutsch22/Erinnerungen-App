@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { eventPeopleKey } from '@/data/eventPersonQueries';
-import { getEventPersonRepository } from '@/data/index';
+import { getChatRepository, getEventPersonRepository, getNoteRepository, getTaskRepository } from '@/data/index';
+import { queryKeys } from '@/data/queries';
 
 import {
   type AssistantEventInput,
@@ -13,6 +14,7 @@ import {
   deviceCalendarAvailable,
   type DeviceEvent,
   type EventDraft,
+  findeTermin,
   getEventCalendars,
   listDeviceEvents,
   updateDeviceEvent,
@@ -42,6 +44,17 @@ export function useDeviceEvents(fromDay: string, toDay: string, enabled: boolean
       return listDeviceEvents(new Date(fy, fm - 1, fd, 0, 0, 0), new Date(ty, tm - 1, td, 23, 59, 59));
     },
     enabled: enabled && deviceCalendarAvailable,
+    staleTime: 15_000,
+  });
+}
+
+/** EIN Termin über seine Kennung. `null` = gibt es nicht (oder kein Zugriff).
+ *  Der Schlüssel beginnt wie die Fenster, damit jede Änderung ihn mit auffrischt. */
+export function useTermin(id: string | null | undefined, tag?: string) {
+  return useQuery({
+    queryKey: ['deviceEvents', 'einer', id ?? '', tag ?? ''],
+    queryFn: () => findeTermin(id!, tag),
+    enabled: !!id && deviceCalendarAvailable,
     staleTime: 15_000,
   });
 }
@@ -116,8 +129,22 @@ export function useUpdateEvent() {
 
 export function useDeleteEvent() {
   const invalidate = useInvalidateEvents();
+  const qc = useQueryClient();
   return useMutation({
-    mutationFn: (event: DeviceEvent) => deleteDeviceEvent(event),
-    onSuccess: invalidate,
+    mutationFn: async (event: DeviceEvent) => {
+      await deleteDeviceEvent(event);
+      // Gibt es kein weiteres Vorkommen, zeigen Aufgaben, Notizen und Chats ins
+      // Leere. Sie bleiben; nur die Verknüpfung geht mit dem Termin.
+      if (await findeTermin(event.id)) return;
+      for (const repo of [getTaskRepository(), getNoteRepository(), getChatRepository()]) {
+        for (const x of await repo.getAll()) if (x.eventId === event.id) await repo.update(x.id, { eventId: null });
+      }
+    },
+    onSuccess: () => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: queryKeys.tasks });
+      void qc.invalidateQueries({ queryKey: ['notes'] });
+      void qc.invalidateQueries({ queryKey: ['chats'] });
+    },
   });
 }

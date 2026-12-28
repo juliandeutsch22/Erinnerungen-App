@@ -5,7 +5,7 @@
 // Seit v1.62.0 landet Gelöschtes für 30 Tage im Papierkorb (wie Notizen,
 // Chats, Aufgaben, Listen). Bis dahin war ausgerechnet das Persönlichste der
 // einzige Inhalt der App, der sofort und endgültig verschwand.
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronLeft, MoonStar, RotateCcw, Trash2 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -36,6 +36,8 @@ import { groupJournal, journalStreak } from '@/lib/journalLogic';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { rettungMerken } from '@/lib/rettung';
+import { useBeimVerlassen } from '@/lib/useBeimVerlassen';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
 
@@ -105,8 +107,36 @@ export default function JournalScreen() {
     (list.length === 1 ? '1 Eintrag' : `${list.length} Einträge`) +
     (streak >= 2 ? ` · ${streak} Abende in Folge` : '');
 
+  // Was gerade bearbeitet wird, geht mit — egal, wie man die Seite verlässt.
+  const bearbeitet = (entries ?? []).find((e) => e.id === editingId);
+  const sichern = (rettung = false) => {
+    if (!bearbeitet || bearbeitet.text === editText) return;
+    if (rettung) rettungMerken('abend', bearbeitet.date, editText);
+    save.mutate({ date: bearbeitet.date, text: editText });
+  };
+  useBeimVerlassen(() => sichern(true));
+  const sichernRef = useRef(sichern);
+  useEffect(() => {
+    sichernRef.current = sichern;
+  });
+  useEffect(() => () => sichernRef.current(), []);
+
+  // Aus der Suche: gleich beim gesuchten Abend.
+  const { tag } = useLocalSearchParams<{ tag?: string }>();
+  const gezeigt = useRef(false);
+  useEffect(() => {
+    const e = tag ? entries?.find((x) => x.date === tag) : undefined;
+    if (!e || gezeigt.current) return;
+    gezeigt.current = true;
+    setOffeneJahre((alt) => new Set(alt).add(tag!.slice(0, 4)));
+    setOffeneMonate(new Set([tag!.slice(0, 7)]));
+    setEditingId(e.id);
+    setEditText(e.text);
+  }, [tag, entries]);
+
   const startEdit = (id: string, text: string) => {
     hapticSelect();
+    sichern();
     setEditingId(id);
     setEditText(text);
     setConfirmDelete(false);

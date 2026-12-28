@@ -19,6 +19,7 @@ export function LinkedChats({
   taskId,
   eventId,
   listId,
+  personId,
   title,
   context,
   onNavigate,
@@ -28,6 +29,7 @@ export function LinkedChats({
   eventId?: string;
   /** Zugehörige Liste/Projekt — Stoas Ordner-Ersatz (siehe `Note.listId`). */
   listId?: string;
+  personId?: string;
   /** Titel für einen NEUEN Chat (z. B. Aufgaben-/Termin-Titel). */
   title?: string;
   /** Kontext-Snapshot für neue Chats (nur Termine; Notizen/Aufgaben lesen live). */
@@ -49,9 +51,10 @@ export function LinkedChats({
           ((noteId ? c.noteId === noteId : false) ||
             (taskId ? c.taskId === taskId : false) ||
             (eventId ? c.eventId === eventId : false) ||
-            (listId ? c.listId === listId : false)),
+            (listId ? c.listId === listId : false) ||
+            (personId ? c.personId === personId : false)),
       ),
-    [chats, noteId, taskId, eventId, listId],
+    [chats, noteId, taskId, eventId, listId, personId],
   );
 
   if (!hasKey) return null;
@@ -64,7 +67,7 @@ export function LinkedChats({
   const startChat = () => {
     hapticSuccess();
     createChat.mutate(
-      { title, noteId: noteId ?? null, taskId: taskId ?? null, eventId: eventId ?? null, listId: listId ?? null, context: context ?? null },
+      { title, noteId: noteId ?? null, taskId: taskId ?? null, eventId: eventId ?? null, listId: listId ?? null, personId: personId ?? null, context: context ?? null },
       { onSuccess: (c) => openChat(c.id) },
     );
   };

@@ -1,5 +1,5 @@
 // timeboxing.test.ts — freie Slots im Tag finden (Termine ausschneiden).
-import { findFreeSlots, type BusyEvent } from './timeboxing';
+import { aufgabenBloecke, findFreeSlots, type BusyEvent } from './timeboxing';
 
 const DAY = '2026-07-03';
 const ev = (h1: number, m1: number, h2: number, m2: number, allDay = false): BusyEvent => ({
@@ -55,5 +55,15 @@ describe('findFreeSlots', () => {
   it('kein Slot mehr, wenn der Rest des Tages voll ist', () => {
     const now = new Date(2026, 6, 3, 20, 45);
     expect(findFreeSlots([], DAY, { now })).toEqual([]);
+  });
+});
+
+describe('aufgabenBloecke', () => {
+  const t = { dueDate: '2026-07-10', dueTime: '08:00', completedAt: null, waiting: false, deletedAt: null };
+  it('eine Aufgabe mit Uhrzeit belegt ihre halbe Stunde', () => {
+    expect(findFreeSlots(aufgabenBloecke([t]), '2026-07-10', { maxSlots: 1 })[0].start).toBe('08:30');
+  });
+  it('Erledigtes, Wartendes und Zeitloses belegt nichts', () => {
+    expect(aufgabenBloecke([{ ...t, completedAt: 'x' }, { ...t, waiting: true }, { ...t, dueTime: null }])).toEqual([]);
   });
 });

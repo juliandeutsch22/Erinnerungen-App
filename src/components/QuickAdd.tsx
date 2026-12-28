@@ -31,15 +31,12 @@ import { PopIn } from '@/components/PopIn';
 import { PressableScale } from '@/components/PressableScale';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
-import { LIST_COLORS } from '@/components/listMeta';
-import { useCreateAssistantEvents, useDeviceEvents } from '@/data/calendarQueries';
-import { useToggleEventPerson } from '@/data/eventPersonQueries';
-import { useCreatePerson, usePeople } from '@/data/personQueries';
-import { useCreateNote, useDeleteNote, useNotes } from '@/data/noteQueries';
-import { useCompleteTask, useCreateList, useCreateTask, useDeleteList, useDeleteTask, useLists, useRestoreTask, useTasks, useUpdateTask } from '@/data/queries';
+import { useDeviceEvents } from '@/data/calendarQueries';
+import { usePeople } from '@/data/personQueries';
+import { useNotes } from '@/data/noteQueries';
+import { useCreateTask, useDeleteTask, useLists, useTasks } from '@/data/queries';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
-import { applyAssistantActions, undoAppliedActions } from '@/lib/applyActions';
 import { type AssistantAction, type AssistantImage, askAssistant, buildAppContext, extractActions, IMAGE_LIMIT, type ToolData } from '@/lib/assistant';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
 import { RUN_ZEILE, useAssistantRuns } from '@/lib/assistantRun';
@@ -47,6 +44,7 @@ import { addDays, formatDueDate } from '@/lib/dates';
 import { useSheetOffen } from '@/lib/sheetPresence';
 import { NOTHING_REMOVED, type Removed, useZeileDraft } from '@/lib/zeileDraft';
 import { verlaufAntwort, verlaufErweitern, verlaufNachrichten, type Wechsel } from '@/lib/zeileVerlauf';
+import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useUndo } from '@/lib/undo';
 import { routeInput, zeileVorschlaege, type AssistentGrund } from '@/lib/inputRoute';
@@ -86,12 +84,16 @@ export function QuickAdd({
    *  „Zahnarzt 10 Uhr" tippt, meint den 5. August. Der Chip zeigt es an und
    *  lässt sich abnehmen, es passiert also nichts hinter dem Rücken. */
   basisDatum,
+  /** Welchen Tag zeigt der Bildschirm? Was dort landet, sieht man — alles
+   *  andere bekommt eine Quittung, sonst verschwände es wortlos. */
+  zeigtTag = basisDatum,
   /** Schwebt hier eine Tab-Bar darunter? In geschobenen Routen (Listen-Detail)
    *  nicht — dort säße die Zeile sonst 64 px über dem Nichts. */
   ueberTabBar = true,
 }: {
   listId?: string;
   basisDatum?: string;
+  zeigtTag?: string;
   ueberTabBar?: boolean;
 }) {
   const colors = useColors();
@@ -99,21 +101,11 @@ export function QuickAdd({
   const inputRef = useRef<TextInput>(null);
 
   const createTask = useCreateTask();
-  const createList = useCreateList();
-  const updateTask = useUpdateTask();
-  const completeTask = useCompleteTask();
   const deleteTask = useDeleteTask();
-  const createNote = useCreateNote();
-  const createEvents = useCreateAssistantEvents();
-  // Nur fuer das Ruecknehmen eines uebernommenen Vorschlags.
-  const restoreTask = useRestoreTask();
-  const deleteNote = useDeleteNote();
-  const deleteList = useDeleteList();
+  const uebernehmeVorschlaege = useUebernehmen();
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const { data: people } = usePeople();
-  const createPerson = useCreatePerson();
-  const linkEventPerson = useToggleEventPerson();
   const { data: notes } = useNotes();
 
   const apiKey = useSettings((s) => s.geminiApiKey);
@@ -202,6 +194,7 @@ export function QuickAdd({
   const dueDate = removed.date ? null : (parsed.dueDate ?? basis);
   const dueTime = removed.date || removed.time ? null : parsed.dueTime;
   const rrule = removed.date || removed.rrule ? null : parsed.rrule;
+  const evening = parsed.evening && dueDate !== null && dueTime === null;
 
   /**
    * Der Verlauf, den die NÄCHSTE Anfrage mitnimmt.
@@ -271,6 +264,27 @@ export function QuickAdd({
     void frage(v, r.ziel === 'assistent' ? r.grund : 'auftrag');
   };
 
+  /** Lokal anlegen — mit Quittung, wenn man das Ergebnis hier nicht sieht. */
+  const anlegen = (title: string, tags: string[]) => {
+    hapticSuccess();
+    const inDieserListe = !ueberTabBar;
+    const zuSehen = inDieserListe || (zeigtTag !== undefined && dueDate === zeigtTag);
+    void createTask
+      .mutateAsync({ listId, title, dueDate, dueTime, rrule, evening, tags })
+      .then((neu) => {
+        if (zuSehen) return;
+        const liste = (lists ?? []).find((l) => l.id === listId)?.name ?? 'Aufgaben';
+        zeigeQuittung(dueDate ? `Aufgabe angelegt · ${formatDueDate(dueDate, today)}` : `Aufgabe liegt in „${liste}“.`, async () => {
+          hapticSelect();
+          await deleteTask.mutateAsync(neu.id);
+          // Sonst böte die Leiste ein Rückgängig für das Rückgängig an.
+          useUndo.getState().clear();
+          zeigeQuittung('Zurückgenommen.');
+        });
+      })
+      .catch(() => {});
+  };
+
   const submit = (umkehren = false) => {
     const eingabe = text.trim();
     // Ein Foto allein genügt — der Zettel IST die Eingabe.
@@ -300,8 +314,7 @@ export function QuickAdd({
       }
       // Überstimmt: doch eine Aufgabe. Die Runde bleibt stehen — man wollte
       // etwas nebenbei notieren, nicht das Gespräch abbrechen.
-      createTask.mutate({ listId, title: parsed.title || eingabe, dueDate, dueTime, rrule, tags: parsed.tags });
-      hapticSuccess();
+      anlegen(parsed.title || eingabe, parsed.tags);
       setText('');
       setRemoved(NOTHING_REMOVED);
       setUeberstimmt(false);
@@ -333,8 +346,7 @@ export function QuickAdd({
       const aufgabe = roh.ziel === 'lokal' ? roh.aufgabe : parsed;
       // Die im Feld abgewählten Chips gewinnen über den Parser.
       const titel = aufgabe.title || eingabe;
-      createTask.mutate({ listId, title: titel, dueDate, dueTime, rrule, tags: aufgabe.tags });
-      hapticSuccess();
+      anlegen(titel, aufgabe.tags);
       setText('');
       setRemoved(NOTHING_REMOVED);
       setUeberstimmt(false);
@@ -377,24 +389,8 @@ export function QuickAdd({
     };
     let res;
     try {
-      res = await applyAssistantActions(gewaehlt, {
-        lists: lists ?? [],
-        tasks: tasks ?? [],
-        today,
-        people: people ?? [],
-        createList: (input) => createList.mutateAsync(input),
-        createPerson: (input) => createPerson.mutateAsync(input),
-        createTask: (input) => createTask.mutateAsync(input),
-        createNote: (body) => createNote.mutateAsync({ body }),
-        updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
-        completeTask: (t) => completeTask.mutateAsync(t),
-        trashTask: (id) => deleteTask.mutateAsync(id),
-        createEvents: (termine) => createEvents(termine),
-        linkEventPerson: (eventId, personId) => linkEventPerson.mutateAsync({ eventId, personId, dran: false }),
-        colorAt: (i) => LIST_COLORS[i % LIST_COLORS.length],
-        // Der Bildschirm ist der Kontext — sonst luege der „→ Liste"-Chip.
-        defaultListId: listId,
-      });
+      // Der Bildschirm ist der Kontext — sonst löge der „→ Liste"-Chip.
+      res = await uebernehmeVorschlaege(gewaehlt, { listId });
     } catch (e) {
       failRun(RUN_ZEILE, `Konnte es nicht anlegen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
@@ -411,38 +407,15 @@ export function QuickAdd({
     // die läge an derselben Stelle, und zwei Meldungen übereinander sind
     // schlimmer als eine. Außerdem schaut man nach dem Tippen ohnehin genau
     // dorthin.
-    const u = res.rueckgaengig;
-    const etwasZurueck =
-      u.aufgaben.length + u.notizen.length + u.listen.length + u.aenderungen.length + u.entsorgt.length + u.abgehakt.length > 0;
-    const zurueck = etwasZurueck
-      ? async () => {
+    zeigeQuittung(
+      res.text ? `${res.text} übernommen.` : 'Nichts zu übernehmen.',
+      res.zurueck &&
+        (async () => {
           hapticSelect();
-          await undoAppliedActions(u, {
-            trashTask: (id) => deleteTask.mutateAsync(id),
-            restoreTask: (id) => restoreTask.mutateAsync(id),
-            updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
-            trashNote: (id) => deleteNote.mutateAsync(id),
-            trashList: (id) => deleteList.mutateAsync(id),
-          });
-          // Das Zurücknehmen benutzt `deleteTask` & Co., und die merken sich
-          // ihrerseits ein Rückgängig (data/queries.ts). Ohne das hier stünde
-          // danach „In den Papierkorb gelegt · Rückgängig" da und böte an, EINE
-          // der gerade zurückgenommenen Aufgaben wiederzuholen — ein Rückgängig
-          // für das Rückgängig, und dazu ein irreführendes.
-          useUndo.getState().clear();
-          // Ehrlich bleiben: Termine liegen im Gerätekalender und bleiben.
-          zeigeQuittung(res.termine > 0 ? 'Zurückgenommen — Termine bleiben im Kalender.' : 'Zurückgenommen.');
-        }
-      : undefined;
-
-    const teile = [
-      res.projekte > 0 ? `${res.projekte} ${res.projekte === 1 ? 'Projekt' : 'Projekte'}` : '',
-      res.aenderungen > 0 ? `${res.aenderungen} ${res.aenderungen === 1 ? 'Änderung' : 'Änderungen'}` : '',
-      res.aufgaben > 0 ? `${res.aufgaben} ${res.aufgaben === 1 ? 'Aufgabe' : 'Aufgaben'}` : '',
-      res.termine > 0 ? `${res.termine} ${res.termine === 1 ? 'Termin' : 'Termine'}` : '',
-      res.notizen > 0 ? `${res.notizen} ${res.notizen === 1 ? 'Notiz' : 'Notizen'}` : '',
-    ].filter(Boolean);
-    zeigeQuittung(teile.length > 0 ? `${teile.join(', ')} übernommen.` : 'Nichts zu übernehmen.', zurueck);
+          await res.zurueck!();
+          zeigeQuittung(zurueckgenommen(res.termine));
+        }),
+    );
   };
 
   // Einmal rechnen: der Knopf verrät damit VOR dem Tippen, was passieren wird.
@@ -490,7 +463,7 @@ export function QuickAdd({
   // sie sofort wieder da.
   const chips: { key: keyof Removed; icon: typeof Clock; label: string }[] = [];
   if (zeigtLokal) {
-    if (dueDate) chips.push({ key: 'date', icon: CalendarDays, label: formatDueDate(dueDate, today) });
+    if (dueDate) chips.push({ key: 'date', icon: CalendarDays, label: formatDueDate(dueDate, today) + (evening ? ', abends' : '') });
     if (dueTime) chips.push({ key: 'time', icon: Clock, label: dueTime });
     if (rrule) chips.push({ key: 'rrule', icon: Repeat, label: RRULE_LABEL[rrule] ?? 'Wiederholung' });
   }

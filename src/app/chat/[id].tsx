@@ -6,7 +6,7 @@
 // Der Termin-Kontext steckt als Snapshot im Chat und wandert in die
 // System-Instruction; Notiz/Aufgabe werden live mitgelesen.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowUp, CalendarDays, Check, ChevronLeft, Link2, ListTodo, NotebookPen, Pencil, Sparkles, Trash2 } from 'lucide-react-native';
+import { ArrowUp, CalendarDays, Check, ChevronLeft, Link2, NotebookPen, Pencil, Sparkles, Trash2 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -27,23 +27,23 @@ import { rollenKlapptZu } from '@/lib/tastatur';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
-import { LIST_COLORS } from '@/components/listMeta';
+import { Verweise } from '@/components/Verweise';
 import * as Clipboard from 'expo-clipboard';
 
-import { useCreateAssistantEvents, useDeviceEvents } from '@/data/calendarQueries';
-import { useToggleEventPerson } from '@/data/eventPersonQueries';
-import { useCreatePerson, usePeople } from '@/data/personQueries';
-import { useAppendMessage, useChatMessages, useChats, useUpdateChat } from '@/data/chatQueries';
+import { useDeviceEvents, useTermin } from '@/data/calendarQueries';
+import { getChatRepository, getNoteRepository } from '@/data/index';
+import { usePeople } from '@/data/personQueries';
+import { useAppendMessage, useChatMessages, useChats, useDeleteChat, useUpdateChat } from '@/data/chatQueries';
 import { useCreateNote, useNotes, useUpdateNote } from '@/data/noteQueries';
-import { useCompleteTask, useCreateList, useCreateTask, useDeleteTask, useLists, useTasks, useUpdateTask } from '@/data/queries';
+import { useLists, useTasks } from '@/data/queries';
 import type { Chat, ChatMessage, Task } from '@/data/types';
-import { applyAssistantActions } from '@/lib/applyActions';
-import { askAssistant, type AssistantAction, buildAppContext, buildNoteContext, buildTaskContext, type ChatLink, describeAenderung, describeExtras, describeSchritte, extractActions, generateChatTitle, terminUnter, promptChips, resolveTaskHandle, type ToolData } from '@/lib/assistant';
+import { melde, rememberUndo } from '@/lib/undo';
+import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
+import { askAssistant, type AssistantAction, buildAppContext, buildEventContext, buildNoteContext, buildTaskContext, type ChatLink, describeAenderung, describeExtras, describeSchritte, extractActions, generateChatTitle, terminUnter, promptChips, resolveTaskHandle, type ToolData } from '@/lib/assistant';
 import { runKeyForChat, useAssistantRuns } from '@/lib/assistantRun';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { hasCalendarPermission } from '@/lib/deviceCalendar';
-import { noteTitle } from '@/lib/noteLogic';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline, SPALTE } from '@/theme/layout';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
@@ -336,8 +336,6 @@ function ChatInhalt() {
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const { data: people } = usePeople();
-  const createPerson = useCreatePerson();
-  const linkEventPerson = useToggleEventPerson();
 
   // App-Schnappschuss (abschaltbar in den Einstellungen): Termine der
   // nächsten ~5 Wochen + offene Aufgaben + Listen + Notiz-Titel. Das Journal
@@ -351,19 +349,11 @@ function ChatInhalt() {
   const { data: events } = useDeviceEvents(today, addDays(today, 35), calGranted && assistantContextEnabled);
   const linkedNote = chat?.noteId ? (notes ?? []).find((n) => n.id === chat.noteId) : undefined;
   const linkedTask = chat?.taskId ? (tasks ?? []).find((t) => t.id === chat.taskId) : undefined;
-  const effectiveContext = linkedNote
-    ? buildNoteContext(linkedNote)
-    : linkedTask
-      ? buildTaskContext(linkedTask)
-      : (chat?.context ?? null);
-  const contextLabel = linkedNote
-    ? noteTitle(linkedNote.body)
-    : linkedTask
-      ? linkedTask.title
-      : chat?.context
-        ? chat.context.split('\n')[0].replace('Termin: ', '')
-        : null;
-  const ContextIcon = linkedNote ? NotebookPen : linkedTask ? ListTodo : CalendarDays;
+  // Alles, woran der Chat hängt, liest mit — nicht nur das Erste davon.
+  const termin = useTermin(chat?.eventId);
+  const terminContext = termin.data ? buildEventContext(termin.data) : (chat?.context ?? null);
+  const effectiveContext =
+    [linkedNote && buildNoteContext(linkedNote), linkedTask && buildTaskContext(linkedTask), terminContext].filter(Boolean).join('\n\n') || null;
   const chatLink: ChatLink = linkedNote ? 'note' : linkedTask ? 'task' : effectiveContext ? 'event' : 'none';
 
   const [draft, setDraft] = useState('');
@@ -375,15 +365,12 @@ function ChatInhalt() {
   const runKey = runKeyForChat(String(id ?? ''));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedNoteIds, setSavedNoteIds] = useState<Set<string>>(new Set());
-  const [appliedActionIds, setAppliedActionIds] = useState<Set<string>>(new Set());
+  // Dauerhaft und im Konto: sonst böte die Karte nach dem Neuladen an, alles
+  // ein zweites Mal anzulegen.
+  const antworten = useSettings((s) => s.antwortStand);
+  const merkeAntwort = useSettings((s) => s.merkeAntwort);
+  const uebernehmen = useUebernehmen();
   const createNote = useCreateNote();
-  const createTask = useCreateTask();
-  const createList = useCreateList();
-  const updateTask = useUpdateTask();
-  const completeTask = useCompleteTask();
-  const deleteTask = useDeleteTask();
-  const createEvents = useCreateAssistantEvents();
   const updateNote = useUpdateNote();
   const scrollRef = useRef<ScrollView>(null);
   const listHeight = useRef(0);
@@ -425,6 +412,7 @@ function ChatInhalt() {
   /** Aktions-Auswahl übernehmen: Aufgaben anlegen, Checkliste an die verknüpfte
    *  Notiz hängen — oder, wenn keine verknüpft ist, als NEUE Notiz-Checkliste
    *  anlegen (nichts geht verloren). */
+  const bezug = { taskId: chat?.taskId ?? null, eventId: chat?.eventId ?? null, listId: chat?.listId ?? null, personId: chat?.personId ?? null };
   const applyActions = async (m: ChatMessage, selected: AssistantAction) => {
     hapticSuccess();
     // Anwenden liegt zentral in lib/applyActions — dieselbe Reihenfolge
@@ -434,42 +422,42 @@ function ChatInhalt() {
     // die Ursache für drei Fehler auf einmal.
     // Scheitert eine Mutation, MUSS das sichtbar werden — sonst tut der Knopf
     // scheinbar nichts und niemand erfährt, warum.
+    let res;
     try {
-      await applyAssistantActions(selected, {
-      lists: lists ?? [],
-      // NUR der Chat reicht Aufgaben herein — nur hier gibt es den
-      // App-Überblick und damit Handles für „aenderungen".
-      tasks: tasks ?? [],
-      today,
-      people: people ?? [],
-      createList: (input) => createList.mutateAsync(input),
-      createPerson: (input) => createPerson.mutateAsync(input),
-      createTask: (input) => createTask.mutateAsync(input),
-      createNote: (body) => createNote.mutateAsync({ body, taskId: chat?.taskId ?? null, eventId: chat?.eventId ?? null }),
-      updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
-      completeTask: (t) => completeTask.mutateAsync(t),
-      trashTask: (id) => deleteTask.mutateAsync(id),
-      createEvents: (termine) => createEvents(termine),
-      linkEventPerson: (eventId, personId) => linkEventPerson.mutateAsync({ eventId, personId, dran: false }),
-      colorAt: (i) => LIST_COLORS[i % LIST_COLORS.length],
-        taskEventId: chat?.eventId ?? null,
-      });
+      // Was hier entsteht, gehört dorthin, wo der Chat hängt.
+      res = await uebernehmen(selected, { listId: chat?.listId, personId: chat?.personId, eventId: chat?.eventId, taskId: chat?.taskId });
     } catch (e) {
       setError(`Konnte die Vorschläge nicht anlegen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
     }
     // Die Checkliste bleibt hier: sie braucht die verknüpfte Notiz und gibt es
     // nur im Chat — Braindump und Sprach-Sheet kennen sie gar nicht.
+    let checklisteZurueck: (() => Promise<unknown>) | null = null;
     if (selected.checkliste.length > 0) {
       const lines = selected.checkliste.map((c) => `- [ ] ${c}`).join('\n');
       if (linkedNote) {
-        updateNote.mutate({ id: linkedNote.id, patch: { body: `${linkedNote.body}\n${lines}` } });
+        const { id: noteId, body } = linkedNote;
+        await updateNote.mutateAsync({ id: noteId, patch: { body: `${body}\n${lines}` } });
+        // Nur die eigenen Zeilen wieder heraus — inzwischen kann mehr dazugekommen sein.
+        checklisteZurueck = async () => {
+          const jetzt = (await getNoteRepository().getAll()).find((n) => n.id === noteId);
+          if (jetzt) await updateNote.mutateAsync({ id: noteId, patch: { body: jetzt.body.replace(`\n${lines}`, '') } });
+        };
       } else {
         // Keine verknüpfte Notiz → eigene Notiz mit der Checkliste (erste Zeile = Titel).
-        await createNote.mutateAsync({ body: `Checkliste\n${lines}`, taskId: chat?.taskId ?? null, eventId: chat?.eventId ?? null });
+        const neu = await createNote.mutateAsync({ body: `Checkliste\n${lines}`, ...bezug });
+        checklisteZurueck = () => updateNote.mutateAsync({ id: neu.id, patch: { deletedAt: new Date().toISOString() } });
       }
     }
-    setAppliedActionIds((prev) => new Set(prev).add(m.id));
+    merkeAntwort(m.id, { uebernommen: true });
+    if (res.zurueck || checklisteZurueck) {
+      rememberUndo('Vorschläge übernommen', async () => {
+        await res.zurueck?.();
+        await checklisteZurueck?.();
+        merkeAntwort(m.id, { uebernommen: false });
+        melde(zurueckgenommen(res.termine));
+      });
+    }
   };
 
   /** Antwort holen für einen gegebenen Verlauf (send + retry teilen sich das). */
@@ -543,8 +531,8 @@ function ChatInhalt() {
   const saveAsNote = (m: ChatMessage) => {
     hapticSuccess();
     createNote.mutate(
-      { body: extractActions(m.content).clean, taskId: chat?.taskId ?? null, eventId: chat?.eventId ?? null },
-      { onSuccess: () => setSavedNoteIds((prev) => new Set(prev).add(m.id)) },
+      { body: extractActions(m.content).clean, ...bezug },
+      { onSuccess: (n) => merkeAntwort(m.id, { notizId: n.id }) },
     );
   };
 
@@ -567,9 +555,27 @@ function ChatInhalt() {
     return () => subs.forEach((s) => s.remove());
   }, []);
 
+  // Geöffnet und nichts gefragt: der leere Chat räumt sich selbst weg. Gefragt
+  // wird die Ablage, nicht der Bildschirm — der könnte hinterherhinken.
+  const benutzt = useRef(false);
+  const deleteChat = useDeleteChat();
+  useEffect(
+    () => () => {
+      if (benutzt.current || userRenamedRef.current || !id) return;
+      void getChatRepository()
+        .getMessages(id)
+        .then((m) => {
+          if (m.length === 0) deleteChat.mutate(id);
+        });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const sendText = async (raw: string) => {
     const text = raw.trim();
     if (!text || !id || !chat || pending) return;
+    benutzt.current = true;
     setDraft('');
     setError(null);
     hapticSelect();
@@ -598,7 +604,11 @@ function ChatInhalt() {
       setConfirmDelete(true);
       return;
     }
-    if (id) updateChat.mutate({ id, patch: { deletedAt: new Date().toISOString() } });
+    benutzt.current = true;
+    if (id) {
+      updateChat.mutate({ id, patch: { deletedAt: new Date().toISOString() } });
+      rememberUndo('Chat in den Papierkorb gelegt', () => updateChat.mutate({ id, patch: { deletedAt: null } }));
+    }
     zurueck(router);
   };
 
@@ -641,22 +651,6 @@ function ChatInhalt() {
               <Type variant="label" numberOfLines={1} style={{ flexShrink: 1 }}>{chat?.title ?? 'Chat'}</Type>
               <Pencil size={11} color={colors.text3} strokeWidth={2} />
             </PressableScale>
-            {contextLabel && (
-              <PressableScale
-                accessibilityLabel={`Verknüpfte Quelle ${contextLabel} öffnen`}
-                disabled={!linkedNote && !linkedTask}
-                onPress={() => {
-                  if (linkedNote) router.push(`/notiz/${linkedNote.id}`);
-                  else if (linkedTask) router.push(`/aufgabe/${linkedTask.id}`);
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-              >
-                <ContextIcon size={11} color={colors.text3} strokeWidth={2} />
-                <Type variant="caption" tone={linkedNote || linkedTask ? 'teal' : 'text3'} numberOfLines={1}>
-                  {contextLabel}
-                </Type>
-              </PressableScale>
-            )}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <PressableScale
@@ -683,6 +677,13 @@ function ChatInhalt() {
           </View>
         </View>
 
+        {chat && (
+          <Verweise
+            bezuege={chat}
+            onAendern={(patch) => updateChat.mutate({ id: chat.id, patch: patch.eventId === null ? { ...patch, context: null } : patch })}
+          />
+        )}
+
         {/* Verlauf */}
         <ScrollView
           ref={scrollRef}
@@ -705,10 +706,12 @@ function ChatInhalt() {
                 {linkedNote
                   ? 'Der Assistent liest die Notiz live mit — bitte ihn z. B. um Zusammenfassung, Struktur oder nächste Schritte.'
                   : linkedTask
-                    ? 'Der Assistent kennt die Erinnerung samt Details — frag nach einem Plan, Teilschritten oder Formulierungen.'
+                    ? 'Der Assistent kennt die Aufgabe samt Details — frag nach einem Plan, Teilschritten oder Formulierungen.'
                     : effectiveContext
                       ? 'Der Assistent kennt den Termin bereits — frag z. B. nach einer Unterkunft, Restaurants oder einer Packliste.'
-                      : 'Frag den Assistenten — ohne Verknüpfung antwortet er allgemein.'}
+                      : assistantContextEnabled
+                        ? 'Frag den Assistenten — er kennt deine Termine, Aufgaben und Listen im Überblick.'
+                        : 'Frag den Assistenten — ohne Verknüpfung antwortet er allgemein.'}
               </Type>
               {/* Prompt-Chips: ein Tipp genügt statt zu tippen. Nur mit Schlüssel. */}
               {apiKey.length > 0 && (
@@ -782,7 +785,7 @@ function ChatInhalt() {
                       <Appear from={0.96} ty={4} duration={Dur.card} skip={!isNewMessage(m.id)}>
                         <ActionCard
                           actions={actions}
-                          applied={appliedActionIds.has(m.id)}
+                          applied={!!antworten[m.id]?.uebernommen}
                           today={today}
                           tasks={tasks ?? []}
                           hasLinkedNote={!!linkedNote}
@@ -792,17 +795,20 @@ function ChatInhalt() {
                     )}
                     {/* Antworten lassen sich mit einem Tipp als Notiz ablegen —
                         inklusive der Verknüpfung des Chats (Aufgabe/Termin). */}
-                    <PressableScale
-                      accessibilityLabel="Antwort als Notiz speichern"
-                      onPress={() => saveAsNote(m)}
-                      disabled={savedNoteIds.has(m.id)}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: Spacing.sm, alignSelf: 'flex-start' }}
-                    >
-                      <NotebookPen size={12} color={savedNoteIds.has(m.id) ? colors.text3 : colors.teal} strokeWidth={2} />
-                      <Type variant="caption" tone={savedNoteIds.has(m.id) ? 'text3' : 'teal'}>
-                        {savedNoteIds.has(m.id) ? 'Als Notiz gespeichert ✓' : 'Als Notiz speichern'}
-                      </Type>
-                    </PressableScale>
+                    {(() => {
+                      const notizId = antworten[m.id]?.notizId;
+                      const da = (notes ?? []).some((n) => n.id === notizId && !n.deletedAt);
+                      return (
+                        <PressableScale
+                          accessibilityLabel={da ? 'Gespeicherte Notiz öffnen' : 'Antwort als Notiz speichern'}
+                          onPress={() => (da ? router.push(`/notiz/${notizId}`) : saveAsNote(m))}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, alignSelf: 'flex-start' }}
+                        >
+                          <NotebookPen size={12} color={colors.teal} strokeWidth={2} />
+                          <Type variant="caption" tone="teal">{da ? 'Als Notiz gespeichert · öffnen' : 'Als Notiz speichern'}</Type>
+                        </PressableScale>
+                      );
+                    })()}
                   </View>
                 )}
               </View>

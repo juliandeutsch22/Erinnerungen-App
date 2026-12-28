@@ -80,3 +80,60 @@ export function deadlinesByDay(lists: List[], from: string, to: string): Map<str
   for (const arr of map.values()) arr.sort((a, b) => a.name.localeCompare(b.name, 'de'));
   return map;
 }
+
+/** Je Termin ein Vorkommen: das nächste ab `today`, sonst das letzte vergangene.
+ *  Chronologisch — eine wöchentliche Runde füllt sonst die ganze Liste. */
+export function naechsteVorkommen<T extends SpanLike & { id: string }>(events: T[], today: string): T[] {
+  const je = new Map<string, T>();
+  const vorbei = (e: T) => eventDays(e).at(-1)! < today;
+  for (const e of [...events].sort((a, b) => a.start.getTime() - b.start.getTime())) {
+    const da = je.get(e.id);
+    if (!da || vorbei(da)) je.set(e.id, e);
+  }
+  return [...je.values()].sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+/** Beginn und Ende, wie der Termin-Editor sie führt: Tag und Uhrzeit getrennt,
+ *  `endDay` einschließlich. */
+export type Zeitspanne = { startDay: string; startTime: string; endDay: string; endTime: string };
+
+// In UTC gerechnet, damit eine Zeitumstellung aus einer Stunde keine zwei macht.
+const minuten = (tag: string, zeit: string): number => {
+  const [y, m, d] = tag.split('-').map(Number);
+  const [h, min] = zeit.split(':').map(Number);
+  return Date.UTC(y, m - 1, d, h, min) / 60_000;
+};
+const ausMinuten = (n: number): { tag: string; zeit: string } => {
+  const iso = new Date(n * 60_000).toISOString();
+  return { tag: iso.slice(0, 10), zeit: iso.slice(11, 16) };
+};
+
+/** Der Beginn rückt — das Ende geht mit, die Dauer bleibt. */
+export function beginnSetzen(s: Zeitspanne, neu: Partial<Pick<Zeitspanne, 'startDay' | 'startTime'>>, allDay: boolean): Zeitspanne {
+  const n = { ...s, ...neu };
+  if (allDay) {
+    const verschub = Math.round((minuten(n.startDay, '00:00') - minuten(s.startDay, '00:00')) / 1440);
+    const endDay = addDays(s.endDay, verschub);
+    return { ...n, endDay: endDay < n.startDay ? n.startDay : endDay };
+  }
+  const dauer = minuten(s.endDay, s.endTime) - minuten(s.startDay, s.startTime);
+  const ende = ausMinuten(minuten(n.startDay, n.startTime) + (dauer > 0 ? dauer : 60));
+  return { ...n, endDay: ende.tag, endTime: ende.zeit };
+}
+
+/** Eine frühere Uhrzeit als der Beginn heißt: am nächsten Tag (22:00 – 01:00).
+ *  Ein Termin, der dadurch über Nacht ging, kommt genauso wieder zurück. */
+export function endzeitSetzen(s: Zeitspanne, endTime: string): Zeitspanne {
+  const folgetag = addDays(s.startDay, 1);
+  const ueberNacht = s.endDay === folgetag && s.endTime <= s.startTime;
+  if (s.endDay !== s.startDay && !ueberNacht) return { ...s, endTime };
+  return { ...s, endTime, endDay: endTime <= s.startTime ? folgetag : s.startDay };
+}
+
+/** Der Endtag — nie vor dem Beginn; am selben Tag endet er frühestens danach. */
+export function endtagSetzen(s: Zeitspanne, tag: string, allDay: boolean): Zeitspanne {
+  const endDay = tag < s.startDay ? s.startDay : tag;
+  if (allDay || endDay !== s.startDay || s.endTime > s.startTime) return { ...s, endDay };
+  const ende = ausMinuten(minuten(s.startDay, s.startTime) + 60);
+  return { ...s, endDay: ende.tag, endTime: ende.zeit };
+}

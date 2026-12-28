@@ -10,6 +10,7 @@
 import { resolveListId, resolveTaskHandle, subtasksFromSchritte, actionDueDate, type AssistantAction } from '@/lib/assistant';
 import type { List, NewList, NewPerson, NewTask, Person, Subtask, Task } from '@/data/types';
 import { normalizePersonName } from '@/data/types';
+import { abhakstand, type Abhakstand, mitNeuemDatum } from '@/lib/taskLogic';
 
 export type ApplyDeps = {
   lists: List[];
@@ -85,7 +86,7 @@ export type ApplyUndo = {
    * `completedAt` zurücksetzt, ließe die Aufgabe eine Woche in der Zukunft
    * stehen — genau davor warnt schon der Kommentar in `useCompleteTask`.
    */
-  abgehakt: { id: string; completedAt: string | null; dueDate: string | null }[];
+  abgehakt: ({ id: string } & Abhakstand)[];
 };
 
 export type ApplyResult = {
@@ -117,8 +118,8 @@ export type UndoDeps = {
 export async function undoAppliedActions(u: ApplyUndo, deps: UndoDeps): Promise<void> {
   for (const id of u.aufgaben) await deps.trashTask(id);
   for (const id of u.notizen) await deps.trashNote(id);
-  // Beide Felder zurück, nicht nur `completedAt` — siehe `ApplyUndo.abgehakt`.
-  for (const a of u.abgehakt) await deps.updateTask(a.id, { completedAt: a.completedAt, dueDate: a.dueDate });
+  // Der ganze Stand zurück, nicht nur `completedAt` — siehe `ApplyUndo.abgehakt`.
+  for (const { id, ...vorher } of u.abgehakt) await deps.updateTask(id, vorher);
   for (const id of u.entsorgt) await deps.restoreTask(id);
   for (const { id, vorher } of u.aenderungen) await deps.updateTask(id, vorher);
   for (const id of u.listen) await deps.trashList(id);
@@ -205,7 +206,7 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
       aenderungen += 1;
       continue;
     }
-    const patch: Partial<Omit<Task, 'id'>> = {};
+    let patch: Partial<Omit<Task, 'id'>> = {};
     if (c.titel) patch.title = c.titel;
     if (c.datum !== undefined) patch.dueDate = c.datum;
     if (c.zeit !== undefined) patch.dueTime = c.zeit;
@@ -217,6 +218,8 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
       patch.waitingFor = c.wartet_auf;
     }
     if (c.person !== undefined) patch.personId = await resolvePerson(c.person);
+    // Was ein neues Datum mit verändert (Lebensspanne), muss ins „vorher“.
+    patch = mitNeuemDatum(t, patch);
     if (Object.keys(patch).length > 0) {
       // Den Stand VORHER merken — und nur die Felder, die wirklich angefasst
       // werden. Ein vollständiger Task als „vorher" würde beim Zurücknehmen
@@ -235,7 +238,7 @@ export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps)
       // wird abgehakt (`{ ...t, ...patch }`).
       const vorherStand = { ...t, ...patch };
       await deps.completeTask(vorherStand);
-      rueckgaengig.abgehakt.push({ id: t.id, completedAt: vorherStand.completedAt, dueDate: vorherStand.dueDate });
+      rueckgaengig.abgehakt.push({ id: t.id, ...abhakstand(vorherStand) });
     }
     aenderungen += 1;
   }

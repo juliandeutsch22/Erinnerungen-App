@@ -6,8 +6,8 @@
 // „- [ ]"-Zeilen am Ende — Suche/Backup/Import bleiben Plain Text.
 // Tastatur: Wisch nach unten (interactive) oder „Fertig"-Leiste.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CalendarDays, ChevronLeft, Link2, ListChecks, ListTodo, Pin, Plus, Share2, Sparkles, Trash2, UserRound, X } from 'lucide-react-native';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, Link2, ListChecks, ListTodo, Pin, Plus, Share2, Sparkles, Trash2, X } from 'lucide-react-native';
+import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,31 +19,27 @@ import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
-import { useDeviceEvents } from '@/data/calendarQueries';
 import { useCreateChat } from '@/data/chatQueries';
-import { useNotes, useUpdateNote } from '@/data/noteQueries';
+import { useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
+import { Verweise } from '@/components/Verweise';
 import { useSettings } from '@/theme/settings.store';
-import { usePeople } from '@/data/personQueries';
-import { useCreateTask, useLists, useTasks } from '@/data/queries';
+import { useCreateTask } from '@/data/queries';
 import { rollenKlapptZu } from '@/lib/tastatur';
-import { addDays } from '@/lib/dates';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { getNoteRepository } from '@/data/index';
 import { beideTexte } from '@/data/web/zusammenfuehren';
 import { rettungMerken } from '@/lib/rettung';
 import { useBeimVerlassen } from '@/lib/useBeimVerlassen';
 import { useFremdeAenderung } from '@/lib/useFremdeAenderung';
-import { hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
+import { rememberUndo } from '@/lib/undo';
 import { shareText } from '@/lib/share';
 import { noteShareTitle, noteToShareText } from '@/lib/shareText';
 import { webNoOutline, SPALTE } from '@/theme/layout';
 import { Schrift } from '@/theme/schrift';
 import { useColors } from '@/theme/ThemeProvider';
-import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
-import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
 
 const AUTOSAVE_MS = 600;
@@ -85,7 +81,6 @@ export default function NotizScreen() {
 
 function NotizEditor() {
   const colors = useColors();
-  const ton = useListenTon();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -137,6 +132,8 @@ function NotizEditor() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => flush(), []);
   useBeimVerlassen(() => {
+    // Auch der angefangene Checklisten-Punkt zählt.
+    if (loaded && draft.trim()) latest.current = composeBody(title ?? '', free, [...items, { text: draft.trim(), done: false }]);
     if (latest.current !== null && latest.current !== saved.current) rettungMerken('notiz', String(id), latest.current);
     flush();
   });
@@ -216,20 +213,54 @@ function NotizEditor() {
     if (!text) return;
     hapticSuccess();
     const quelle = noteTitle(composeBody(title ?? '', free, items)) || 'Notiz';
-    createTask.mutate({ listId: 'default', title: text, note: `Aus der Notiz „${quelle}"` });
+    // Dieselbe Liste und Person wie die Notiz — sie sagt, wohin das gehört.
+    createTask.mutate({
+      listId: note?.listId ?? 'default',
+      personId: note?.personId ?? null,
+      eventId: note?.eventId ?? null,
+      title: text,
+      note: `Aus der Notiz „${quelle}"`,
+    });
     setItemsAnd(items.filter((_, k) => k !== i), true);
     setPromoted(text);
     setTimeout(() => setPromoted(null), 2600);
   };
 
-  const addDraft = () => {
+  const addDraft = (weiter: boolean) => {
     const text = draft.trim();
     if (!text || !loaded) return;
     setItemsAnd([...items, { text, done: false }], true);
     setDraft('');
-    // Fokus sicher im Feld halten (Web verliert ihn beim Re-Render) — zügig weiter tippen.
-    setTimeout(() => draftRef.current?.focus(), 30);
+    // Nur nach Enter im Feld bleiben (Web verliert den Fokus beim Re-Render).
+    // Wer woanders hintippt, will dorthin — nicht zurückgeholt werden.
+    if (weiter) setTimeout(() => draftRef.current?.focus(), 30);
   };
+  // Ein angefangener Punkt gehört zur Notiz, auch ohne Enter.
+  const sichern = () => {
+    addDraft(false);
+    flush();
+  };
+  const sichernRef = useRef(sichern);
+  useEffect(() => {
+    sichernRef.current = sichern;
+  });
+  useEffect(() => () => sichernRef.current(), []);
+  // Angelegt und nie beschrieben: beim Verlassen räumt sie sich selbst weg,
+  // sonst sammeln sich Zeilen ohne Titel und Inhalt.
+  const geloescht = useRef(false);
+  const deleteNote = useDeleteNote();
+  const leer = !!note && note.body.trim() === '' && !(title ?? '').trim() && !free.trim() && items.length === 0 && !draft.trim();
+  const leerRef = useRef(leer);
+  useEffect(() => {
+    leerRef.current = leer;
+  });
+  useEffect(
+    () => () => {
+      if (leerRef.current && !geloescht.current && (latest.current ?? '').trim() === '' && id) deleteNote.mutate(id);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   const bodyRef = useRef<TextInput>(null);
   const draftRef = useRef<TextInput>(null);
@@ -249,41 +280,17 @@ function NotizEditor() {
     };
   }, []);
 
-  // Zuweisung: Chips zeigen die verknüpfte Erinnerung / den Termin.
   const [linkSheet, setLinkSheet] = useState(false);
-  const { data: tasks } = useTasks();
-  const today = useToday();
-  const [calGranted, setCalGranted] = useState(false);
-  useEffect(() => {
-    void hasCalendarPermission().then(setCalGranted);
-  }, []);
-  const { data: events } = useDeviceEvents(today, addDays(today, 14), calGranted);
-  const linkedTask = useMemo(
-    () => (note?.taskId ? (tasks ?? []).find((t) => t.id === note.taskId) : undefined),
-    [tasks, note?.taskId],
-  );
-  const linkedEventTitle = useMemo(() => {
-    if (!note?.eventId) return null;
-    return (events ?? []).find((e) => e.id === note.eventId)?.title ?? 'Termin';
-  }, [events, note?.eventId]);
-  // Die Liste, in der diese Notiz liegt (Stoas Ordner-Ersatz). Zeigt sie auf
-  // eine gelöschte Liste, findet sich nichts — dann steht auch kein Chip da.
-  const { data: lists } = useLists();
-  // Die Person, um den es in dieser Notiz geht. Ohne `useMemo`: ein Suchlauf
-  // über eine Handvoll Namen kostet nichts, und die Nachbarn hier oben zahlen
-  // für ihre Memoisierung bereits mit einer Compiler-Warnung.
-  const { data: people } = usePeople();
-  const linkedPerson = note?.personId ? (people ?? []).find((p) => p.id === note.personId) : undefined;
-  const linkedList = useMemo(
-    () => (note?.listId ? (lists ?? []).find((l) => l.id === note.listId) : undefined),
-    [lists, note?.listId],
-  );
 
   // Löschen = Papierkorb (30 Tage, im Tab wiederherstellbar) — kein Bestätigen nötig.
   const remove = () => {
     hapticSelect();
     latest.current = null; // nichts mehr speichern
-    if (id) updateNote.mutate({ id, patch: { deletedAt: new Date().toISOString() } });
+    geloescht.current = true;
+    if (id) {
+      updateNote.mutate({ id, patch: { deletedAt: new Date().toISOString() } });
+      rememberUndo('Notiz in den Papierkorb gelegt', () => updateNote.mutate({ id, patch: { deletedAt: null } }));
+    }
     zurueck(router);
   };
 
@@ -315,7 +322,7 @@ function NotizEditor() {
           <PressableScale
             accessibilityLabel="Zurück"
             onPress={() => {
-              flush();
+              sichern();
               zurueck(router);
             }}
             style={{ padding: Spacing.sm }}
@@ -329,7 +336,7 @@ function NotizEditor() {
             <PressableScale
               accessibilityLabel="Fertig — Tastatur schließen"
               onPress={() => {
-                flush();
+                sichern();
                 Keyboard.dismiss();
               }}
               style={{ paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md }}
@@ -343,10 +350,10 @@ function NotizEditor() {
               <PressableScale
                 accessibilityLabel="Assistent zu dieser Notiz fragen"
                 onPress={() => {
-                  flush();
+                  sichern();
                   hapticSelect();
                   createChat.mutate(
-                    { title: (title ?? '').trim() || 'Notiz', noteId: id ?? null },
+                    { title: (title ?? '').trim() || 'Notiz', noteId: id ?? null, listId: note?.listId ?? null, personId: note?.personId ?? null },
                     { onSuccess: (c) => router.push(`/chat/${c.id}`) },
                   );
                 }}
@@ -369,7 +376,7 @@ function NotizEditor() {
             <PressableScale
               accessibilityLabel="Notiz teilen"
               onPress={() => {
-                flush();
+                sichern();
                 hapticSelect();
                 // Der frisch komponierte Body (title+free+items) ist die Quelle,
                 // note?.body als Fallback, falls noch nichts getippt wurde.
@@ -383,7 +390,7 @@ function NotizEditor() {
             <PressableScale
               accessibilityLabel="Notiz zuweisen"
               onPress={() => {
-                flush();
+                sichern();
                 hapticSelect();
                 setLinkSheet(true);
               }}
@@ -410,68 +417,8 @@ function NotizEditor() {
           )}
         </View>
 
-        {/* Verknüpfungs-Chips nur, wenn tatsächlich etwas verknüpft ist. */}
-        {(linkedTask || linkedEventTitle || linkedList || linkedPerson) && note && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md, paddingTop: Spacing.xs }}>
-          {/* Die Liste zuerst: sie sagt, WO die Notiz liegt — die anderen
-              beiden Chips sagen, worauf sie sich bezieht. */}
-          {linkedList && note && (
-            <PressableScale
-              accessibilityLabel={`Notiz aus „${linkedList.name}" lösen`}
-              onPress={() => {
-                hapticSelect();
-                updateNote.mutate({ id: note.id, patch: { listId: null } });
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
-            >
-              <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: ton(linkedList.color) }} />
-              <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedList.name}</Type>
-              <X size={11} color={colors.text3} strokeWidth={2.2} />
-            </PressableScale>
-          )}
-          {linkedPerson && note && (
-            <PressableScale
-              accessibilityLabel={`Notiz von „${linkedPerson.name}" lösen`}
-              onPress={() => {
-                hapticSelect();
-                updateNote.mutate({ id: note.id, patch: { personId: null } });
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
-            >
-              <UserRound size={13} color={colors.text2} strokeWidth={2} />
-              <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedPerson.name}</Type>
-              <X size={11} color={colors.text3} strokeWidth={2.2} />
-            </PressableScale>
-          )}
-          {linkedTask && note && (
-            <PressableScale
-              accessibilityLabel={`Verknüpfung mit „${linkedTask.title}" lösen`}
-              onPress={() => {
-                hapticSelect();
-                updateNote.mutate({ id: note.id, patch: { taskId: null } });
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
-            >
-              <ListTodo size={13} color={colors.text2} strokeWidth={2} />
-              <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedTask.title}</Type>
-              <X size={11} color={colors.text3} strokeWidth={2.2} />
-            </PressableScale>
-          )}
-          {linkedEventTitle && note && (
-            <PressableScale
-              accessibilityLabel={`Verknüpfung mit „${linkedEventTitle}" lösen`}
-              onPress={() => {
-                hapticSelect();
-                updateNote.mutate({ id: note.id, patch: { eventId: null } });
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.sm + 2, minHeight: 36, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
-            >
-              <CalendarDays size={13} color={colors.text2} strokeWidth={2} />
-              <Type variant="caption" tone="text2" numberOfLines={1} style={{ maxWidth: 140 }}>{linkedEventTitle}</Type>
-              <X size={11} color={colors.text3} strokeWidth={2.2} />
-            </PressableScale>
-          )}
-        </View>
+        {note && (
+          <Verweise bezuege={note} onAendern={(patch) => updateNote.mutate({ id: note.id, patch })} vorOeffnen={() => sichern()} />
         )}
 
         {/* Schreibfläche: Titel + Text + Checklisten-Block in einer Scroll-Fläche.
@@ -616,8 +563,8 @@ function NotizEditor() {
                   placeholderTextColor={colors.text3}
                   returnKeyType="done"
                   submitBehavior="submit"
-                  onSubmitEditing={addDraft}
-                  onBlur={addDraft}
+                  onSubmitEditing={() => addDraft(true)}
+                  onBlur={() => addDraft(false)}
                   accessibilityLabel="Neuer Checklisten-Punkt"
                   {...keyboardDoneProps}
                   style={[{ flex: 1, fontSize: T.md, color: colors.text, paddingVertical: 2 }, webNoOutline]}

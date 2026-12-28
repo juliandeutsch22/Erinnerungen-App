@@ -1,10 +1,11 @@
-// aufgabe/[id].tsx — Deep-Link-Ziel für Notifications (Fahrplan §3.5):
-// öffnet die Aufgabe direkt im Editor-Sheet über dem Heute-Kontext.
+// aufgabe/[id].tsx — eine Aufgabe hat eine Adresse: Ziel von Mitteilungen und
+// von jeder Verknüpfung, die auf eine Aufgabe zeigt. Öffnet sie im Editor.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { Backdrop } from '@/components/Backdrop';
+import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { useTasks } from '@/data/queries';
 import { zurueck } from '@/lib/zurueck';
@@ -12,22 +13,14 @@ import { zurueck } from '@/lib/zurueck';
 export default function AufgabeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { data: tasks, isLoading } = useTasks();
-  const task = useMemo(() => (tasks ?? []).find((t) => t.id === id) ?? null, [tasks, id]);
-
-  const close = () => zurueck(router);
-
-  // Aufgabe existiert nicht (mehr) → zurück zur Übersicht.
-  const missing = !isLoading && !task;
-  useEffect(() => {
-    if (missing) close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missing]);
-
+  const tasks = useTasks();
+  const task = useMemo(() => (tasks.data ?? []).find((t) => t.id === id) ?? null, [tasks.data, id]);
+  const fehlt = useFehlt(task !== null, tasks);
+  if (fehlt) return <NichtGefunden title="Diese Aufgabe gibt es nicht mehr" body="Vielleicht liegt sie im Papierkorb — er steht ganz unten bei den Listen." />;
   return (
     <View style={{ flex: 1 }}>
       <Backdrop />
-      {task && <TaskEditorSheet task={task} onClose={close} />}
+      {task && <TaskEditorSheet key={task.id} task={task} onClose={() => zurueck(router)} />}
     </View>
   );
 }

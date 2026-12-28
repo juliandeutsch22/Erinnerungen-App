@@ -3,9 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { todayStr } from '@/lib/dates';
-import { adoptOverdueToToday, resolveCompletion } from '@/lib/taskLogic';
+import { abhakstand, adoptOverdueToToday, istVonHandSortiert, mitNeuemDatum, resolveCompletion } from '@/lib/taskLogic';
 import { rememberUndo } from '@/lib/undo';
 import { getListRepository, getTaskRepository } from './index';
+import { DEFAULT_LIST_ID } from './ListRepository';
 import type { List, NewList, NewTask, Task } from './types';
 import { newId } from './types';
 
@@ -108,8 +109,12 @@ export function useCreateTask() {
 export function useUpdateTask() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: Partial<Omit<Task, 'id'>> }) =>
-      getTaskRepository().update(id, patch),
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Omit<Task, 'id'>> }) => {
+      const repo = getTaskRepository();
+      // Ein neues Datum kann der alten Lebensspanne widersprechen.
+      const da = patch.dueDate === undefined ? undefined : (await repo.getAll()).find((t) => t.id === id);
+      await repo.update(id, da ? mitNeuemDatum(da, patch) : patch);
+    },
     onSuccess: invalidate,
   });
 }
@@ -121,11 +126,10 @@ export function useCompleteTask() {
     mutationFn: async (task: Task) => {
       const patch = resolveCompletion(task, todayStr());
       await getTaskRepository().update(task.id, patch);
-      // Rückgängig stellt BEIDE Felder wieder her, nicht nur completedAt: bei
-      // einer Wiederholung ist das Abhaken ein Datums-Sprung, und den würde
-      // man sonst nicht mehr los.
+      // Rückgängig stellt ALLES wieder her, was das Abhaken anfasst: bei einer
+      // Wiederholung ist es ein Datums-Sprung samt frischen Schritten.
       rememberUndo('Abgehakt', async () => {
-        await getTaskRepository().update(task.id, { completedAt: task.completedAt, dueDate: task.dueDate });
+        await getTaskRepository().update(task.id, abhakstand(task));
         // Ohne das schreibt die Rücknahme zwar in den Bestand, aber die
         // Oberfläche zeigt weiter den alten Stand — invalidate() stößt auch
         // die Neuplanung der Erinnerungen an (onTasksChanged).
@@ -165,7 +169,13 @@ export function useDeleteTask() {
 export function useRestoreTask() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (id: string) => getTaskRepository().update(id, { deletedAt: null }),
+    mutationFn: async (id: string) => {
+      const task = (await getTaskRepository().getAll()).find((t) => t.id === id);
+      // Liegt die Liste selbst im Papierkorb (oder ist weg), käme die Aufgabe an
+      // einem Ort zurück, den man nicht öffnen kann.
+      const liste = (await getListRepository().getAll()).find((l) => l.id === task?.listId && !l.deletedAt);
+      await getTaskRepository().update(id, liste ? { deletedAt: null } : { deletedAt: null, listId: DEFAULT_LIST_ID });
+    },
     onSuccess: invalidate,
   });
 }
@@ -211,6 +221,18 @@ export function useReorderTasks() {
       for (let i = 0; i < orderedIds.length; i++) {
         await repo.update(orderedIds[i], { sort: i * 1000 });
       }
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/** Zurück zur Reihenfolge nach Datum: `sort` wird wieder der Anlage-Zeitpunkt. */
+export function useResetOrder() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async (tasks: Task[]) => {
+      const repo = getTaskRepository();
+      for (const t of tasks.filter(istVonHandSortiert)) await repo.update(t.id, { sort: Date.parse(t.createdAt) || Date.now() });
     },
     onSuccess: invalidate,
   });

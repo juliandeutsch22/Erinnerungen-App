@@ -31,6 +31,7 @@ import { activeNotes, checklistProgress, expiredTrash, groupNotes, notePreview, 
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
 import { Spacing, T } from '@/theme/theme.tokens';
+import { rememberUndo } from '@/lib/undo';
 import { useToday } from '@/lib/useToday';
 
 export default function NotizenScreen() {
@@ -102,7 +103,7 @@ export default function NotizenScreen() {
             <EmptyState
               icon={<NotebookPen size={20} color={colors.teal} strokeWidth={2} />}
               title="Noch keine Notizen"
-              body="Gedanken, Ideen, Mitschriften — alles, was keine Aufgabe ist. Schreib unten in die Zeile oder tippe oben auf das Plus."
+              body="Gedanken, Ideen, Mitschriften — alles, was keine Aufgabe ist. Tippe auf „Neue Notiz“."
             />
           ) : (
             <>
@@ -230,6 +231,7 @@ function NoteRow({ note, today, listColor, onPress }: { note: Note; today: strin
         onAktion: () => {
           hapticSelect();
           updateNote.mutate({ id: note.id, patch: { deletedAt: new Date().toISOString() } });
+          rememberUndo('Notiz in den Papierkorb gelegt', () => updateNote.mutate({ id: note.id, patch: { deletedAt: null } }));
         },
       }}
     >

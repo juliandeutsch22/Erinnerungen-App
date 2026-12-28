@@ -2,7 +2,7 @@
 // Eigenes Vollbild-Modal (DraggableFlatList als alleiniger Scroller — kein
 // Nesting-Konflikt mit der Screen-ScrollView). „Fertig" schreibt die
 // Reihenfolge über useReorderTasks fest.
-import { Check, GripVertical } from 'lucide-react-native';
+import { CalendarClock, Check, GripVertical } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import DraggableFlatList, { type RenderItemParams, ScaleDecorator } from 'react-native-draggable-flatlist';
@@ -13,9 +13,10 @@ import { GlassButton } from '@/components/GlassButton';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { Vollbild } from '@/components/Vollbild';
-import { useReorderTasks } from '@/data/queries';
+import { useReorderTasks, useResetOrder } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { hapticSelect } from '@/lib/haptics';
+import { istVonHandSortiert } from '@/lib/taskLogic';
 import { useSheetTor } from '@/lib/sheetPresence';
 import { useColors } from '@/theme/ThemeProvider';
 import { MAX_CONTENT_WIDTH } from '@/theme/layout';
@@ -27,6 +28,7 @@ export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () =>
   // Wird nur gerendert, wenn es offen ist — deshalb fest `true`.
   const darfZeigen = useSheetTor(true);
   const reorder = useReorderTasks();
+  const reset = useResetOrder();
   const [data, setData] = useState<Task[]>(tasks);
 
   const done = () => {
@@ -75,16 +77,28 @@ export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () =>
               <Type variant="eyebrow" tone="text3">Reihenfolge</Type>
               <Type variant="heading">Sortieren</Type>
             </View>
-            <PressableScale accessibilityLabel="Fertig" onPress={done}>
               <GlassButton size="sm" accessibilityLabel="Reihenfolge sichern" onPress={done}>
                 <Check size={16} color={colors.auf} strokeWidth={2.4} />
                 <Type variant="label" tone="auf">Fertig</Type>
               </GlassButton>
-            </PressableScale>
           </View>
           <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.md }}>
             Halte eine Aufgabe gedrückt und zieh sie an die neue Stelle.
           </Type>
+          {tasks.some(istVonHandSortiert) && (
+            <PressableScale
+              accessibilityLabel="Wieder nach Datum ordnen"
+              onPress={() => {
+                hapticSelect();
+                reset.mutate(tasks);
+                onClose();
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, alignSelf: 'flex-start', minHeight: 40, marginBottom: Spacing.sm }}
+            >
+              <CalendarClock size={16} color={colors.teal} strokeWidth={2} />
+              <Type variant="label" tone="teal">Wieder nach Datum ordnen</Type>
+            </PressableScale>
+          )}
           <DraggableFlatList
             data={data}
             keyExtractor={(t) => t.id}

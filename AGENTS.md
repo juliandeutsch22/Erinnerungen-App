@@ -48,6 +48,9 @@ Kuppel-Blau und Oliv, Cormorant) ist abgelöst. Das neue Design gilt für iPhone
   `Wischzeile`: folgt dem Finger eins zu eins, Fläche `auswahl`, gefüllt (`fill`,
   Schrift `auf`) erst, wenn die Aktion beim Loslassen gilt. Fenster immer über
   `BottomSheet` oder `Vollbild`.
+- **Verknüpfungen** führen beim Antippen ans Ziel, gelöst wird nur über das ✕
+  (`Verweise`); Termine immer über `terminWeg()`. Was man löscht, löst oder
+  verwirft, bietet „Rückgängig“ an.
 - **Sprache:** UI-Texte deutsch, ruhig, ohne Ausrufezeichen-Duktus;
   Feature-Namen bleiben (Abendbetrachtung, Braindump).
   **Personen heißen „Person", nie „Mensch"** (seit v1.76.0 durchgängig

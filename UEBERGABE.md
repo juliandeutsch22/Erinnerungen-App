@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.83.0 (Build 128)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.84.0 (Build 129)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2249,6 +2249,40 @@ Segment, Kaestchen, Lot, Seitenleiste.
       vor dem ersten Bild; danach der ThemeProvider.
     · Offen: alles davon am echten iPhone; geprüft ist mit nachgestellter
       Tastatur (`visualViewport`) in Chromium.
+
+89. **Audit: Verknüpfungen führen ans Ziel, nichts verschwindet still**
+    (v1.84.0). Auftrag: alle Funktionen auf Fehler und Lücken durchsehen, alles
+    nativ verknüpfen. Grundsatz dabei: eine Verknüpfung, die man sieht, führt
+    irgendwohin; neue Beziehungsarten sind Vorschläge und nicht gebaut.
+    · **Termin hat eine Adresse** (`/termin/[id]?tag=`): Suche, Person, Notiz,
+      Chat, Aufgabe, Foto und Dokument führen dorthin. `tag` wählt bei Serien
+      das Vorkommen. Immer über `terminWeg()`, iOS-Kennungen enthalten `/`.
+    · **`Verweise`** (Notiz, Chat): Antippen öffnet, nur ✕ löst, mit
+      Rückgängig. Vorher löste der ganze Chip.
+    · **`useUebernehmen`**: EINE Verdrahtung für Vorschläge des Assistenten in
+      allen fünf Bildschirmen. Zurücknehmen legt Notizen in den Papierkorb —
+      vorher waren sie endgültig weg. Neues erbt Liste, Person und Termin.
+    · **`anTerminen`/`Angehaengt`**: Aufgaben stehen auf „Heute" und im Kalender
+      gleich unter ihrem Termin, die Bilanz zählt sie mit. Mit eigenem anderen
+      Datum bleiben sie an ihrem Tag.
+    · **Bögen**: Schließen mit Änderungen bietet „Rückgängig" an
+      (`useEntwurf`); wer aus dem Bogen einer Verknüpfung folgt, sichert vorher.
+      Beginn verschieben nimmt das Ende mit, über Nacht geht.
+    · **Wiederholungen** setzen beim Abhaken ihre Schritte zurück; Rückgängig
+      stellt den ganzen Stand her. Ein neues Datum räumt eine widersprechende
+      Lebensspanne auf (`mitNeuemDatum`).
+    · **Reihenfolge von Hand** gilt jetzt wirklich, „Wieder nach Datum ordnen"
+      führt zurück. „Geplant" zeigt Überfälliges eigens und hat wie „Alle" eine
+      Zeile zum Erfassen.
+    · **Abendbetrachtung** im Journal und ein angefangener Checklisten-Punkt
+      sichern sich beim Verlassen. Nie beschriebene Notizen und Chats räumen
+      sich selbst weg.
+    · **Filter** lassen sich ändern, umbenennen und zurückholen. Suche findet
+      Termine (±1 Jahr) und Projektziele. Dokumente fragen vor dem Löschen.
+    · **„+1 Std"** auf dem iPhone überlebt das Neuplanen (eigene Ablage).
+    · Eine Aufgabe, deren Liste fort ist, kommt in der Standardliste zurück.
+    Ein gelöschter Termin löst seine Verknüpfungen; Aufgaben, Notizen und Chats
+    bleiben.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

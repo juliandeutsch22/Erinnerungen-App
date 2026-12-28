@@ -32,6 +32,27 @@ export const ACTION_SNOOZE = 'snooze';
 
 const SUMMARY_ID_KEY = 'stille.notif.summary';
 const JOURNAL_ID_KEY = 'stille.notif.journal';
+/** Schlummernde Mitteilungen: {Aufgabe: {id, at}}. Eine eigene Ablage — an der
+ *  `notificationId` der Aufgabe hinge sie im Weg des nächsten Neuplanens, und
+ *  „+1 Std" wäre nach der nächsten Änderung still verschwunden. */
+const SCHLUMMER_KEY = 'stille.notif.schlummer';
+type Schlummer = Record<string, { id: string; at: number }>;
+
+async function schlummerLesen(): Promise<Schlummer> {
+  try {
+    return JSON.parse((await kvStorage.getItem(SCHLUMMER_KEY)) ?? '{}') as Schlummer;
+  } catch {
+    return {};
+  }
+}
+
+async function absagen(id: string): Promise<void> {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(id);
+  } catch {
+    /* bereits weg */
+  }
+}
 
 // Benachrichtigungen im Vordergrund anzeigen (nur nativ konfigurieren).
 if (native) {
@@ -135,7 +156,17 @@ export async function rescheduleAll(): Promise<void> {
     await repo.update(t.id, { notificationId: id });
   }
 
-  // 3. Sammel-Notification für heutige Aufgaben ohne Uhrzeit (Fahrplan §5).
+  // 3. Schlummerndes absagen, dessen Aufgabe inzwischen erledigt oder weg ist.
+  const schlummer = await schlummerLesen();
+  const bleibt: Schlummer = {};
+  for (const [taskId, s] of Object.entries(schlummer)) {
+    if (s.at <= Date.now()) continue;
+    if (tasks.some((t) => t.id === taskId && t.completedAt === null)) bleibt[taskId] = s;
+    else await absagen(s.id);
+  }
+  if (Object.keys(bleibt).length !== Object.keys(schlummer).length) await kvStorage.setItem(SCHLUMMER_KEY, JSON.stringify(bleibt));
+
+  // 4. Sammel-Notification für heutige Aufgaben ohne Uhrzeit (Fahrplan §5).
   await rescheduleSummary(tasks);
 }
 
@@ -166,7 +197,7 @@ async function rescheduleSummary(tasks: Task[]): Promise<void> {
 
   const id = await Notifications.scheduleNotificationAsync({
     content: {
-      title: 'Erinnerungen',
+      title: 'Heute',
       body: summaryBody(count),
       data: { url: '/heute' },
     },
@@ -219,6 +250,7 @@ async function snoozeTask(taskId: string): Promise<void> {
     await schlummern(taskId, Date.now() + 60 * 60 * 1000);
     return;
   }
+  const at = Date.now() + 60 * 60 * 1000;
   const id = await Notifications.scheduleNotificationAsync({
     content: {
       title: task.title,
@@ -226,9 +258,15 @@ async function snoozeTask(taskId: string): Promise<void> {
       categoryIdentifier: CATEGORY_TASK,
       data: { taskId: task.id, url: `/aufgabe/${task.id}` },
     },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(Date.now() + 60 * 60 * 1000) },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at) },
   });
-  await repo.update(task.id, { notificationId: id });
+  // Hinter ein laufendes Neuplanen gereiht, sonst überschriebe es die Ablage.
+  running = running.then(async () => {
+    const schlummer = await schlummerLesen();
+    if (schlummer[task.id]) await absagen(schlummer[task.id].id);
+    await kvStorage.setItem(SCHLUMMER_KEY, JSON.stringify({ ...schlummer, [task.id]: { id, at } }));
+  }).catch(() => {});
+  await running;
 }
 
 /**

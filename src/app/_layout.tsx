@@ -145,7 +145,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: colors.bg }}>
         <Text style={{ color: colors.text, fontSize: 22, fontFamily: Schrift.titel, textAlign: 'center' }}>Etwas ist schiefgelaufen.</Text>
         <Text style={{ color: colors.text2, fontSize: 15, fontFamily: Schrift.text, textAlign: 'center' }}>
-          Deine Erinnerungen sind sicher — {Platform.OS === 'web' ? 'sie liegen in deinem Konto' : 'sie liegen lokal auf deinem Gerät'}.
+          Deine Daten sind sicher — {Platform.OS === 'web' ? 'sie liegen in deinem Konto' : 'sie liegen lokal auf deinem Gerät'}.
         </Text>
         {__DEV__ && (
           <Text style={{ color: colors.text3, fontSize: 12, textAlign: 'center' }}>{error.message}</Text>

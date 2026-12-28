@@ -215,7 +215,7 @@ describe('Rückgängig für „Übernehmen"', () => {
         listen: ['l1'],
         aenderungen: [{ id: 'a1', vorher: {} }],
         entsorgt: ['e1'],
-        abgehakt: [{ id: 'h1', completedAt: null, dueDate: '2026-07-27' }],
+        abgehakt: [{ id: 'h1', completedAt: null, dueDate: '2026-07-27', subtasks: [], waiting: false, waitingFor: null }],
       },
       rueck,
     );
@@ -223,7 +223,7 @@ describe('Rückgängig für „Übernehmen"', () => {
       'aufgabe-weg:t1',
       'notiz-weg:n1',
       // Beide Felder zurueck — nicht nur completedAt.
-      'update:h1:{"completedAt":null,"dueDate":"2026-07-27"}',
+      'update:h1:{"completedAt":null,"dueDate":"2026-07-27","subtasks":[],"waiting":false,"waitingFor":null}',
       'zurück:e1',
       'update:a1:{}',
       'liste-weg:l1',
@@ -245,13 +245,13 @@ describe('Rückgängig eines Abhakens bei WIEDERHOLUNG', () => {
   it('merkt sich Datum UND completedAt, nicht nur die id', async () => {
     const d = deps({ tasks: [woechentlich] });
     const res = await applyAssistantActions({ ...leer, aenderungen: [{ handle: 'w1', erledigt: true }] }, d.deps);
-    expect(res.rueckgaengig.abgehakt).toEqual([{ id: 'w1', completedAt: null, dueDate: '2026-07-27' }]);
+    expect(res.rueckgaengig.abgehakt).toEqual([{ id: 'w1', completedAt: null, dueDate: '2026-07-27', subtasks: [], waiting: false, waitingFor: null }]);
   });
 
   it('nimmt beim Zurücknehmen BEIDE Felder zurück', async () => {
     const gesetzt: { id: string; patch: Partial<Omit<Task, 'id'>> }[] = [];
     await undoAppliedActions(
-      { aufgaben: [], notizen: [], listen: [], aenderungen: [], entsorgt: [], abgehakt: [{ id: 'w1', completedAt: null, dueDate: '2026-07-27' }] },
+      { aufgaben: [], notizen: [], listen: [], aenderungen: [], entsorgt: [], abgehakt: [{ id: 'w1', completedAt: null, dueDate: '2026-07-27', subtasks: [], waiting: false, waitingFor: null }] },
       {
         trashTask: async () => {},
         restoreTask: async () => {},
@@ -260,7 +260,7 @@ describe('Rückgängig eines Abhakens bei WIEDERHOLUNG', () => {
         trashList: async () => {},
       },
     );
-    expect(gesetzt).toEqual([{ id: 'w1', patch: { completedAt: null, dueDate: '2026-07-27' } }]);
+    expect(gesetzt).toEqual([{ id: 'w1', patch: { completedAt: null, dueDate: '2026-07-27', subtasks: [], waiting: false, waitingFor: null } }]);
   });
 
   it('bei einer Änderung MIT Abhaken zählt der Stand nach dem Patch', async () => {
@@ -270,7 +270,7 @@ describe('Rückgängig eines Abhakens bei WIEDERHOLUNG', () => {
       d.deps,
     );
     // Abgehakt wird `{ ...t, ...patch }` — also mit dem NEUEN Datum.
-    expect(res.rueckgaengig.abgehakt).toEqual([{ id: 'w1', completedAt: null, dueDate: '2026-08-03' }]);
+    expect(res.rueckgaengig.abgehakt).toEqual([{ id: 'w1', completedAt: null, dueDate: '2026-08-03', subtasks: [], waiting: false, waitingFor: null }]);
     // Und die Änderung selbst kennt weiterhin das alte Datum.
     expect(res.rueckgaengig.aenderungen).toEqual([{ id: 'w1', vorher: { dueDate: '2026-07-27' } }]);
   });

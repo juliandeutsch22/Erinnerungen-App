@@ -3,7 +3,8 @@
 // Detail-Zeilen (Liste / Fällig / Wiederholung / Flagge) mit aktuellem Wert,
 // die erst beim Antippen ihre Chips aufklappen — keine Chip-Wand. Der
 // Primär-Button sitzt fest im Sheet-Footer. Löschen zweistufig.
-import { CalendarDays, CalendarX2, Clock, Flag, Hourglass, ListChecks, Minus, Moon, MoreHorizontal, PauseCircle, Plus, Repeat, Tag as TagIcon, Trash2, UserRound, X, type LucideIcon } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { CalendarDays, CalendarX2, ChevronRight, Clock, Flag, Hourglass, Link2, ListChecks, Minus, Moon, MoreHorizontal, PauseCircle, Plus, Repeat, Tag as TagIcon, Trash2, UserRound, X, type LucideIcon } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -25,13 +26,15 @@ import { TaskCheck } from '@/components/TaskCheck';
 import { TimeField } from '@/components/TimeField';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { useTermin } from '@/data/calendarQueries';
 import { usePeople } from '@/data/personQueries';
 import { useCreateTask, useDeleteTask, useLists, useTasks, useUpdateTask } from '@/data/queries';
 import type { Rrule, RruleUnit, Subtask, Task } from '@/data/types';
 import { newId, normalizeTag } from '@/data/types';
-import { addMonths, anchorWeekdayRrule, buildRrule, buildWeekdayRrule, formatDueDate, isWeekdayRule, rruleLabel, rruleParts, weekdaysOf, WEEKDAY_ORDER, WEEKDAY_SHORT } from '@/lib/dates';
+import { addMonths, anchorWeekdayRrule, buildRrule, buildWeekdayRrule, formatDueDate, isWeekdayRule, rruleLabel, rruleParts, toDateStr, weekdaysOf, WEEKDAY_ORDER, WEEKDAY_SHORT } from '@/lib/dates';
 import { tagCounts } from '@/lib/taskFilters';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { terminWeg, useEntwurf } from '@/lib/verlassen';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
@@ -59,6 +62,7 @@ export function TaskEditorSheet({
   task,
   defaultListId,
   defaultDueDate,
+  defaultPersonId,
   defaultTitle,
   onClose,
   onSaved,
@@ -67,6 +71,8 @@ export function TaskEditorSheet({
   task: Task | null;
   defaultListId?: string;
   defaultDueDate?: string | null;
+  /** Neue Aufgabe von der Seite einer Person aus. */
+  defaultPersonId?: string;
   /**
    * Starttitel für eine NEUE Aufgabe — das, was schon in der EINEN Zeile
    * stand, als der ausführliche Weg aufgerufen wurde. Damit sind die beiden
@@ -99,14 +105,34 @@ export function TaskEditorSheet({
   const [startDate, setStartDate] = useState<string | null>(task?.startDate ?? null);
   const [waiting, setWaiting] = useState<boolean>(task?.waiting ?? false);
   const [waitingFor, setWaitingFor] = useState(task?.waitingFor ?? '');
-  const [personId, setPersonId] = useState<string | null>(task?.personId ?? null);
+  const [personId, setPersonId] = useState<string | null>(task?.personId ?? defaultPersonId ?? null);
   const [expiresOn, setExpiresOn] = useState<string | null>(task?.expiresOn ?? null);
+  const [eventId, setEventId] = useState<string | null>(task?.eventId ?? null);
+  const { data: termin } = useTermin(eventId, task?.dueDate ?? undefined);
+  const router = useRouter();
   // Bausteine des Satzes „Alle [n] [Einheit], gezählt ab [Fälligkeit|Erledigen]".
   // Startwerte aus einer bestehenden Regel; 'weekdays' hat keine → Vorgabe.
   const initialParts = rruleParts(task?.rrule ?? null);
   const [count, setCount] = useState(String(initialParts?.n ?? 1));
   const [unit, setUnit] = useState<RruleUnit>(initialParts?.unit ?? 'w');
   const [afterDone, setAfterDone] = useState(initialParts?.after ?? false);
+  // Fällig, Start und Verfall dürfen sich nicht widersprechen — sonst wäre die
+  // Aufgabe gleich nach dem Sichern verschwunden. Das zuletzt Gewählte gilt.
+  const waehleFaellig = (d: string) => {
+    setDueDate(d);
+    if (startDate && d < startDate) setStartDate(null);
+    if (expiresOn && d > expiresOn) setExpiresOn(null);
+  };
+  const waehleStart = (d: string) => {
+    setStartDate(d);
+    if (dueDate && dueDate < d) setDueDate(d);
+    if (expiresOn && expiresOn < d) setExpiresOn(null);
+  };
+  const waehleVerfall = (d: string) => {
+    setExpiresOn(d);
+    if (dueDate && dueDate > d) setDueDate(d);
+    if (startDate && startDate > d) setStartDate(null);
+  };
   /** Übernimmt die Bausteine in die Regel (n wird beim Bauen geklemmt). */
   const applyParts = (n: string, u: RruleUnit, after: boolean) => {
     setCount(n);
@@ -144,7 +170,7 @@ export function TaskEditorSheet({
     if (dueTime !== null) {
       setDueTime(null);
     } else {
-      if (!dueDate) setDueDate(today);
+      if (!dueDate) waehleFaellig(today);
       setDueTime(defaultDueTime);
     }
   };
@@ -186,8 +212,8 @@ export function TaskEditorSheet({
     setSubDraft('');
   };
 
-  const save = () => {
-    if (!canSave) return;
+  /** Was gesichert würde — auch der Maßstab dafür, ob sich etwas geändert hat. */
+  const stand = () => {
     // Nur gültige Uhrzeiten übernehmen — halbe Eingaben („9:3", Text) verfallen.
     const validTime = dueTime && /^\d{2}:\d{2}$/.test(dueTime) ? dueTime : null;
     // Uhrzeit ohne Datum → heute; Wiederholung braucht ein Datum. Bei festen
@@ -197,7 +223,7 @@ export function TaskEditorSheet({
     // Offener Entwurf im Eingabefeld nicht verschlucken.
     const finalTags = tagDraft.trim() ? [...tags, normalizeTag(tagDraft)].filter((v, i, a) => v && a.indexOf(v) === i) : tags;
     const finalSubs = subDraft.trim() ? [...subtasks, { id: newId(), title: subDraft.trim(), done: false }] : subtasks;
-    const payload = {
+    return {
       title: title.trim(),
       note: note.trim() ? note.trim() : null,
       listId,
@@ -217,15 +243,37 @@ export function TaskEditorSheet({
       flagged,
       tags: finalTags,
       subtasks: finalSubs,
+      eventId,
     };
+  };
+  const entwurf = useEntwurf({ ...stand(), subtasks: [subtasks, subDraft.trim()] });
+  const sichern = () => {
     if (isEdit) {
-      updateTask.mutate({ id: task.id, patch: payload });
+      updateTask.mutate({ id: task.id, patch: stand() });
     } else {
-      createTask.mutate(payload);
+      createTask.mutate(stand());
       hapticSuccess();
     }
     onSaved?.();
+  };
+  const save = () => {
+    if (!canSave) return;
+    sichern();
     onClose();
+  };
+  const schliessen = () => {
+    if (canSave) entwurf.verworfen(isEdit ? 'Änderungen verworfen' : 'Aufgabe verworfen', sichern);
+    onClose();
+  };
+  /** Einer Verknüpfung folgen: Getipptes wird vorher gesichert. */
+  const verlassen = () => {
+    if (canSave && entwurf.geaendert) sichern();
+    onClose();
+  };
+  const geheZu = (ziel: `/liste/${string}` | `/person/${string}` | ReturnType<typeof terminWeg>) => {
+    hapticSelect();
+    verlassen();
+    router.push(ziel);
   };
 
   const zeigeZeitraum = mehr || startDate !== null || expiresOn !== null;
@@ -265,7 +313,7 @@ export function TaskEditorSheet({
   const ListIcon = currentList ? listIcon(currentList.icon) : undefined;
 
   return (
-    <BottomSheet visible title={isEdit ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'} onClose={onClose} footer={footer}>
+    <BottomSheet visible title={isEdit ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'} onClose={schliessen} footer={footer}>
       {/* Titel */}
       <TextInput
         value={title}
@@ -357,6 +405,7 @@ export function TaskEditorSheet({
                     <Chip key={l.id} label={l.name} active={listId === l.id} onPress={() => setListId(l.id)} />
                   ))}
                 </ChipWrap>
+                {isEdit && currentList && <Weg label={`„${currentList.name}“ öffnen`} onPress={() => geheZu(`/liste/${currentList.id}`)} />}
               </Expanded>
             )}
             <RowDivider />
@@ -378,7 +427,7 @@ export function TaskEditorSheet({
             <View style={{ gap: Spacing.md }}>
               {/* Datum direkt im Kalender antippen — keine Schnell-Chips. */}
               <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
-                <MiniCalendar selected={dueDate} onSelect={setDueDate} />
+                <MiniCalendar selected={dueDate} onSelect={waehleFaellig} />
               </View>
 
               {/* Uhrzeit: Schalter + natives Rad (statt Presets). */}
@@ -427,6 +476,7 @@ export function TaskEditorSheet({
                     setDueDate(null);
                     setDueTime(null);
                     setRrule(null);
+                    setRruleUntil(null);
                   }}
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs, paddingVertical: Spacing.xs }}
                 >
@@ -438,6 +488,37 @@ export function TaskEditorSheet({
           </Expanded>
         )}
         <RowDivider />
+
+        {/* Zu welchem Termin gehört das? Nur da, wenn es einen gibt. */}
+        {eventId && (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <PressableScale
+                accessibilityLabel={`Termin „${termin?.title ?? 'Termin'}“ öffnen`}
+                onPress={() => geheZu(terminWeg(eventId))}
+                pressedScale={0.99}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingLeft: Spacing.md }}
+              >
+                <Link2 size={18} color={colors.teal} strokeWidth={2} />
+                <Type variant="body">Termin</Type>
+                <Type variant="label" tone="teal" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+                  {termin ? `${termin.title}, ${formatDueDate(toDateStr(termin.start), today)}` : 'Öffnen'}
+                </Type>
+              </PressableScale>
+              <PressableScale
+                accessibilityLabel="Vom Termin lösen"
+                onPress={() => {
+                  hapticSelect();
+                  setEventId(null);
+                }}
+                style={{ padding: Spacing.md }}
+              >
+                <X size={15} color={colors.text3} strokeWidth={2} />
+              </PressableScale>
+            </View>
+            <RowDivider />
+          </>
+        )}
 
         {/* An wem hängt das? Steht VOR „Warten auf", weil das Warten meistens
             auf genau diese Person zeigt — und weil sie auch ohne
@@ -458,6 +539,7 @@ export function TaskEditorSheet({
                 Wer hat damit zu tun? Alles zu einer Person steht danach an einem Ort.
               </Type>
               <PersonWahl selected={personId} onSelect={setPersonId} />
+              {isEdit && currentPerson && <Weg label={`Alles zu ${currentPerson.name}`} onPress={() => geheZu(`/person/${currentPerson.id}`)} />}
             </View>
           </Expanded>
           )}
@@ -510,7 +592,7 @@ export function TaskEditorSheet({
                     Vorher liegt sie nicht im Weg — sie ist da, nur nicht jetzt.
                   </Type>
                   <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
-                    <MiniCalendar selected={startDate} onSelect={setStartDate} />
+                    <MiniCalendar selected={startDate} onSelect={waehleStart} />
                   </View>
                   {startDate && (
                     <PressableScale
@@ -535,7 +617,7 @@ export function TaskEditorSheet({
                     Konzert kauft man danach nicht mehr.
                   </Type>
                   <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
-                    <MiniCalendar selected={expiresOn} onSelect={setExpiresOn} />
+                    <MiniCalendar selected={expiresOn} onSelect={waehleVerfall} />
                   </View>
                   {expiresOn && (
                     <PressableScale
@@ -795,14 +877,14 @@ export function TaskEditorSheet({
       {/* Verknüpfte Notizen — nur im Bearbeiten-Modus (neue Aufgaben haben noch keine ID). */}
       {isEdit && task && (
         <View style={{ paddingTop: Spacing.lg }}>
-          <LinkedNotes taskId={task.id} onNavigate={onClose} />
+          <LinkedNotes taskId={task.id} onNavigate={verlassen} />
         </View>
       )}
 
       {/* Assistent mit Live-Zugriff auf die Aufgabe (Titel, Fälligkeit, Schritte). */}
       {isEdit && task && hasAssistantKey && (
         <View style={{ paddingTop: Spacing.lg }}>
-          <LinkedChats taskId={task.id} title={task.title} onNavigate={onClose} />
+          <LinkedChats taskId={task.id} title={task.title} onNavigate={verlassen} />
         </View>
       )}
       <KeyboardDoneBar />
@@ -842,6 +924,17 @@ function DetailRow({
       <Type variant="body" style={{ flex: 1 }}>{label}</Type>
       <Type variant="label" tone={valueTone} numberOfLines={1} style={{ maxWidth: 170 }}>{value}</Type>
       <DisclosureChevron open={expanded} color={colors.text3} />
+    </PressableScale>
+  );
+}
+
+/** Der Weg zu dem, was in der Zeile darüber gewählt ist. */
+function Weg({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <PressableScale accessibilityLabel={label} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingTop: Spacing.sm, alignSelf: 'flex-start' }}>
+      <Type variant="label" tone="teal">{label}</Type>
+      <ChevronRight size={15} color={colors.teal} strokeWidth={2} />
     </PressableScale>
   );
 }

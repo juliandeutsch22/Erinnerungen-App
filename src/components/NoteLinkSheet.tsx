@@ -12,7 +12,7 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { PressableScale } from '@/components/PressableScale';
 import { Group, RowDivider } from '@/components/SheetParts';
 import { Type } from '@/components/Type';
-import { useDeviceEvents } from '@/data/calendarQueries';
+import { useDeviceEvents, useTermin } from '@/data/calendarQueries';
 import { useNotes, useUpdateNote } from '@/data/noteQueries';
 import type { Note } from '@/data/types';
 import { PersonWahl } from '@/components/PersonWahl';
@@ -56,6 +56,9 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
         .slice(0, 30),
     [tasks],
   );
+  // Was schon verknüpft ist, steht immer da — auch erledigt oder weiter hinten.
+  const verknuepft = (tasks ?? []).find((t) => t.id === note?.taskId);
+  const aufgaben = verknuepft && !openTasks.includes(verknuepft) ? [verknuepft, ...openTasks] : openTasks;
 
   // Termine der nächsten 14 Tage — Serien-Instanzen auf die erste reduziert.
   const upcomingEvents = useMemo(() => {
@@ -66,6 +69,9 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
       return true;
     });
   }, [events]);
+
+  const termin = useTermin(note?.eventId).data;
+  const termine = termin && !upcomingEvents.some((e) => e.id === termin.id) ? [termin, ...upcomingEvents] : upcomingEvents;
 
   if (!note) return null;
 
@@ -115,12 +121,12 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Person</Type>
       <PersonWahl selected={note.personId ?? null} onSelect={setPerson} />
 
-      <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Erinnerungen</Type>
-      {openTasks.length === 0 ? (
-        <Type variant="caption" tone="text3">Keine offenen Erinnerungen.</Type>
+      <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Aufgaben</Type>
+      {aufgaben.length === 0 ? (
+        <Type variant="caption" tone="text3">Keine offenen Aufgaben.</Type>
       ) : (
         <Group>
-          {openTasks.map((t, i) => (
+          {aufgaben.map((t, i) => (
             <React.Fragment key={t.id}>
               {i > 0 && <RowDivider />}
               <PressableScale
@@ -148,11 +154,11 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Termine</Type>
       {!calGranted ? (
         <Type variant="caption" tone="text3">Kalender-Zugriff nicht erteilt.</Type>
-      ) : upcomingEvents.length === 0 ? (
+      ) : termine.length === 0 ? (
         <Type variant="caption" tone="text3">Keine Termine in den nächsten zwei Wochen.</Type>
       ) : (
         <Group>
-          {upcomingEvents.map((ev, i) => (
+          {termine.map((ev, i) => (
             <React.Fragment key={ev.key}>
               {i > 0 && <RowDivider />}
               <PressableScale

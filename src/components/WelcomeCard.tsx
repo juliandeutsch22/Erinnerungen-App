@@ -48,7 +48,7 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
         <Type variant="eyebrow" tone="teal">Willkommen</Type>
         <Type variant="heading" style={{ marginTop: Spacing.xs }}>Schön, dass du hier bist</Type>
         <Type variant="body" tone="text2" style={{ marginTop: Spacing.xs, lineHeight: T.md * 1.5 }}>
-          Stoa ist dein ruhiger Ort für Erinnerungen, Termine und Notizen.{' '}
+          Stoa ist dein ruhiger Ort für Aufgaben, Termine und Notizen.{' '}
           {Platform.OS === 'web'
             ? 'Alles liegt in deinem Konto und ist auf jedem Gerät da, an dem du dich anmeldest. Keine Auswertung.'
             : 'Alles bleibt auf diesem iPhone — kein Konto, kein Server, keine Auswertung.'}

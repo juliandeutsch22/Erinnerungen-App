@@ -26,6 +26,7 @@ import { Seam } from '@/components/Seam';
 import { EmptyState, LoadingState } from '@/components/StateView';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
+import { Angehaengt } from '@/components/Angehaengt';
 import { TaskRow } from '@/components/TaskRow';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
@@ -44,7 +45,7 @@ import { addDays, formatDayHeading, toDateStr } from '@/lib/dates';
 import { anyRunning, useAssistantRuns } from '@/lib/assistantRun';
 import { weekReviewDue } from '@/lib/verwalter';
 import { type DeviceEvent, hasCalendarPermission } from '@/lib/deviceCalendar';
-import { groupToday, groupUpcomingDays } from '@/lib/taskLogic';
+import { anTerminen, groupToday, groupUpcomingDays, isOpen } from '@/lib/taskLogic';
 import { dictationAvailable } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
@@ -132,20 +133,7 @@ export default function HeuteScreen() {
   // Termin (der Termin wird zum kleinen Projekt) — und darum aus allen anderen
   // Sektionen herausgehalten, damit nichts doppelt auftaucht.
   const todayEventIds = useMemo(() => new Set(todayEvents.map((e) => e.id)), [todayEvents]);
-  const attachedByEvent = useMemo(() => {
-    const m = new Map<string, Task[]>();
-    for (const t of tasks ?? []) {
-      if (t.eventId && todayEventIds.has(t.eventId)) {
-        const arr = m.get(t.eventId) ?? [];
-        arr.push(t);
-        m.set(t.eventId, arr);
-      }
-    }
-    for (const arr of m.values()) {
-      arr.sort((a, b) => (a.completedAt ? 1 : 0) - (b.completedAt ? 1 : 0) || a.sort - b.sort);
-    }
-    return m;
-  }, [tasks, todayEventIds]);
+  const attachedByEvent = useMemo(() => anTerminen(tasks ?? [], todayEventIds, today), [tasks, todayEventIds, today]);
   const attachedIds = useMemo(
     () => new Set([...attachedByEvent.values()].flat().map((t) => t.id)),
     [attachedByEvent],
@@ -153,7 +141,10 @@ export default function HeuteScreen() {
   const freeTasks = useMemo(() => (tasks ?? []).filter((t) => !attachedIds.has(t.id)), [tasks, attachedIds]);
 
   const groups = useMemo(() => groupToday(freeTasks, today), [freeTasks, today]);
-  const open = groups.overdue.length + groups.timed.length + groups.untimed.length + groups.evening.length;
+  // Auch was unter einem Termin steht, ist zu tun — die Bilanz zählt es mit.
+  const anTermin = useMemo(() => [...attachedByEvent.values()].flat(), [attachedByEvent]);
+  const open =
+    groups.overdue.length + groups.timed.length + groups.untimed.length + groups.evening.length + anTermin.filter(isOpen).length;
 
   // Heute Erledigtes (lokales Datum!) — neueste zuerst, für Bilanz + Sektion.
   const doneToday = useMemo(
@@ -163,13 +154,14 @@ export default function HeuteScreen() {
         .sort((a, b) => (a.completedAt! < b.completedAt! ? 1 : -1)),
     [freeTasks, today],
   );
-  const dayTotal = open + doneToday.length;
+  const doneCount = doneToday.length + anTermin.filter((t) => !isOpen(t)).length;
+  const dayTotal = open + doneCount;
   const allDone = dayTotal > 0 && open === 0;
 
   // Wochenvorschau: die nächsten 6 Tage — Erinnerungen + Termine vereint,
   // nur Tage, an denen etwas ansteht.
   const upcoming = useMemo(() => {
-    const taskGroups = new Map(groupUpcomingDays(tasks ?? [], today).map((g) => [g.date, g.tasks]));
+    const taskGroups = new Map(groupUpcomingDays(freeTasks, today).map((g) => [g.date, g.tasks]));
     const dates = new Set<string>(taskGroups.keys());
     for (const d of eventsByDay.keys()) {
       if (d > today) dates.add(d);
@@ -179,7 +171,7 @@ export default function HeuteScreen() {
       tasks: taskGroups.get(date) ?? [],
       events: eventsByDay.get(date) ?? [],
     }));
-  }, [tasks, today, eventsByDay]);
+  }, [freeTasks, today, eventsByDay]);
 
   // Abendbetrachtung: ab 18 Uhr — oder früher, wenn heute schon etwas steht.
   // Die Karte liegt am Seitenende — beim Fokussieren muss sie über die
@@ -214,11 +206,11 @@ export default function HeuteScreen() {
   const summary =
     (dayTotal === 0
       ? todayEvents.length > 0
-        ? 'Keine Erinnerungen'
+        ? 'Keine Aufgaben'
         : 'Nichts geplant für heute.'
       : allDone
         ? 'Alles für heute erledigt.'
-        : `${open} offen${doneToday.length > 0 ? ` · ${doneToday.length} erledigt` : ''}`) + eventSuffix;
+        : `${open} offen${doneCount > 0 ? ` · ${doneCount} erledigt` : ''}`) + eventSuffix;
 
   const toggle = (task: Task) => (next: boolean) => {
     if (next) complete.mutate(task);
@@ -244,37 +236,23 @@ export default function HeuteScreen() {
       />
     ));
 
-  // An einen Termin gehängte Aufgaben, eingerückt unter dem Termin — mit
-  // dünner Leiste als visuelle Klammer.
-  const renderAttached = (eventId: string) => {
-    const items = attachedByEvent.get(eventId);
-    if (!items || items.length === 0) return null;
-    return (
-      <View
-        style={{
-          marginLeft: Spacing.lg,
-          marginBottom: Spacing.xs,
-          paddingLeft: Spacing.md,
-          borderLeftWidth: 2,
-          borderLeftColor: colors.chipBorder,
-        }}
-      >
-        {items.map((t) => (
-          <TaskRow
-            key={t.id}
-            task={t}
-            today={today}
-            showDue="time-only"
-            showEventLink={false}
-            onToggle={toggle(t)}
-            onPress={() => setEditorTask(t)}
-            onReschedule={() => setRescheduleTask(t)}
-            onLongPress={() => setQuickTask(t)}
-          />
-        ))}
-      </View>
-    );
-  };
+  const renderAttached = (eventId: string) => (
+    <Angehaengt>
+      {attachedByEvent.get(eventId)?.map((t) => (
+        <TaskRow
+          key={t.id}
+          task={t}
+          today={today}
+          showDue="time-only"
+          showEventLink={false}
+          onToggle={toggle(t)}
+          onPress={() => setEditorTask(t)}
+          onReschedule={() => setRescheduleTask(t)}
+          onLongPress={() => setQuickTask(t)}
+        />
+      ))}
+    </Angehaengt>
+  );
 
   // „Jetzt"-Marker: Teal-Punkt + Uhrzeit + dünne Linie, sitzt zwischen den
   // Timeline-Einträgen an der Stelle der aktuellen Uhrzeit.
@@ -293,7 +271,7 @@ export default function HeuteScreen() {
   const hasUntimed = groups.untimed.length > 0;
   const hasEvening = groups.evening.length > 0;
   const hasDone = doneToday.length > 0;
-  const nothingAtAll = !hasOverdue && !hasPlan && !hasUntimed && !hasDone;
+  const nothingAtAll = !hasOverdue && !hasPlan && !hasUntimed && !hasEvening && !hasDone;
 
   const sections: { id: string; node: React.ReactNode }[] = [];
 
@@ -678,7 +656,7 @@ export default function HeuteScreen() {
     {/* Quick-Add klebt über der Tab-Bar — Gedanke rein, Kopf frei (§1). */}
     {/* Die Zeile bekommt die Termine, die dieser Bildschirm ohnehin geladen
         hat — so kann sie Fragen beantworten, ohne sie erneut zu holen. */}
-    <QuickAdd />
+    <QuickAdd zeigtTag={today} />
     <QuickVoiceSheet visible={voiceOpen} onClose={() => setVoiceOpen(false)} apiKey={apiKey} />
     <BottomSheet
       visible={intentionSheet}

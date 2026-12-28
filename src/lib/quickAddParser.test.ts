@@ -7,7 +7,7 @@ const TODAY = '2026-07-03';
 
 describe('parseQuickAdd', () => {
   it('„Milch morgen" → Titel + morgiges Datum', () => {
-    expect(parseQuickAdd('Milch morgen', TODAY)).toEqual({
+    expect(parseQuickAdd('Milch morgen', TODAY)).toMatchObject({
       title: 'Milch',
       dueDate: '2026-07-04',
       dueTime: null,
@@ -17,7 +17,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„Miete am 1. jeden monat" → monatlich am nächsten 1.', () => {
-    expect(parseQuickAdd('Miete am 1. jeden monat', TODAY)).toEqual({
+    expect(parseQuickAdd('Miete am 1. jeden monat', TODAY)).toMatchObject({
       title: 'Miete',
       dueDate: '2026-08-01',
       dueTime: null,
@@ -27,7 +27,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„Anruf mo 9:00" → nächster Montag mit Uhrzeit', () => {
-    expect(parseQuickAdd('Anruf mo 9:00', TODAY)).toEqual({
+    expect(parseQuickAdd('Anruf mo 9:00', TODAY)).toMatchObject({
       title: 'Anruf',
       dueDate: '2026-07-06',
       dueTime: '09:00',
@@ -37,7 +37,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„Zahnarzt 15.8." → nächstes Vorkommen des Datums', () => {
-    expect(parseQuickAdd('Zahnarzt 15.8.', TODAY)).toEqual({
+    expect(parseQuickAdd('Zahnarzt 15.8.', TODAY)).toMatchObject({
       title: 'Zahnarzt',
       dueDate: '2026-08-15',
       dueTime: null,
@@ -55,7 +55,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„jeden montag Sport" → wöchentlich, nächster Montag', () => {
-    expect(parseQuickAdd('jeden montag Sport', TODAY)).toEqual({
+    expect(parseQuickAdd('jeden montag Sport', TODAY)).toMatchObject({
       title: 'Sport',
       dueDate: '2026-07-06',
       dueTime: null,
@@ -65,7 +65,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„Gießen jeden tag" → täglich ab heute', () => {
-    expect(parseQuickAdd('Gießen jeden tag', TODAY)).toEqual({
+    expect(parseQuickAdd('Gießen jeden tag', TODAY)).toMatchObject({
       title: 'Gießen',
       dueDate: TODAY,
       dueTime: null,
@@ -75,7 +75,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„Standup werktags 9 uhr" → werktags mit Uhrzeit', () => {
-    expect(parseQuickAdd('Standup werktags 9 uhr', TODAY)).toEqual({
+    expect(parseQuickAdd('Standup werktags 9 uhr', TODAY)).toMatchObject({
       title: 'Standup',
       dueDate: TODAY,
       dueTime: '09:00',
@@ -85,7 +85,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„Meeting um 14:30" → Uhrzeit ohne Datum = heute', () => {
-    expect(parseQuickAdd('Meeting um 14:30', TODAY)).toEqual({
+    expect(parseQuickAdd('Meeting um 14:30', TODAY)).toMatchObject({
       title: 'Meeting',
       dueDate: TODAY,
       dueTime: '14:30',
@@ -95,7 +95,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('deutsche Punkt-Uhrzeit „9.30 uhr" → 09:30 (nicht im Titel)', () => {
-    expect(parseQuickAdd('Anruf 9.30 uhr', TODAY)).toEqual({
+    expect(parseQuickAdd('Anruf 9.30 uhr', TODAY)).toMatchObject({
       title: 'Anruf', dueDate: TODAY, dueTime: '09:30', rrule: null, tags: [],
     });
     expect(parseQuickAdd('Sport 18.00 uhr', TODAY).dueTime).toBe('18:00');
@@ -108,14 +108,14 @@ describe('parseQuickAdd', () => {
   });
 
   it('ungültige Uhrzeit bleibt im Titel stehen statt zu verschwinden', () => {
-    expect(parseQuickAdd('X 25 uhr', TODAY)).toEqual({
+    expect(parseQuickAdd('X 25 uhr', TODAY)).toMatchObject({
       title: 'X 25 uhr', dueDate: null, dueTime: null, rrule: null, tags: [],
     });
     expect(parseQuickAdd('Y 9:70', TODAY).title).toBe('Y 9:70');
   });
 
   it('„übermorgen Paket abholen"', () => {
-    expect(parseQuickAdd('übermorgen Paket abholen', TODAY)).toEqual({
+    expect(parseQuickAdd('übermorgen Paket abholen', TODAY)).toMatchObject({
       title: 'Paket abholen',
       dueDate: '2026-07-05',
       dueTime: null,
@@ -129,7 +129,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('„Morgenroutine" bleibt unangetastet (kein \\b-Fehltreffer in Wörtern)', () => {
-    expect(parseQuickAdd('Morgenroutine planen', TODAY)).toEqual({
+    expect(parseQuickAdd('Morgenroutine planen', TODAY)).toMatchObject({
       title: 'Morgenroutine planen',
       dueDate: null,
       dueTime: null,
@@ -139,7 +139,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('ohne erkannte Teile: alles bleibt Titel', () => {
-    expect(parseQuickAdd('Blumen kaufen', TODAY)).toEqual({
+    expect(parseQuickAdd('Blumen kaufen', TODAY)).toMatchObject({
       title: 'Blumen kaufen',
       dueDate: null,
       dueTime: null,
@@ -149,7 +149,7 @@ describe('parseQuickAdd', () => {
   });
 
   it('#tags werden erkannt, normalisiert und aus dem Titel entfernt', () => {
-    expect(parseQuickAdd('Angebot schreiben #Arbeit #dringend morgen', TODAY)).toEqual({
+    expect(parseQuickAdd('Angebot schreiben #Arbeit #dringend morgen', TODAY)).toMatchObject({
       title: 'Angebot schreiben',
       dueDate: '2026-07-04',
       dueTime: null,
@@ -181,5 +181,51 @@ describe('parseQuickAdd', () => {
     expect(parseQuickAdd('Zahnarzt nächste woche', TODAY).dueDate).toBe('2026-07-06');
     expect(parseQuickAdd('Kündigung nächsten monat', TODAY).dueDate).toBe('2026-08-01');
     expect(parseQuickAdd('Grillen am wochenende', TODAY).dueDate).toBe('2026-07-04');
+  });
+});
+
+describe('Daten, die es nicht gibt', () => {
+  const p = (s: string, heute = '2027-01-31') => parseQuickAdd(s, heute);
+  it('„am 30.“ am 31. Jänner überspringt den Februar', () => {
+    expect(p('Miete am 30.').dueDate).toBe('2027-03-30');
+    expect(p('Miete am 31.').dueDate).toBe('2027-01-31');
+  });
+  it('ein unmögliches Datum bleibt im Titel, statt still zu wandern', () => {
+    expect(p('Abgabe 31.2.')).toMatchObject({ title: 'Abgabe 31.2.', dueDate: null });
+    expect(p('Teil 45.13. bestellen')).toMatchObject({ title: 'Teil 45.13. bestellen', dueDate: null });
+    expect(p('Fest am 29.2.').dueDate).toBe('2028-02-29');
+    expect(p('Fest 29.2.2027').dueDate).toBeNull();
+  });
+});
+
+describe('„so“ ist meistens ein Wort', () => {
+  const p = (s: string) => parseQuickAdd(s, '2026-12-28'); // Montag
+  it.each(['Rechnung so schnell wie möglich zahlen', 'So machen wir das', 'es so lassen'])('%s', (s) => {
+    expect(p(s)).toMatchObject({ title: s, dueDate: null });
+  });
+  it.each([
+    ['Brunch am so', 'Brunch', null],
+    ['Brunch so 10:30', 'Brunch', '10:30'],
+    ['Brunch so um 10 uhr', 'Brunch', '10:00'],
+    ['Brunch So', 'Brunch', null],
+    ['Brunch jeden so', 'Brunch', null],
+    ['Essen so abend', 'Essen', null],
+  ])('%s', (s, title, dueTime) => {
+    expect(p(s)).toMatchObject({ title, dueTime, dueDate: '2027-01-03' });
+  });
+});
+
+describe('Abend', () => {
+  const p = (s: string) => parseQuickAdd(s, '2026-12-28');
+  it('nimmt den Abend aus dem Titel und merkt ihn sich', () => {
+    expect(p('Fenster putzen heute Abend')).toMatchObject({ title: 'Fenster putzen', dueDate: '2026-12-28', evening: true, dueTime: null });
+    expect(p('Freitagabend Anna anrufen')).toMatchObject({ title: 'Anna anrufen', dueDate: '2027-01-01', evening: true });
+  });
+  it('mit Uhrzeit zählt die Uhrzeit — abends', () => {
+    expect(p('Anna anrufen morgen Abend 8 Uhr')).toMatchObject({ title: 'Anna anrufen', dueTime: '20:00', evening: false });
+    expect(p('Kino morgen Abend 20:15')).toMatchObject({ dueTime: '20:15' });
+  });
+  it('„Abendessen“ ist kein Abend', () => {
+    expect(p('Abendessen morgen')).toMatchObject({ title: 'Abendessen', evening: false });
   });
 });

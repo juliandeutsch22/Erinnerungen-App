@@ -22,7 +22,7 @@ function useInvalidateNotes() {
 export function useCreateNote() {
   const invalidate = useInvalidateNotes();
   return useMutation({
-    mutationFn: async (input: { body?: string; taskId?: string | null; eventId?: string | null; listId?: string | null }) => {
+    mutationFn: async (input: { body?: string; taskId?: string | null; eventId?: string | null; listId?: string | null; personId?: string | null }) => {
       const now = new Date().toISOString();
       const note: Note = {
         id: newId(),
@@ -30,6 +30,7 @@ export function useCreateNote() {
         taskId: input.taskId ?? null,
         eventId: input.eventId ?? null,
         listId: input.listId ?? null,
+        personId: input.personId ?? null,
         pinned: false,
         deletedAt: null,
         createdAt: now,

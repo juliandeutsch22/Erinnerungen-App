@@ -25,6 +25,7 @@ import { Seam } from '@/components/Seam';
 import { EmptyState, LoadingState } from '@/components/StateView';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
+import { Angehaengt } from '@/components/Angehaengt';
 import { TaskRow } from '@/components/TaskRow';
 import { Type } from '@/components/Type';
 import { usePhotoCounts } from '@/data/photoQueries';
@@ -32,7 +33,7 @@ import { useDeviceCalendars, useDeviceEvents } from '@/data/calendarQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task , List } from '@/data/types';
 import { bucketEventsByDay, deadlinesByDay } from '@/lib/calendarLogic';
-import { listProgress, projectShowsDeadline , byTimeThenCreation, isOpen } from '@/lib/taskLogic';
+import { anTerminen, byTimeThenCreation, isCurrent, isOpen, listProgress, projectShowsDeadline } from '@/lib/taskLogic';
 import { buildDayTimeline } from '@/lib/dayTimeline';
 import { deadlineLabel, formatDayHeading, parseDateStr } from '@/lib/dates';
 import { deviceCalendarAvailable, type DeviceEvent, ensureCalendarPermission } from '@/lib/deviceCalendar';
@@ -107,7 +108,8 @@ export default function KalenderScreen() {
   const openTaskDays = useMemo(() => {
     const set = new Map<string, Task[]>();
     for (const task of tasks ?? []) {
-      if (!isOpen(task) || !task.dueDate) continue;
+      // Wie auf „Heute“: Wartendes und Schlummerndes ist an dem Tag nicht dran.
+      if (!task.dueDate || !isOpen(task) || !isCurrent(task, task.dueDate)) continue;
       if (task.dueDate < from || task.dueDate > to) continue;
       const arr = set.get(task.dueDate) ?? [];
       arr.push(task);
@@ -141,7 +143,7 @@ export default function KalenderScreen() {
       }
       map.set(day, colorsForDay);
     }
-    // Erinnerungen als Teal-Punkt (vorn — die eigene App zuerst).
+    // Aufgaben als Teal-Punkt (vorn — die eigene App zuerst).
     for (const day of openTaskDays.keys()) {
       map.set(day, [colors.teal, ...(map.get(day) ?? [])]);
     }
@@ -158,11 +160,24 @@ export default function KalenderScreen() {
     () => (openTaskDays.get(selected) ?? []).slice().sort(byTimeThenCreation),
     [openTaskDays, selected],
   );
+  // Was an einem Termin dieses Tages hängt, steht eingerückt unter ihm.
+  const anTermin = useMemo(() => {
+    const offen = (tasks ?? []).filter((x) => isOpen(x) && (x.dueDate === null || x.dueDate === selected));
+    return anTerminen(offen, new Set(dayEvents.map((e) => e.id)), selected);
+  }, [tasks, dayEvents, selected]);
+  const freieTasks = useMemo(() => {
+    const angehaengt = new Set([...anTermin.values()].flat().map((t) => t.id));
+    return dayTasks.filter((t) => !angehaengt.has(t.id));
+  }, [dayTasks, anTermin]);
 
   // Wochenansicht: Stundenachse (Einträge mit Zeit) + „Ohne Uhrzeit"-Rest.
   const timeline = useMemo(() => buildDayTimeline(dayEvents, dayTasks, selected), [dayEvents, dayTasks, selected]);
   const untimedEvents = useMemo(() => dayEvents.filter((e) => e.allDay), [dayEvents]);
-  const untimedTasks = useMemo(() => dayTasks.filter((t) => !t.dueTime), [dayTasks]);
+  const untimedTasks = useMemo(
+    // Ohne eigenes Datum, aber an einem Termin dieses Tages: gehört hierher.
+    () => [...dayTasks.filter((t) => !t.dueTime), ...[...anTermin.values()].flat().filter((t) => t.dueDate === null)],
+    [dayTasks, anTermin],
+  );
 
   const toggle = (task: Task) => (next: boolean) => {
     if (next) complete.mutate(task);
@@ -179,7 +194,7 @@ export default function KalenderScreen() {
     if (granted && writableExists) setEditorEvent(null);
   };
 
-  const dayCount = dayEvents.length + dayTasks.length + dayDeadlines.length;
+  const dayCount = dayEvents.length + freieTasks.length + [...anTermin.values()].flat().length + dayDeadlines.length;
 
   return (
     <View style={{ flex: 1 }}>
@@ -324,25 +339,41 @@ export default function KalenderScreen() {
           {granted && dayEvents.length > 0 && (
             <View style={{ marginTop: Spacing.xs }}>
               {dayEvents.map((ev) => (
-                <EventRow
-                  key={ev.key}
-                  event={ev}
-                  calendar={calendarById.get(ev.calendarId)}
-                  day={selected}
-                  photoCount={photoCounts.get(ev.id) ?? 0}
-                  onPress={() => setEditorEvent(ev)}
-                />
+                <React.Fragment key={ev.key}>
+                  <EventRow
+                    event={ev}
+                    calendar={calendarById.get(ev.calendarId)}
+                    day={selected}
+                    photoCount={photoCounts.get(ev.id) ?? 0}
+                    onPress={() => setEditorEvent(ev)}
+                  />
+                  <Angehaengt>
+                    {anTermin.get(ev.id)?.map((task) => (
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        today={today}
+                        showDue="time-only"
+                        showEventLink={false}
+                        onToggle={toggle(task)}
+                        onPress={() => setEditorTask(task)}
+                        onReschedule={() => setRescheduleTask(task)}
+                        onLongPress={() => setQuickTask(task)}
+                      />
+                    ))}
+                  </Angehaengt>
+                </React.Fragment>
               ))}
             </View>
           )}
 
-          {/* Erinnerungen des Tages */}
-          {dayTasks.length > 0 && (
+          {/* Aufgaben des Tages */}
+          {freieTasks.length > 0 && (
             <>
               {(dayEvents.length > 0 || permission === 'denied') && <Seam marginVertical={Spacing.md} />}
-              <Type variant="eyebrow" tone="teal">Erinnerungen</Type>
+              <Type variant="eyebrow" tone="teal">Aufgaben</Type>
               <View style={{ marginTop: Spacing.xs }}>
-                {dayTasks.map((task) => (
+                {freieTasks.map((task) => (
                   <TaskRow
                     key={task.id}
                     task={task}

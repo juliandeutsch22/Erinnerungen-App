@@ -28,8 +28,7 @@ import { TaskRow } from '@/components/TaskRow';
 import { Type } from '@/components/Type';
 import { useCompleteList, useCompleteTask, useLists, useReopenList, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { } from '@/lib/dates';
-import { byTimeThenCreation, groupPlanned, isOpen, kuerzeErledigte, listProgress, listenGruppe, projectDeadlineLabel, projectState, recentlyCompleted } from '@/lib/taskLogic';
+import { groupPlanned, isOpen, kuerzeErledigte, listProgress, listenGruppe, listenReihenfolge, projectDeadlineLabel, projectState, recentlyCompleted } from '@/lib/taskLogic';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { shareText } from '@/lib/share';
 import { listToShareText } from '@/lib/shareText';
@@ -121,15 +120,8 @@ function ListenInhalt() {
       else if (g === 'spaeter') gruppen.spaeter.push(t);
       else gruppen.open.push(t);
     }
-    // Offene: fällige zuerst (chronologisch), der Rest nach Anlage (Fahrplan §4).
-    gruppen.open.sort((a, b) => {
-      if (a.dueDate !== b.dueDate) {
-        if (a.dueDate === null) return 1;
-        if (b.dueDate === null) return -1;
-        return a.dueDate < b.dueDate ? -1 : 1;
-      }
-      return byTimeThenCreation(a, b);
-    });
+    // Von Hand sortiert gilt genau das, sonst Fälliges zuerst (taskLogic).
+    gruppen.open = listenReihenfolge(gruppen.open);
     gruppen.spaeter.sort((a, b) => (a.startDate! < b.startDate! ? -1 : 1));
     return gruppen;
   }, [scoped, today]);
@@ -143,7 +135,7 @@ function ListenInhalt() {
   // Ruht das Projekt (abgeschlossen oder alles erledigt), mahnt nichts mehr.
   const deadlineOverdue =
     !!list?.deadline && list.deadline < today && projectState(list, progress) === 'laeuft';
-  const plannedGroups = useMemo(() => (id === 'geplant' ? groupPlanned(scoped, today) : []), [id, scoped, today]);
+  const plannedGroups = useMemo(() => (id === 'geplant' ? groupPlanned(open, today) : []), [id, open, today]);
 
   const title = id === 'geplant' ? 'Geplant' : id === 'alle' ? 'Alle' : (list?.name ?? 'Liste');
 
@@ -260,7 +252,7 @@ function ListenInhalt() {
             plannedGroups.map((g, gi) => (
               <View key={g.key}>
                 {gi > 0 && <Seam marginVertical={Spacing.md} />}
-                <Type variant="eyebrow" tone={g.key === 'heute' ? 'teal' : 'text3'}>{g.title}</Type>
+                <Type variant="eyebrow" tone={g.key === 'ueberfaellig' ? 'danger' : g.key === 'heute' ? 'teal' : 'text3'}>{g.title}</Type>
                 <View style={{ marginTop: Spacing.xs }}>{g.tasks.map((t) => renderRow(t, true))}</View>
               </View>
             ))
@@ -406,10 +398,13 @@ function ListenInhalt() {
       {editList && list && <ListEditorSheet list={list} onClose={() => setEditList(false)} />}
       {reordering && <ReorderSheet tasks={open} onClose={() => setReordering(false)} />}
     </Screen>
-    {/* Nur in ECHTEN Listen. Die Smart-Views („Geplant", „Alle", Filter) teilen
-        sich diesen Bildschirm, haben aber keine Liste, in die etwas gehörte —
-        eine Aufgabe landete dort in einer id, die es nicht gibt. */}
-    {list && <QuickAdd listId={list.id} ueberTabBar={false} />}
+    {/* „Geplant" und „Alle" sind Sichten, keine Listen: dort legt die Zeile in
+        der Standardliste an, „Geplant" ohne eigenes Datum auf heute. */}
+    {list ? (
+      <QuickAdd listId={list.id} ueberTabBar={false} />
+    ) : (
+      isSmartView && <QuickAdd basisDatum={id === 'geplant' ? today : undefined} ueberTabBar={false} />
+    )}
     </View>
   );
 }

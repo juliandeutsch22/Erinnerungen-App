@@ -89,6 +89,10 @@ type SettingsState = {
   toggleDayIntentionDone: (date: string) => void;
   /** Ersetzt alle Tages-Sätze am Stück — nur für die Wiederherstellung. */
   setDayIntentions: (dayIntentions: Record<string, { text: string; done: boolean }>) => void;
+  /** Was mit einer Antwort des Assistenten schon geschah (Schlüssel: Nachricht). */
+  antwortStand: Record<string, { uebernommen?: boolean; notizId?: string }>;
+  merkeAntwort: (id: string, stand: { uebernommen?: boolean; notizId?: string }) => void;
+  updateSavedFilter: (id: string, patch: Partial<Omit<SavedFilter, 'id'>>) => void;
   setAssistantMemory: (v: string) => void;
   setAssistantModel: (model: string, lite: boolean) => void;
 };
@@ -109,6 +113,7 @@ export const useSettings = create<SettingsState>()(
       geminiApiKey: '',
       lastAutoBackupAt: '',
       lastExportAt: '',
+      antwortStand: {},
       journalReminderEnabled: false,
       journalReminderTime: '21:00',
       journalCardOpen: true,
@@ -123,6 +128,14 @@ export const useSettings = create<SettingsState>()(
       setDefaultDueTime: (defaultDueTime) => set({ defaultDueTime }),
       setSummaryEnabled: (summaryEnabled) => set({ summaryEnabled }),
       setSummaryTime: (summaryTime) => set({ summaryTime }),
+      // Auf 200 Antworten gekappt, die ältesten zuerst.
+      merkeAntwort: (id, stand) =>
+        set((s) => {
+          const { [id]: alt, ...rest } = s.antwortStand;
+          return { antwortStand: Object.fromEntries([...Object.entries(rest).slice(-199), [id, { ...alt, ...stand }]]) };
+        }),
+      updateSavedFilter: (id, patch) =>
+        set((s) => ({ savedFilters: s.savedFilters.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
       addSavedFilter: (f) => set((s) => ({ savedFilters: [...s.savedFilters, f] })),
       // Dedupe (case-insensitiv), neueste zuerst, still auf 6 gekappt.
       addRecentSearch: (q) =>
@@ -184,6 +197,7 @@ export const useSettings = create<SettingsState>()(
         importedReminderIds: s.importedReminderIds,
         lastAutoBackupAt: s.lastAutoBackupAt,
         lastExportAt: s.lastExportAt,
+        antwortStand: s.antwortStand,
         journalReminderEnabled: s.journalReminderEnabled,
         journalReminderTime: s.journalReminderTime,
         journalCardOpen: s.journalCardOpen,

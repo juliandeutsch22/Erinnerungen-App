@@ -155,6 +155,37 @@ export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEven
   });
 }
 
+const TAG_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Einen Termin über seine Kennung finden — für Verknüpfungen, die nur sie
+ * kennen. Bei Serien zählt das Vorkommen am `tag`, sonst das nächste, sonst das
+ * letzte vergangene. Gesucht wird in Fenstern: EventKit liefert höchstens vier
+ * Jahre am Stück, und meist liegt der Termin nah.
+ */
+export async function findeTermin(id: string, tag?: string, now: Date = new Date()): Promise<DeviceEvent | null> {
+  if (!(await hasCalendarPermission())) return null;
+  const im = async (von: number, bis: number) =>
+    (await listDeviceEvents(new Date(von), new Date(bis)))
+      .filter((e) => e.id === id || e.key === id)
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+  if (tag) {
+    const beginn = parseDateStr(tag).getTime();
+    const amTag = await im(beginn, beginn + TAG_MS - 1);
+    if (amTag.length > 0) return amTag[0];
+  }
+  const jetzt = now.getTime();
+  for (const tage of [60, 1400]) {
+    const kommend = (await im(jetzt, jetzt + tage * TAG_MS)).find((e) => e.end.getTime() >= jetzt);
+    if (kommend) return kommend;
+  }
+  for (const tage of [60, 1400]) {
+    const vorbei = await im(jetzt - tage * TAG_MS, jetzt);
+    if (vorbei.length > 0) return vorbei[vorbei.length - 1];
+  }
+  return null;
+}
+
 /**
  * Die Termine des iPhone-Kalenders für ein Backup, das im Browser geöffnet
  * werden soll: ein Jahr zurück, zwei voraus. Rein lesend und ohne nachzufragen

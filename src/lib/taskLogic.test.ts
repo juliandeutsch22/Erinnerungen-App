@@ -1,6 +1,6 @@
 // taskLogic.test.ts — Überfällig-Ableitung, Abhak-Semantik, Gruppierungen.
 import type { List, Task } from '@/data/types';
-import { adoptOverdueToToday, groupPlanned, listProgress, groupToday, groupUpcomingDays, isDueToday, isOverdue, recentlyCompleted, resolveCompletion, projectState, projectDeadlineLabel, projectShowsDeadline, kuerzeErledigte, isCurrent, isDormant, isExpired, isWaiting, expiredTasks, lifespanLabel, listenGruppe, waitingLabel, waitingTasks } from './taskLogic';
+import { anTerminen, abhakstand, listenReihenfolge, mitNeuemDatum, adoptOverdueToToday, groupPlanned, listProgress, groupToday, groupUpcomingDays, isDueToday, isOverdue, recentlyCompleted, resolveCompletion, projectState, projectDeadlineLabel, projectShowsDeadline, kuerzeErledigte, isCurrent, isDormant, isExpired, isWaiting, expiredTasks, lifespanLabel, listenGruppe, waitingLabel, waitingTasks } from './taskLogic';
 
 const TODAY = '2026-07-03';
 
@@ -132,18 +132,15 @@ describe('groupUpcomingDays', () => {
 });
 
 describe('groupPlanned', () => {
-  it('Heute (inkl. überfällig) / Morgen / Diese Woche / Später — leere Gruppen entfallen', () => {
+  it('Überfällig / Heute / Morgen / Diese Woche / Später — leere Gruppen entfallen', () => {
     const overdue = task({ id: 'a', dueDate: '2026-07-01' });
     const today = task({ id: 'b', dueDate: TODAY });
     const tomorrow = task({ id: 'c', dueDate: '2026-07-04' });
     const nextWeek = task({ id: 'd', dueDate: '2026-07-09' });
     const later = task({ id: 'e', dueDate: '2026-08-01' });
     const groups = groupPlanned([later, nextWeek, tomorrow, today, overdue], TODAY);
-    expect(groups.map((g) => g.key)).toEqual(['heute', 'morgen', 'woche', 'spaeter']);
-    expect(groups[0].tasks.map((t) => t.id)).toEqual(['a', 'b']);
-    expect(groups[1].tasks.map((t) => t.id)).toEqual(['c']);
-    expect(groups[2].tasks.map((t) => t.id)).toEqual(['d']);
-    expect(groups[3].tasks.map((t) => t.id)).toEqual(['e']);
+    expect(groups.map((g) => g.key)).toEqual(['ueberfaellig', 'heute', 'morgen', 'woche', 'spaeter']);
+    expect(groups.map((g) => g.tasks.map((t) => t.id))).toEqual([['a'], ['b'], ['c'], ['d'], ['e']]);
   });
 
   it('Aufgaben ohne Datum tauchen nicht auf', () => {
@@ -452,5 +449,87 @@ describe('Verfallene und schlummernde Aufgaben auf „Heute"', () => {
     // Sonst macht EIN Tipp aus gegenstandslos wieder „heute fällig" — und das
     // stillschweigend für alle auf einmal.
     expect(adoptOverdueToToday([verfallen, normal], TODAY).map((p) => p.id)).toEqual(['tn1234']);
+  });
+});
+
+describe('Wiederholung beginnt von vorn', () => {
+  it('setzt Schritte und Warten zurück und lässt sich ganz zurücknehmen', () => {
+    const t = task({
+      dueDate: TODAY, rrule: 'weekly', waiting: true, waitingFor: 'Rückruf',
+      subtasks: [{ id: 's1', title: 'a', done: true }, { id: 's2', title: 'b', done: false }],
+    });
+    const patch = resolveCompletion(t, TODAY);
+    expect(patch).toEqual({
+      dueDate: '2026-07-10', waiting: false, waitingFor: null,
+      subtasks: [{ id: 's1', title: 'a', done: false }, { id: 's2', title: 'b', done: false }],
+    });
+    expect({ ...t, ...patch, ...abhakstand(t) }).toEqual(t);
+  });
+  it('ohne Wiederholung bleiben die Schritte, wie sie sind', () => {
+    expect(Object.keys(resolveCompletion(task({ subtasks: [{ id: 's', title: 'a', done: true }] }), TODAY))).toEqual(['completedAt']);
+  });
+});
+
+describe('mitNeuemDatum', () => {
+  it('löst nur, was dem neuen Datum widerspricht', () => {
+    const t = task({ startDate: '2026-07-10', expiresOn: '2026-07-20' });
+    expect(mitNeuemDatum(t, { dueDate: '2026-07-15' })).toEqual({ dueDate: '2026-07-15' });
+    expect(mitNeuemDatum(t, { dueDate: '2026-07-21' })).toEqual({ dueDate: '2026-07-21', expiresOn: null });
+    expect(mitNeuemDatum(t, { dueDate: '2026-07-09' })).toEqual({ dueDate: '2026-07-09', startDate: null });
+    expect(mitNeuemDatum(t, { title: 'x' })).toEqual({ title: 'x' });
+  });
+  it('ohne Datum gibt es weder Uhrzeit noch Wiederholung', () => {
+    expect(mitNeuemDatum(task({}), { dueDate: null })).toEqual({ dueDate: null, dueTime: null, rrule: null, rruleUntil: null });
+  });
+});
+
+describe('Reihenfolge von Hand', () => {
+  const jetzt = Date.parse('2026-07-01T08:00:00Z');
+  it('gilt, sobald jemand sortiert hat — Neues hängt sich hinten an', () => {
+    const a = task({ id: 'a', sort: 1000, dueDate: '2026-07-01' });
+    const b = task({ id: 'b', sort: 0 });
+    const neu = task({ id: 'neu', sort: jetzt, dueDate: '2026-06-01' });
+    expect(listenReihenfolge([neu, a, b]).map((t) => t.id)).toEqual(['b', 'a', 'neu']);
+  });
+  it('sonst zählt das Datum, dann die Anlage', () => {
+    const a = task({ id: 'a', sort: jetzt + 5 });
+    const b = task({ id: 'b', sort: jetzt });
+    const c = task({ id: 'c', sort: jetzt + 9, dueDate: '2026-07-01' });
+    expect(listenReihenfolge([a, b, c]).map((t) => t.id)).toEqual(['c', 'b', 'a']);
+  });
+});
+
+describe('Vorschau', () => {
+  it('lässt Wartendes weg und zeigt, was bis dahin aufgewacht ist', () => {
+    const wartet = task({ id: 'w', dueDate: '2026-07-05', waiting: true });
+    const wach = task({ id: 's', dueDate: '2026-07-06', startDate: '2026-07-05' });
+    const vorbei = task({ id: 'v', dueDate: '2026-07-06', expiresOn: '2026-07-05' });
+    expect(groupUpcomingDays([wartet, wach, vorbei], TODAY).flatMap((g) => g.tasks.map((t) => t.id))).toEqual(['s']);
+  });
+});
+
+describe('Aufgaben unter ihrem Termin', () => {
+  const ids = new Set(['e1']);
+  const tag = '2026-07-10';
+  const namen = (l: Task[]) => (anTerminen(l, ids, tag).get('e1') ?? []).map((t) => t.id);
+  it('zeigt, was dran ist, und lässt den Rest in seiner Gruppe', () => {
+    expect(
+      namen([
+        task({ id: 'ohne', eventId: 'e1' }),
+        task({ id: 'heute', eventId: 'e1', dueDate: tag }),
+        task({ id: 'spaeter', eventId: 'e1', dueDate: '2026-07-20' }),
+        task({ id: 'wartet', eventId: 'e1', waiting: true }),
+        task({ id: 'fremd', eventId: 'e2' }),
+      ]).sort(),
+    ).toEqual(['heute', 'ohne']);
+  });
+  it('heute Erledigtes bleibt stehen, unten; früher Erledigtes nicht', () => {
+    expect(
+      namen([
+        task({ id: 'fertig', eventId: 'e1', completedAt: new Date(2026, 6, 10, 9).toISOString() }),
+        task({ id: 'alt', eventId: 'e1', completedAt: new Date(2026, 6, 3, 9).toISOString() }),
+        task({ id: 'offen', eventId: 'e1' }),
+      ]),
+    ).toEqual(['offen', 'fertig']);
   });
 });

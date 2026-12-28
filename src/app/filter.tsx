@@ -23,13 +23,13 @@ import { Type } from '@/components/Type';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { newId } from '@/data/types';
-import { } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { filterGrund, applyFilter, type FilterRange, tagCounts } from '@/lib/taskFilters';
 import { webNoOutline } from '@/theme/layout';
 import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing, T } from '@/theme/theme.tokens';
+import { rememberUndo } from '@/lib/undo';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
 
@@ -48,7 +48,7 @@ function leerText(grund: ReturnType<typeof filterGrund>): string {
   if (grund.art === 'zusammen') return 'Die Kriterien zusammen lassen nichts übrig. Nimm eines davon zurück.';
   switch (grund.feld) {
     case 'tags':
-      return 'Keine Aufgabe trägt alle diese Schlagwörter. Ohne sie gäbe es Treffer.';
+      return 'Keine Aufgabe trägt alle diese Tags. Ohne sie gäbe es Treffer.';
     case 'flagged':
       return 'Keine der Aufgaben ist geflaggt. Ohne die Flagge gäbe es Treffer.';
     case 'range':
@@ -72,7 +72,9 @@ export default function FilterScreen() {
   const reopen = useReopenTask();
   const savedFilters = useSettings((s) => s.savedFilters);
   const addSavedFilter = useSettings((s) => s.addSavedFilter);
+  const updateSavedFilter = useSettings((s) => s.updateSavedFilter);
   const removeSavedFilter = useSettings((s) => s.removeSavedFilter);
+  const setSavedFilters = useSettings((s) => s.setSavedFilters);
 
   const saved = savedFilters.find((f) => f.id === id);
   const [tags, setTags] = useState<string[]>(saved?.tags ?? (tag ? [tag] : []));
@@ -93,6 +95,13 @@ export default function FilterScreen() {
   const allTags = useMemo(() => tagCounts(tasks ?? []), [tasks]);
   const listById = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l])), [lists]);
 
+  const geaendert =
+    !!saved &&
+    (saved.flagged !== flagged ||
+      saved.range !== range ||
+      saved.includeCompleted !== includeCompleted ||
+      [...saved.tags].sort().join('\n') !== [...tags].sort().join('\n'));
+
   const isActive = tags.length > 0 || flagged || range !== 'all' || includeCompleted;
 
   const toggle = (task: Task) => (next: boolean) => {
@@ -103,7 +112,14 @@ export default function FilterScreen() {
   const saveFilter = () => {
     const name = nameDraft.trim();
     if (!name) return;
-    addSavedFilter({ id: newId(), name, tags, flagged, range, includeCompleted });
+    if (saved) updateSavedFilter(saved.id, { name });
+    else {
+      const neu = newId();
+      addSavedFilter({ id: neu, name, tags, flagged, range, includeCompleted });
+      // Ab hier IST das der gespeicherte Filter — sonst legte ein zweiter Tipp
+      // denselben noch einmal an.
+      router.setParams({ id: neu });
+    }
     hapticSuccess();
     setNaming(false);
   };
@@ -121,7 +137,9 @@ export default function FilterScreen() {
             <PressableScale
               accessibilityLabel="Filter löschen"
               onPress={() => {
+                const vorher = savedFilters;
                 removeSavedFilter(saved.id);
+                rememberUndo('Filter gelöscht', () => setSavedFilters(vorher));
                 zurueck(router);
               }}
               style={{ padding: Spacing.sm }}
@@ -170,7 +188,7 @@ export default function FilterScreen() {
           </View>
 
           {/* Speichern */}
-          {!saved && (
+          {(!saved || naming) && (
             <>
               <Seam />
               {naming ? (
@@ -206,12 +224,39 @@ export default function FilterScreen() {
               )}
             </>
           )}
-          {saved && (
+          {saved && !naming && (
             <>
               <Seam />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-                <BookmarkCheck size={18} color={colors.teal} strokeWidth={2} />
-                <Type variant="label" tone="text3">Gespeicherter Filter</Type>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.lg }}>
+                {geaendert ? (
+                  <PressableScale
+                    accessibilityLabel="Änderungen am Filter sichern"
+                    onPress={() => {
+                      hapticSuccess();
+                      updateSavedFilter(saved.id, criteria);
+                    }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 36 }}
+                  >
+                    <Bookmark size={18} color={colors.teal} strokeWidth={2} />
+                    <Type variant="label" tone="teal">Änderungen sichern</Type>
+                  </PressableScale>
+                ) : (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 36 }}>
+                    <BookmarkCheck size={18} color={colors.teal} strokeWidth={2} />
+                    <Type variant="label" tone="text3">Gespeicherter Filter</Type>
+                  </View>
+                )}
+                <PressableScale
+                  accessibilityLabel="Filter umbenennen"
+                  onPress={() => {
+                    hapticSelect();
+                    setNameDraft(saved.name);
+                    setNaming(true);
+                  }}
+                  style={{ minHeight: 36, justifyContent: 'center' }}
+                >
+                  <Type variant="label" tone="teal">Umbenennen</Type>
+                </PressableScale>
               </View>
             </>
           )}

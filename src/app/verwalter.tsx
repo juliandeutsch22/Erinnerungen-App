@@ -13,20 +13,19 @@ import { View } from 'react-native';
 import { GlassButton } from '@/components/GlassButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { GlassPanel } from '@/components/GlassPanel';
-import { LIST_COLORS } from '@/components/listMeta';
 import { MarkdownText } from '@/components/MarkdownText';
 import { PressableScale } from '@/components/PressableScale';
 import { Reveal } from '@/components/Reveal';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { Screen } from '@/components/Screen';
 import { Type } from '@/components/Type';
-import { useCreateAssistantEvents, useDeviceEvents } from '@/data/calendarQueries';
-import { useToggleEventPerson } from '@/data/eventPersonQueries';
-import { useCreatePerson, usePeople } from '@/data/personQueries';
-import { useCreateNote } from '@/data/noteQueries';
-import { useCompleteTask, useCreateList, useCreateTask, useDeleteTask, useLists, useTasks, useUpdateTask } from '@/data/queries';
+import { useDeviceEvents } from '@/data/calendarQueries';
+import { usePeople } from '@/data/personQueries';
+import { useLists, useTasks } from '@/data/queries';
 import type { ChatMessage } from '@/data/types';
-import { applyAssistantActions } from '@/lib/applyActions';
+import { betrifftSchluessel } from '@/lib/schluessel';
+import { rememberUndo } from '@/lib/undo';
+import { useUebernehmen, zurueckgenommen } from '@/lib/useUebernehmen';
 import { RUN_VERWALTER, useAssistantRuns } from '@/lib/assistantRun';
 import {
   askAssistant,
@@ -59,21 +58,13 @@ export default function VerwalterScreen() {
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const { data: people } = usePeople();
-  const createPerson = useCreatePerson();
-  const linkEventPerson = useToggleEventPerson();
+  const uebernehmeVorschlaege = useUebernehmen();
   const [calGranted, setCalGranted] = useState(false);
   React.useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
   const { data: events } = useDeviceEvents(today, addDays(today, 14), calGranted);
 
-  const createTask = useCreateTask();
-  const createList = useCreateList();
-  const createNote = useCreateNote();
-  const updateTask = useUpdateTask();
-  const completeTask = useCompleteTask();
-  const deleteTask = useDeleteTask();
-  const createEvents = useCreateAssistantEvents();
 
   // Der Lauf lebt im Store — der Entwurf ueberlebt es, wenn man zwischendurch
   // woanders hingeht (siehe lib/assistantRun.ts).
@@ -152,34 +143,19 @@ export default function VerwalterScreen() {
     // scheinbar nichts und niemand erfährt, warum.
     let res;
     try {
-    res = await applyAssistantActions(gewaehlt, {
-        lists: lists ?? [],
-        tasks: tasks ?? [],
-        today,
-        people: people ?? [],
-        createList: (input) => createList.mutateAsync(input),
-        createPerson: (input) => createPerson.mutateAsync(input),
-        createTask: (input) => createTask.mutateAsync(input),
-        createNote: (body) => createNote.mutateAsync({ body }),
-        updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
-        completeTask: (t) => completeTask.mutateAsync(t),
-        trashTask: (id) => deleteTask.mutateAsync(id),
-        createEvents: (termine) => createEvents(termine),
-        linkEventPerson: (eventId, personId) => linkEventPerson.mutateAsync({ eventId, personId, dran: false }),
-        colorAt: (i) => LIST_COLORS[i % LIST_COLORS.length],
-      });
+      res = await uebernehmeVorschlaege(gewaehlt);
     } catch (e) {
       failRun(RUN_VERWALTER, `Konnte es nicht übernehmen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
     }
-    const teile = [
-      res.aenderungen > 0 ? `${res.aenderungen} ${res.aenderungen === 1 ? 'Änderung' : 'Änderungen'}` : '',
-      res.aufgaben > 0 ? `${res.aufgaben} ${res.aufgaben === 1 ? 'Aufgabe' : 'Aufgaben'}` : '',
-      res.termine > 0 ? `${res.termine} ${res.termine === 1 ? 'Termin' : 'Termine'}` : '',
-      res.notizen > 0 ? `${res.notizen} ${res.notizen === 1 ? 'Notiz' : 'Notizen'}` : '',
-    ].filter(Boolean);
     clearRun(RUN_VERWALTER);
-    setDone(teile.length > 0 ? `${teile.join(', ')} übernommen. Die Woche steht.` : 'Nichts übernommen.');
+    setDone(res.text ? `${res.text} übernommen. Die Woche steht.` : 'Nichts übernommen.');
+    if (res.zurueck) {
+      rememberUndo(`${res.text} übernommen`, async () => {
+        await res.zurueck!();
+        setDone(zurueckgenommen(res.termine));
+      });
+    }
   };
 
   const anzahl = actions
@@ -320,6 +296,7 @@ export default function VerwalterScreen() {
           {error && (
             <Reveal delay={40}>
               <Type variant="body" tone="text2" style={{ marginTop: Spacing.md }}>{error}</Type>
+              {betrifftSchluessel(error) && <SchluesselWeg />}
             </Reveal>
           )}
         </>
