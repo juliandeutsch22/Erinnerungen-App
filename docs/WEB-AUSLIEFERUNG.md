@@ -67,6 +67,15 @@ ab, versucht es dann selbst und bricht ab, wenn es gelingt.
 Löschen: denselben Nutzer in der Konsole löschen. Sein Bestand und seine Dateien
 gehen in der folgenden Nacht von selbst mit.
 
+## iPhone-Kalender
+
+Jede Person verbindet ihren Kalender selbst: in Stoa unter *Einstellungen →
+iPhone-Kalender*, mit der E-Mail ihres Apple-Accounts und einem app-spezifischen
+Passwort. Es liegt in Firestore unter `icloud/{uid}`, für die App gesperrt; wer
+das Firebase-Projekt verwaltet, könnte es dort lesen. „Trennen“ löscht es sofort,
+aus den täglichen Sicherungen ist es nach sieben Tagen weg. Endgültig macht es
+der Widerruf bei Apple.
+
 ## Gut zu wissen
 
 - **Kosten:** Gratis sind unter anderem 1 GB Datenbank, täglich 50.000 Lese- und
@@ -90,5 +99,5 @@ npm install && npm install --prefix functions
 cp .env.example .env.local
 npm run server          # Firebase-Emulator
 npm run web             # Nutzer: http://127.0.0.1:9099 kennt jede Registrierung
-npm run pruefen:server  # Zugriff, Zusammenführen, Mitteilungen
+npm run pruefen:server  # Zugriff, Zusammenführen, Mitteilungen, iPhone-Kalender
 ```

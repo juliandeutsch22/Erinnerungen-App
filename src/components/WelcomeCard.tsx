@@ -3,6 +3,7 @@
 // zeigt den QuickAdd-Griff, holt den Kalender-Zugriff mit einem erklärten
 // Tipp (statt eines nackten iOS-Prompts) und erwähnt den opt-in-Assistenten.
 // Einmal weggetippt („Los geht's"), erscheint sie nie wieder.
+import { useRouter } from 'expo-router';
 import { CalendarDays, Plus, Sparkles } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -13,6 +14,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Reveal } from '@/components/Reveal';
 import { Seam } from '@/components/Seam';
 import { Type } from '@/components/Type';
+import { useIcloud } from '@/data/web/icloudTyp';
 import { deviceCalendarAvailable, ensureCalendarPermission, hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSuccess } from '@/lib/haptics';
 import { useColors } from '@/theme/ThemeProvider';
@@ -25,6 +27,8 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
   const dismissed = useSettings((s) => s.welcomeDismissed);
   const setDismissed = useSettings((s) => s.setWelcomeDismissed);
 
+  const router = useRouter();
+  const iphoneKalender = useIcloud((s) => s.benutzer !== null);
   const [calGranted, setCalGranted] = useState(true);
   useEffect(() => {
     if (deviceCalendarAvailable) void hasCalendarPermission().then(setCalGranted);
@@ -62,6 +66,20 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
             Halte unten fest, was ansteht — „Zahnarzt morgen 10 Uhr" oder „Miete monatsende" versteht Stoa von selbst.
           </Type>
         </View>
+
+        {Platform.OS === 'web' && !iphoneKalender && (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, marginTop: Spacing.sm }}>
+            <CalendarDays size={16} color={colors.teal} strokeWidth={2.2} style={{ marginTop: 2 }} />
+            <View style={{ flex: 1, gap: Spacing.xs }}>
+              <Type variant="caption" tone="text2" style={{ lineHeight: T.xs * 1.5 }}>
+                Den Kalender deines iPhones kann Stoa hier zeigen und ändern, wenn du ihn einmal verbindest.
+              </Type>
+              <PressableScale accessibilityLabel="iPhone-Kalender verbinden" onPress={() => router.push('/einstellungen')} style={{ alignSelf: 'flex-start' }}>
+                <Type variant="label" tone="teal">iPhone-Kalender verbinden</Type>
+              </PressableScale>
+            </View>
+          </View>
+        )}
 
         {deviceCalendarAvailable && !calGranted && (
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, marginTop: Spacing.sm }}>

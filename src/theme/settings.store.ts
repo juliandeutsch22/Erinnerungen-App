@@ -25,6 +25,11 @@ type SettingsState = {
   recentSearches: string[];
   /** Willkommens-Karte auf Heute wurde weggetippt (Erster-Start-Erlebnis). */
   welcomeDismissed: boolean;
+  /** Nur Web: ausgeblendete iPhone-Kalender (ihre Kennungen). */
+  icloudAus: string[];
+  /** Nur Web: wohin neue Termine kommen — `stoa`, ein iPhone-Kalender oder leer
+   *  für die Vorgabe. */
+  neueTermineIn: string;
   /** Face-ID-/Code-Sperre beim Öffnen (nur nativ wirksam). */
   appLockEnabled: boolean;
   /** Bereits importierte Apple-Erinnerungs-IDs (Dedupe bei erneutem Import). */
@@ -107,6 +112,8 @@ export const useSettings = create<SettingsState>()(
       savedFilters: [],
       recentSearches: [],
       welcomeDismissed: false,
+      icloudAus: [],
+      neueTermineIn: '',
       appLockEnabled: false,
       importedReminderIds: [],
       geminiApiKey: '',
@@ -191,6 +198,8 @@ export const useSettings = create<SettingsState>()(
         savedFilters: s.savedFilters,
         recentSearches: s.recentSearches,
         welcomeDismissed: s.welcomeDismissed,
+        icloudAus: s.icloudAus,
+        neueTermineIn: s.neueTermineIn,
         appLockEnabled: s.appLockEnabled,
         importedReminderIds: s.importedReminderIds,
         lastAutoBackupAt: s.lastAutoBackupAt,

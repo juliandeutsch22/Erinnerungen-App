@@ -1,11 +1,14 @@
 // deviceCalendar.ts — Anbindung an den Gerätekalender über EventKit
 // (expo-calendar, neue Shared-Object-API in SDK 56). Alle in iOS
 // eingerichteten Accounts (iCloud, Google, Outlook, …) erscheinen hier
-// automatisch — kein eigener Sync, kein Backend. Web: ein eigener Kalender im
-// Browser-Speicher (data/web/termine.ts), hinter denselben Funktionen.
+// automatisch — kein eigener Sync, kein Backend. Web: ein eigener Kalender
+// (data/web/termine.ts) und, wenn verbunden, der iPhone-Kalender über iCloud
+// (data/web/icloud.web.ts), hinter denselben Funktionen.
 import { Platform } from 'react-native';
 
+import { icloudKalender, icloudListe, icloudNeu, icloudWeg, neuesKommtIn } from '@/data/web/icloud';
 import {
+  anhaengeLoesen,
   terminAendern,
   terminAnlegen,
   termineImFenster,
@@ -14,6 +17,7 @@ import {
   type WebTermin,
 } from '@/data/web/termine';
 
+import { Fehlersatz } from '@/lib/fehlersatz';
 import { parseDateStr, toDateStr } from '@/lib/dates';
 import { endeAb } from '@/lib/terminZeit';
 
@@ -54,6 +58,9 @@ export type DeviceEvent = {
   start: Date;
   end: Date;
   recurring: boolean;
+  /** Im Browser: ein Termin mit Gästen ist nur zu lesen — bei jeder Änderung
+   *  verschickte iCloud Mails an sie. Am iPhone entscheidet das der Kalender. */
+  gaeste?: boolean;
   /** Natives Shared Object (im Web ein gleich geformter Ersatz) — für
    *  update()/delete(). Nie serialisieren. */
   native: Pick<import('expo-calendar').ExpoCalendarEvent, 'update' | 'delete'>;
@@ -86,7 +93,12 @@ export async function ensureCalendarPermission(): Promise<boolean> {
 
 export async function getEventCalendars(): Promise<DeviceCalendar[]> {
   if (!deviceCalendarAvailable) return [];
-  if (web) return [{ id: WEB_KALENDER_ID, title: 'Stoa', color: '#2B5FA6', allowsModifications: true, sourceName: '' }];
+  if (web) {
+    const da = [{ id: WEB_KALENDER_ID, title: 'Stoa', color: '#2B5FA6', allowsModifications: true, sourceName: '' }, ...(await icloudKalender())];
+    // Zuerst der, in den Neues kommt: so schlägt ihn auch der Editor vor.
+    const zuerst = (await neuesKommtIn()) ?? WEB_KALENDER_ID;
+    return da.sort((a, b) => Number(b.id === zuerst) - Number(a.id === zuerst));
+  }
   const Calendar = mod();
   const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
   return cals.map((c) => ({
@@ -139,7 +151,10 @@ function vonWebTermin(t: WebTermin): DeviceEvent {
 /** Alle Termine aller Kalender im Zeitraum (Serien werden als Instanzen geliefert). */
 export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEvent[]> {
   if (!deviceCalendarAvailable) return [];
-  if (web) return (await termineImFenster(from, to)).map(vonWebTermin);
+  if (web) {
+    const [eigene, iphone] = await Promise.all([termineImFenster(from, to), icloudListe(from, to)]);
+    return [...eigene.map(vonWebTermin), ...iphone].sort((a, b) => a.start.getTime() - b.start.getTime());
+  }
   const Calendar = mod();
   const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
   if (cals.length === 0) return [];
@@ -224,7 +239,7 @@ export async function termineFuersBackup(now: Date = new Date()): Promise<WebTer
 /** Standard-Kalender fürs Anlegen (iOS); sonst erster beschreibbarer. */
 export async function defaultCalendarId(): Promise<string | null> {
   if (!deviceCalendarAvailable) return null;
-  if (web) return WEB_KALENDER_ID;
+  if (web) return (await neuesKommtIn()) ?? WEB_KALENDER_ID;
   const Calendar = mod();
   if (Platform.OS === 'ios') {
     try {
@@ -250,6 +265,7 @@ export type EventDraft = {
  *  Dokumente und (seit v1.74.0) die Personen. */
 export async function createDeviceEvent(calendarId: string, draft: EventDraft): Promise<string | null> {
   if (web) {
+    if (calendarId !== WEB_KALENDER_ID) return icloudNeu(calendarId, draft);
     return terminAnlegen({ ...draft, start: draft.start.toISOString(), end: draft.end.toISOString() });
   }
   const Calendar = mod();
@@ -360,6 +376,17 @@ export async function updateDeviceEvent(ev: DeviceEvent, draft: EventDraft): Pro
  * der Aufrufer hängt Verknüpftes dann um.
  */
 export async function deleteDeviceEvent(ev: DeviceEvent): Promise<() => Promise<string | null>> {
+  if (web && ev.calendarId !== WEB_KALENDER_ID) {
+    const zurueck = await icloudWeg(ev);
+    if (!zurueck) throw new Fehlersatz('Diesen Termin gibt es im iPhone-Kalender nicht mehr.');
+    // Läuft die Serie weiter, behält sie, was an ihr hängt.
+    const anhaenge = (await findeTermin(ev.id)) ? null : await anhaengeLoesen(ev.id);
+    return async () => {
+      await zurueck();
+      await anhaenge?.();
+      return ev.id;
+    };
+  }
   if (web) {
     const zurueck = await terminLoeschen(ev.key);
     return async () => {

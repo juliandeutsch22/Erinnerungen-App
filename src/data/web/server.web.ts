@@ -70,9 +70,9 @@ async function mitFrist<T>(ms: number, tun: () => Promise<T>): Promise<T> {
 }
 
 /** Ruft eine Function. */
-export function rufen<T = unknown>(name: 'aendern' | 'plan' | 'push', daten: object): Promise<T> {
+export function rufen<T = unknown>(name: 'aendern' | 'plan' | 'push' | 'icloud', daten: object): Promise<T> {
   if (!functions) throw new ServerFehler('netz', 'kein Server eingerichtet');
-  return mitFrist(30_000, async () => (await httpsCallable<object, T>(functions, name)(daten)).data);
+  return mitFrist(name === 'icloud' ? 60_000 : 30_000, async () => (await httpsCallable<object, T>(functions, name)(daten)).data);
 }
 
 /** Meldet sich, sobald ein anderes Gerät etwas geschickt hat. */

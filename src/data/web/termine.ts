@@ -3,7 +3,8 @@
 // Auf dem iPhone gehören Termine dem Gerätekalender (EventKit). Einen
 // Gerätekalender gibt es im Browser nicht — ohne eigene Ablage wäre der ganze
 // Kalender-Tab leer und „Zahnarzt morgen 10 Uhr" ließe sich nicht als Termin
-// festhalten. Hier führt Stoa deshalb EINEN eigenen Kalender.
+// festhalten. Hier führt Stoa deshalb EINEN eigenen Kalender. Ist der iPhone-
+// Kalender verbunden (icloud.web.ts), steht er daneben.
 import { newId } from '../types';
 import type { EventDocument } from '../DocumentRepository';
 import type { EventPerson } from '../EventPersonRepository';
@@ -63,22 +64,28 @@ export async function terminLoeschen(zeile: string): Promise<() => Promise<void>
   const termin = alle.find((t) => t.id === zeile);
   const id = termin?.serie ?? zeile;
   await loesche('events', zeile);
-  let personen: EventPerson[] = [];
-  let dokumente: EventDocument[] = [];
   // Andere Termine derselben Serie teilen sich die Anhänge — dann bleiben sie.
-  if (!alle.some((t) => t.id !== zeile && t.serie === id)) {
-    await aendere<EventPerson>('eventPeople', (da) => {
-      personen = da.filter((l) => l.eventId === id);
-      return { loeschen: personen.map((l) => l.id) };
-    });
-    await aendere<EventDocument>('documents', (da) => {
-      dokumente = da.filter((d) => d.eventId === id);
-      return { loeschen: dokumente.map((d) => d.id) };
-    });
-    if (dokumente.length > 0) await merkeAbfall(dokumente.map((d) => d.uri));
-  }
+  const anhaenge = alle.some((t) => t.id !== zeile && t.serie === id) ? null : await anhaengeLoesen(id);
   return async () => {
     if (termin) await schreibe('events', [termin]);
+    await anhaenge?.();
+  };
+}
+
+/** Löst Personen und Dokumente eines Termins und gibt den Weg zurück mit. */
+export async function anhaengeLoesen(id: string): Promise<() => Promise<void>> {
+  let personen: EventPerson[] = [];
+  let dokumente: EventDocument[] = [];
+  await aendere<EventPerson>('eventPeople', (da) => {
+    personen = da.filter((l) => l.eventId === id);
+    return { loeschen: personen.map((l) => l.id) };
+  });
+  await aendere<EventDocument>('documents', (da) => {
+    dokumente = da.filter((d) => d.eventId === id);
+    return { loeschen: dokumente.map((d) => d.id) };
+  });
+  if (dokumente.length > 0) await merkeAbfall(dokumente.map((d) => d.uri));
+  return async () => {
     if (personen.length > 0) await aendere<EventPerson>('eventPeople', () => ({ schreiben: personen }));
     if (dokumente.length > 0) await aendere<EventDocument>('documents', () => ({ schreiben: dokumente }));
   };

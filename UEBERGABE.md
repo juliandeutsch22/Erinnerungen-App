@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.88.0 (Build 133)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.89.0 (Build 134)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -119,7 +119,7 @@ src/theme/          Tokens, ThemeProvider, settings.store (zustand persist)
 ```
 
 **Grundregeln:**
-- Termine leben **nur** im Gerätekalender (EventKit) — unsere DB hält bloß
+- Termine leben am iPhone **nur** im Gerätekalender (EventKit; Web siehe §8.94) — unsere DB hält bloß
   Verknüpfungen über `eventId` (Tasks, Notizen, Fotos, Dokumente, Chats).
 - Neue Features bekommen: Repository (3 Implementierungen) + Query-Hooks +
   reine Logik in `lib/` **mit Jest-Test** + Backup-Integration + ggf. Suche.
@@ -2408,6 +2408,35 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · **Messen:** Lage je Bild NACH dem Zeichnen lesen (rAF, dann MessageChannel).
       Im rAF selbst sieht man das Layout vor dem ResizeObserver, also Sprünge, die
       niemand sieht. Safari am Gerät bleibt ungeprüft.
+
+94. **iPhone-Kalender in der Web-App** (v1.89.0). Ein Browser kommt an EventKit
+    nicht heran; der Kalender liegt aber auch bei iCloud, und dort lässt Apple mit
+    einem app-spezifischen Passwort über CalDAV hinein. In beide Richtungen.
+    · **Weg:** `KalenderKarte.web` → `icloud.web.ts` (Takt, Formen wie EventKit) →
+      `icloudAbgleich.ts` (Kopie, offene Änderungen) → Function `icloud`
+      (`functions/src/icloud.ts`, reicht nur durch) → Apple. Was in den Dateien
+      steht, versteht allein `ical.ts` (ical.js, NICHT im iPhone-Bau).
+    · **Nichts wegnehmen:** Geändert wird in der vorhandenen Datei und nur, was
+      anders ist. Hinweise, Wiederholung und Zeitzone des iPhones bleiben.
+    · **Offline und Konflikte:** `soll` ist der gewünschte Stand samt Schritten
+      dorthin. Meldet Apple eine andere Fassung (412), gelten die Schritte für
+      deren Stand. Hier gelöscht gewinnt; am iPhone gelöscht auch, mit Meldung.
+      Was Apple endgültig ablehnt, kommt in den Stoa-Kalender.
+    · **Kennung = UID.** Daran hängen Aufgaben, Notizen, Personen, Fotos; sie
+      überleben Trennen und neu Verbinden. (EventKit am iPhone vergibt eigene.)
+    · **Doppeltes** (Abschrift aus einem iPhone-Backup) geht nach jeder Runde im
+      iPhone-Termin auf, Verknüpfungen ziehen um. Serien-Abschriften ebenso.
+    · ⚠️ **React Query kopiert Termine** (structural sharing). Eine `WeakMap` nach
+      `ev.native` fand sie nicht wieder: Löschen scheiterte nach jeder Änderung.
+      Was zum Termin gehört, muss als Wert an ihm hängen.
+    · **Passwort** nur in `icloud/{uid}`, für die App gesperrt. Pfade nur unter dem
+      eigenen Kalenderordner, der Rechner steht fest (`*.icloud.com`).
+    · **Grenzen, mit Grund:** Google/Outlook liegen nicht bei iCloud; abonnierte
+      Kalender auch nicht. Termine mit Gästen nur lesen (Apple verschickte Mails).
+      Bei Serien gilt eine Änderung dem einen Mal (Vergangenes bliebe sonst nicht
+      stehen). Hinweise setzt weiter das iPhone.
+    · **Geprüft** gegen `scripts/caldav-nachbau.mjs`. Ein echtes iCloud-Konto und
+      Safari am Gerät stehen aus.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

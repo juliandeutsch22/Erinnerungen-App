@@ -2,9 +2,11 @@
 //
 //   npm run pruefen:server
 //
-// Vier Fragen: Kommt jemand an fremde Daten? Führt `aendern` richtig zusammen?
-// Kommt eine fällige Mitteilung verschlüsselt beim Gerät an? Geht mit einem
-// gelöschten Konto alles mit?
+// Fünf Fragen: Kommt jemand an fremde Daten? Führt `aendern` richtig zusammen?
+// Kommt eine fällige Mitteilung verschlüsselt beim Gerät an? Findet `icloud` den
+// iPhone-Kalender, ohne etwas zu überschreiben oder das Passwort zu zeigen? Geht
+// mit einem gelöschten Konto alles mit?
+import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -16,6 +18,8 @@ import { connectAuthEmulator, inMemoryPersistence, initializeAuth, signInWithEma
 import * as fs from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import * as st from 'firebase/storage';
+
+import { nachbau } from './caldav-nachbau.mjs';
 
 const projectId = process.env.GCLOUD_PROJECT;
 assert.ok(projectId?.startsWith('demo-') && process.env.FIRESTORE_EMULATOR_HOST, 'nur gegen den Emulator: npm run pruefen:server');
@@ -85,14 +89,14 @@ await pruefe('App und Server kennen dieselben Ablagen', () => {
 await pruefe('ohne Anmeldung: nichts lesen, nichts schreiben', async () => {
   assert.equal(await code(() => fs.getDocsFromServer(zeilen(fremd, anna.ich))), 'permission-denied');
   assert.equal(await code(() => fs.getDocFromServer(fs.doc(fremd.db, 'konten', anna.ich))), 'permission-denied');
-  for (const f of ['aendern', 'plan', 'push']) assert.equal(await code(() => fremd.rufe(f)), 'functions/unauthenticated', f);
+  for (const f of ['aendern', 'plan', 'push', 'icloud']) assert.equal(await code(() => fremd.rufe(f)), 'functions/unauthenticated', f);
 });
 await pruefe('angemeldet: nur über aendern schreiben, Internes bleibt zu', async () => {
   assert.equal(await code(() => fs.setDoc(fs.doc(zeilen(anna), 'x'), { stand: 1 })), 'permission-denied');
   assert.equal(await code(() => fs.setDoc(fs.doc(anna.db, 'konten', anna.ich), { stand: 99 })), 'permission-denied');
   assert.equal(await code(() => fs.getDocsFromServer(fs.collection(anna.db, 'konten'))), 'permission-denied');
   assert.equal(await code(() => fs.getDocsFromServer(fs.collectionGroup(anna.db, 'zeilen'))), 'permission-denied');
-  for (const p of [`plaene/${anna.ich}`, 'intern/versand', 'geraete/x']) assert.equal(await code(() => fs.getDocFromServer(fs.doc(anna.db, p))), 'permission-denied', p);
+  for (const p of [`plaene/${anna.ich}`, `icloud/${anna.ich}`, 'intern/versand', 'geraete/x']) assert.equal(await code(() => fs.getDocFromServer(fs.doc(anna.db, p))), 'permission-denied', p);
 });
 await pruefe('zwei Konten, dieselbe Kennung: jeder sieht nur seins', async () => {
   await sende(anna, { ablage: 'notes', id: 'n', neu: true, felder: { body: 'Annas Notiz', tags: ['a', ['b']] } });
@@ -259,6 +263,72 @@ await pruefe('ein übergroßer Plan verliert nur das Fernste', async () => {
   const p = await planVon(bert);
   assert.ok(p.offen.length > 300 && p.offen[0].tag === 'x0');
 });
+
+// ─── iPhone-Kalender ────────────────────────────────────────────────────────
+
+const apple = nachbau();
+await apple.starten();
+const { welt, HEIM } = apple;
+const termin = (uid, titel) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:20270101T100000Z\r\nSUMMARY:${titel}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+const ruf = (c, was, d = {}) => c.rufe('icloud', { was, ...d });
+const zugang = { benutzer: ' Ich@iCloud.example', kennwort: 'abcd-efgh ijkl-mnop'.replace(/-/g, '') };
+
+await pruefe('icloud: nicht verbunden, falsches Passwort, Störung bei Apple', async () => {
+  assert.deepEqual(await ruf(anna, 'kalender'), { fehler: 'getrennt' });
+  assert.deepEqual(await ruf(anna, 'verbinden', { ...zugang, kennwort: 'falsch' }), { fehler: 'kennwort' });
+  assert.deepEqual(await ruf(anna, 'verbinden', { benutzer: 'x', kennwort: '' }), { fehler: 'kennwort' });
+  welt.stoerung = 503;
+  assert.deepEqual(await ruf(anna, 'verbinden', zugang), { fehler: 'netz' });
+  welt.stoerung = null;
+  assert.equal((await D.doc(`icloud/${anna.ich}`).get()).exists, false);
+});
+await pruefe('icloud: verbinden findet die Kalender, ohne Erinnerungslisten', async () => {
+  const r = await ruf(anna, 'verbinden', zugang);
+  assert.deepEqual(r.kalender.map((k) => [k.name, k.farbe, k.schreibbar, k.marke]), [['Arbeit & Büro', '#FF2968', true, 'm-0'], ['Privat', '#1BADF8', true, 'm-0'], ['Verein', '#63DA38', false, 'm-0']]);
+  assert.equal(r.benutzer, 'ich@icloud.example');
+  assert.ok(!JSON.stringify([r, await ruf(anna, 'kalender')]).includes(welt.kennwort));
+  assert.deepEqual(await ruf(bert, 'kalender'), { fehler: 'getrennt' });
+});
+await pruefe('icloud: anlegen, holen, ändern, löschen — nie über eine fremde Fassung', async () => {
+  const pfad = `${HEIM}home/a%20&b.ics`;
+  const { da } = await ruf(anna, 'schreiben', { pfad, ics: termin('a', 'eins & <zwei>'), etag: null });
+  assert.equal(da.id, pfad);
+  assert.match(da.ics, /SUMMARY:eins & <zwei>/);
+  assert.match(da.ics, /Nachbau|UID:a/);
+  assert.deepEqual(await ruf(anna, 'schreiben', { pfad, ics: termin('a', 'x'), etag: null }), { fehler: 'konflikt' });
+  welt.setze(pfad, termin('a', 'vom iPhone'));
+  assert.deepEqual(await ruf(anna, 'schreiben', { pfad, ics: termin('a', 'x'), etag: da.etag }), { fehler: 'konflikt' });
+  assert.deepEqual(await ruf(anna, 'loeschen', { pfad, etag: da.etag }), { fehler: 'konflikt' });
+  const jetzt = (await ruf(anna, 'inhalt', { kalender: `${HEIM}home/` })).da;
+  assert.deepEqual(jetzt, [{ id: pfad, etag: welt.dateien.get(pfad).etag }]);
+  assert.deepEqual((await ruf(anna, 'holen', { pfade: [pfad, `${HEIM}home/fehlt.ics`] })).da.map((x) => x.id), [pfad]);
+  assert.deepEqual(await ruf(anna, 'loeschen', { pfad, etag: jetzt[0].etag }), {});
+  assert.deepEqual(await ruf(anna, 'loeschen', { pfad, etag: jetzt[0].etag }), {});
+  assert.deepEqual(await ruf(anna, 'schreiben', { pfad, ics: termin('a', 'x'), etag: jetzt[0].etag }), { fehler: 'konflikt' });
+  assert.deepEqual(await ruf(anna, 'schreiben', { pfad: `${HEIM}geteilt/x.ics`, ics: termin('x', 'x'), etag: null }), { fehler: 'abgelehnt' });
+});
+await pruefe('icloud: nur im eigenen Kalenderordner, nie ein ganzer Kalender', async () => {
+  const vorher = welt.protokoll.length;
+  for (const pfad of ['/43/calendars/home/a.ics', `${HEIM}../../43/x.ics`, 'https://boese.example/42/calendars/x.ics', '//boese.example/42/calendars/x.ics', `${HEIM}home/`, HEIM, `${HEIM}home/a.ics?x`, null]) {
+    for (const was of ['loeschen', 'schreiben']) assert.equal(await code(() => ruf(anna, was, { pfad, ics: termin('a', 'x') })), 'functions/invalid-argument', `${was} ${pfad}`);
+  }
+  assert.equal(await code(() => ruf(anna, 'sonstwas')), 'functions/invalid-argument');
+  assert.equal(welt.protokoll.length, vorher);
+  const { istApple } = await import('../functions/lib/icloud.js');
+  assert.equal(istApple(new URL('https://caldav.icloud.com.boese.example/')), false);
+});
+await pruefe('icloud: widerrufenes Passwort, dann trennen', async () => {
+  const alt = welt.kennwort;
+  welt.kennwort = 'widerrufen';
+  assert.deepEqual(await ruf(anna, 'kalender'), { fehler: 'kennwort' });
+  welt.kennwort = alt;
+  await ruf(bert, 'verbinden', zugang);
+  await ruf(bert, 'trennen');
+  assert.equal((await D.doc(`icloud/${bert.ich}`).get()).exists, false);
+  assert.equal((await D.doc(`icloud/${anna.ich}`).get()).exists, true);
+});
+await apple.stoppen();
+
 await pruefe('Konto gelöscht: alles mit ihm, und nur mit ihm', async () => {
   await D.collection('geraete').doc('g3').set({ uid: anna.ich, endpunkt: 'https://x', p256dh: '', auth: '' });
   await st.uploadBytes(bert.datei(`konten/${bert.ich}/bleibt`), new Uint8Array([1]));
@@ -266,7 +336,7 @@ await pruefe('Konto gelöscht: alles mit ihm, und nur mit ihm', async () => {
   await nutzer.deleteUser(anna.ich);
   assert.deepEqual(await aufraeumen(), [anna.ich]);
   assert.equal((await D.collection(`konten/${anna.ich}/zeilen`).get()).size, 0);
-  assert.equal((await D.doc(`plaene/${anna.ich}`).get()).exists, false);
+  for (const wo of ['plaene', 'icloud']) assert.equal((await D.doc(`${wo}/${anna.ich}`).get()).exists, false);
   assert.equal(await geraete(anna), 0);
   assert.equal((await eimerD.getFiles({ prefix: `konten/${anna.ich}/` }))[0].length, 0);
   assert.equal((await lies(bert)).length, vorher);

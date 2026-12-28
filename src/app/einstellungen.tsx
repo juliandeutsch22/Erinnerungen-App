@@ -12,6 +12,7 @@ import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { authenticateAppLock, canUseAppLock } from '@/lib/appLock';
 import { GlassButton } from '@/components/GlassButton';
 import { ImportRemindersSheet } from '@/components/ImportRemindersSheet';
+import { KalenderKarte } from '@/components/KalenderKarte';
 import { KontoKarte } from '@/components/KontoKarte';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { PasteNoteSheet } from '@/components/PasteNoteSheet';
@@ -300,6 +301,10 @@ export default function EinstellungenScreen() {
         <KontoKarte />
       </Reveal>
 
+      <Reveal delay={70}>
+        <KalenderKarte />
+      </Reveal>
+
       <Reveal delay={80}>
         <GlassPanel>
           <Type variant="heading" style={sectionStyle}>Erscheinungsbild</Type>
@@ -481,7 +486,7 @@ export default function EinstellungenScreen() {
               onPress={() => void alleTermine().then((t) => shareBackup(baueIcs(t), 'stoa-termine.ics', 'text/calendar'))}
               style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
             >
-              <Type variant="caption" tone="teal">Nur die Termine als Kalender-Datei — für Apple, Google oder Outlook</Type>
+              <Type variant="caption" tone="teal">Nur die Termine aus dem Stoa-Kalender als Datei — für Apple, Google oder Outlook</Type>
             </PressableScale>
           )}
 

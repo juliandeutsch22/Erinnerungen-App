@@ -7,10 +7,12 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
+import { icloudKonten, icloudVergessen } from './icloud.js';
+
 export async function aufraeumen(): Promise<string[]> {
   const db = getFirestore();
   const orte = await Promise.all(['konten', 'plaene'].map((c) => db.collection(c).listDocuments()));
-  const kennungen = [...new Set([...orte.flat().map((d) => d.id), ...(await db.collection('geraete').get()).docs.map((d) => d.data().uid as string)])];
+  const kennungen = [...new Set([...(await icloudKonten()), ...orte.flat().map((d) => d.id), ...(await db.collection('geraete').get()).docs.map((d) => d.data().uid as string)])];
   const weg: string[] = [];
   for (let i = 0; i < kennungen.length; i += 100) {
     const teil = kennungen.slice(i, i + 100);
@@ -20,7 +22,7 @@ export async function aufraeumen(): Promise<string[]> {
   }
   for (const uid of weg) {
     await getStorage().bucket().deleteFiles({ prefix: `konten/${uid}/`, force: true });
-    await db.doc(`plaene/${uid}`).delete();
+    await Promise.all([db.doc(`plaene/${uid}`).delete(), icloudVergessen(uid)]);
     const geraete = await db.collection('geraete').where('uid', '==', uid).get();
     await Promise.all(geraete.docs.map((d) => d.ref.delete()));
     // Zuletzt: bricht vorher etwas ab, findet der nächste Lauf das Konto noch.

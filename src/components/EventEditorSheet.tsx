@@ -5,7 +5,7 @@
 import { useRouter } from 'expo-router';
 import { CalendarDays, MapPin, Plus, Trash2, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
@@ -118,7 +118,7 @@ export function EventEditorSheet({
 
   const currentCalendar = calendars.find((c) => c.id === calendarId);
   // Feiertage, abonnierte Kalender: iOS lässt dort nichts ändern.
-  const nurLesen = isEdit && currentCalendar !== undefined && !currentCalendar.allowsModifications;
+  const nurLesen = isEdit && (event.gaeste === true || (currentCalendar !== undefined && !currentCalendar.allowsModifications));
   const canSave = title.trim().length > 0 && calendarId.length > 0 && !nurLesen;
   const multiDay = endDay !== startDay;
 
@@ -284,12 +284,16 @@ export function EventEditorSheet({
 
       {nurLesen && (
         <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
-          {`„${currentCalendar.title}“ lässt sich nur lesen. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.`}
+          {event.gaeste
+            ? 'Ein Termin mit Gästen lässt sich nur am iPhone ändern, denn Apple verschickt dabei Mails an sie. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.'
+            : `„${currentCalendar?.title}“ lässt sich nur lesen. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.`}
         </Type>
       )}
       {event?.recurring && !nurLesen && (
         <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
-          Serientermin — Änderungen können die ganze Serie betreffen.
+          {Platform.OS === 'web'
+            ? 'Serientermin — geändert oder gelöscht wird nur dieses eine Mal. Die ganze Serie änderst du am iPhone.'
+            : 'Serientermin — Änderungen können die ganze Serie betreffen.'}
         </Type>
       )}
 

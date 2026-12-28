@@ -24,6 +24,7 @@ import { setModelPersister } from '@/lib/gemini';
 import { isAutoBackupDue, runAutoBackup } from '@/lib/autoBackup';
 import { runOrphanDocumentSweep } from '@/lib/orphanDocuments';
 import { rettungEinloesen, rettungOffen } from '@/lib/rettung';
+import { speicherfehler } from '@/lib/fehlersatz';
 import { melde } from '@/lib/undo';
 import { useFremdeAenderung } from '@/lib/useFremdeAenderung';
 import { einstellungenAbgleichen, webStart } from '@/lib/webStart';
@@ -175,7 +176,7 @@ export default function RootLayout() {
         // Ein Speicherfehler darf nicht still bleiben: der Eintrag stünde sonst
         // scheinbar da und wäre beim nächsten Öffnen weg.
         mutationCache: new MutationCache({
-          onError: () => melde('Das konnte nicht gespeichert werden — vielleicht ist der Speicher voll.'),
+          onError: (e) => melde(speicherfehler(e)),
         }),
         queryCache: new QueryCache({
           onError: () => melde('Der Bestand lässt sich gerade nicht lesen. Lade Stoa neu.'),

@@ -7,6 +7,9 @@ import { create } from 'zustand';
 
 import { rundeAllein, kopieVollstaendig, useAbgleich } from '@/data/web/abgleich';
 import { altbestandUebernehmen } from '@/data/web/altbestand';
+import { icloudStarten, icloudTakt } from '@/data/web/icloud.web';
+import { icloudLaden } from '@/data/web/icloudAbgleich';
+import { useIcloud } from '@/data/web/icloudTyp';
 import { beiVermerk, kontoVergessen, setzeKonto } from '@/data/web/idb';
 import { auth, beiNeuemStand, server, sitzungDa } from '@/data/web/server.web';
 import { ServerFehler } from '@/data/web/serverTyp';
@@ -75,6 +78,8 @@ function einmal(): Promise<void> {
       if (!server) return;
       await rundeAllein(server);
       await planSenden();
+      // Eigener Weg, eigene Fehler: Apple darf den Abgleich nicht aufhalten.
+      void icloudTakt();
       fehlversuche = 0;
     } catch (e) {
       if (e instanceof ServerFehler && e.art === 'anmeldung') void auth?.currentUser?.getIdToken(true).catch(() => {});
@@ -143,6 +148,7 @@ async function oeffnen(konto: Konto): Promise<void> {
     // Auch nach einem Abbruch mittendrin: übernommen ist erst, was weg ist.
     n = await altbestandUebernehmen().catch(() => 0);
     await einstellungenVerbinden();
+    await icloudLaden();
   } catch (e) {
     // Alles, was nicht vom Server kommt, ist die Ablage dieses Browsers: voll
     // oder (in manchen privaten Fenstern) gar nicht da.
@@ -154,6 +160,7 @@ async function oeffnen(konto: Konto): Promise<void> {
   if (n > 0) melde(n === 1 ? 'Ein Eintrag aus diesem Browser liegt jetzt in deinem Konto.' : `${n} Einträge aus diesem Browser liegen jetzt in deinem Konto.`);
   abgleichStarten(konto.id);
   gleichAb();
+  icloudStarten();
   void pushEinrichten();
 }
 
@@ -228,7 +235,8 @@ export async function passwortAendern(alt: string, neu: string): Promise<string 
  *  meldet NICHT ab — außer `trotzdem`. */
 export async function abmelden(trotzdem = false): Promise<number> {
   await einmal();
-  const { offen } = useAbgleich.getState();
+  if (useIcloud.getState().offen > 0) await icloudTakt(true);
+  const offen = useAbgleich.getState().offen + useIcloud.getState().offen;
   if (offen > 0 && !trotzdem) return offen;
   aktiv = false;
   if (uhr) clearTimeout(uhr);

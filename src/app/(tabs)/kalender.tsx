@@ -14,6 +14,7 @@ import { WeekStrip } from '@/components/WeekStrip';
 import { EventRow } from '@/components/EventRow';
 import { Segment } from '@/components/Segment';
 import { GlassPanel } from '@/components/GlassPanel';
+import { IphoneKalenderHinweis } from '@/components/IphoneKalenderHinweis';
 import { NeuKnopf } from '@/components/NeuKnopf';
 import { useZeileDraft } from '@/lib/zeileDraft';
 import { PressableScale } from '@/components/PressableScale';
@@ -398,11 +399,13 @@ export default function KalenderScreen() {
 
       {granted && (
         <Reveal delay={200}>
-          <Type variant="caption" tone="text3" style={{ textAlign: 'center' }}>
-            {Platform.OS === 'web'
-              ? 'Hier führt Stoa einen eigenen Kalender. Google-, Outlook- oder Apple-Kalender erscheinen nur in der App auf dem iPhone.'
-              : 'Google-, Outlook- oder andere Kalender? In den iOS-Einstellungen unter Apps → Kalender → Accounts hinzufügen — sie erscheinen hier automatisch.'}
-          </Type>
+          {Platform.OS === 'web' ? (
+            <IphoneKalenderHinweis />
+          ) : (
+            <Type variant="caption" tone="text3" style={{ textAlign: 'center' }}>
+              Google-, Outlook- oder andere Kalender? In den iOS-Einstellungen unter Apps → Kalender → Accounts hinzufügen — sie erscheinen hier automatisch.
+            </Type>
+          )}
         </Reveal>
       )}
 
