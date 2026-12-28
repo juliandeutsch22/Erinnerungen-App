@@ -34,6 +34,7 @@
 // Overlays ohne View-Controller-Lebenszyklus), die WIRKUNG aber schon: das
 // zweite Sheet geht messbar später auf. Genau das prüft `scratchpad/sheets.mjs`.
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 
 /**
@@ -42,8 +43,11 @@ import { create } from 'zustand';
  * RN-Modals sind auf iOS echte View-Controller; `animationType="slide"` braucht
  * rund 300 ms zum Entlassen. 340 ms lassen der Animation Luft, ohne dass sich
  * die Übergabe zäh anfühlt.
+ *
+ * Im Browser gibt es keine View-Controller. Dort kostete die Pause nur den Moment,
+ * in dem Safari die Tastatur aufgehen lässt (direkt nach dem Tippen).
  */
-export const MODAL_UEBERGABE_MS = 340;
+export const MODAL_UEBERGABE_MS = Platform.OS === 'web' ? 0 : 340;
 
 type SheetPresence = {
   /** Wie viele Overlays gerade offen sind. */

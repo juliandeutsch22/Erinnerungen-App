@@ -4,15 +4,15 @@
 // Reihenfolge über useReorderTasks fest.
 import { Check, GripVertical } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { Modal, View } from 'react-native';
+import { View } from 'react-native';
 import DraggableFlatList, { type RenderItemParams, ScaleDecorator } from 'react-native-draggable-flatlist';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Backdrop } from '@/components/Backdrop';
 import { GlassButton } from '@/components/GlassButton';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { Vollbild } from '@/components/Vollbild';
 import { useReorderTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { hapticSelect } from '@/lib/haptics';
@@ -66,36 +66,34 @@ export function ReorderSheet({ tasks, onClose }: { tasks: Task[]; onClose: () =>
   if (!darfZeigen) return null;
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <Backdrop />
-        <View style={{ flex: 1, paddingTop: insets.top + Spacing.lg, paddingHorizontal: Spacing.lg }}>
-          <View style={{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: Spacing.md }}>
-              <View style={{ gap: 2 }}>
-                <Type variant="eyebrow" tone="text3">Reihenfolge</Type>
-                <Type variant="heading">Sortieren</Type>
-              </View>
-              <PressableScale accessibilityLabel="Fertig" onPress={done}>
-                <GlassButton size="sm" accessibilityLabel="Reihenfolge sichern" onPress={done}>
-                  <Check size={16} color={colors.auf} strokeWidth={2.4} />
-                  <Type variant="label" tone="auf">Fertig</Type>
-                </GlassButton>
-              </PressableScale>
+    <Vollbild onClose={onClose}>
+      <Backdrop />
+      <View style={{ flex: 1, paddingTop: insets.top + Spacing.lg, paddingHorizontal: Spacing.lg }}>
+        <View style={{ width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center', flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: Spacing.md }}>
+            <View style={{ gap: 2 }}>
+              <Type variant="eyebrow" tone="text3">Reihenfolge</Type>
+              <Type variant="heading">Sortieren</Type>
             </View>
-            <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.md }}>
-              Halte eine Aufgabe gedrückt und zieh sie an die neue Stelle.
-            </Type>
-            <DraggableFlatList
-              data={data}
-              keyExtractor={(t) => t.id}
-              renderItem={renderItem}
-              onDragEnd={({ data: next }) => setData(next)}
-              contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xxl }}
-            />
+            <PressableScale accessibilityLabel="Fertig" onPress={done}>
+              <GlassButton size="sm" accessibilityLabel="Reihenfolge sichern" onPress={done}>
+                <Check size={16} color={colors.auf} strokeWidth={2.4} />
+                <Type variant="label" tone="auf">Fertig</Type>
+              </GlassButton>
+            </PressableScale>
           </View>
+          <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.md }}>
+            Halte eine Aufgabe gedrückt und zieh sie an die neue Stelle.
+          </Type>
+          <DraggableFlatList
+            data={data}
+            keyExtractor={(t) => t.id}
+            renderItem={renderItem}
+            onDragEnd={({ data: next }) => setData(next)}
+            contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xxl }}
+          />
         </View>
-      </GestureHandlerRootView>
-    </Modal>
+      </View>
+    </Vollbild>
   );
 }

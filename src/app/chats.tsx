@@ -3,10 +3,9 @@
 // Kalender-Glyph. Swipe links = löschen. Ohne API-Schlüssel erklärt die
 // Seite die Einrichtung (Feature ist strikt opt-in).
 import { useRouter } from 'expo-router';
-import { BrainCircuit, CalendarDays, ChevronLeft, ListTodo, NotebookPen, Sparkles, UserRound } from 'lucide-react-native';
+import { BrainCircuit, CalendarDays, ChevronLeft, ListTodo, NotebookPen, Sparkles, Trash2, UserRound } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
-import ReanimatedSwipeable, { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -17,7 +16,7 @@ import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { EmptyState } from '@/components/StateView';
-import { SwipeActionSlide } from '@/components/SwipeActionSlide';
+import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useChats, useCreateChat, useDeleteChat, useUpdateChat } from '@/data/chatQueries';
@@ -286,7 +285,6 @@ function ChatRow({
 }) {
   const colors = useColors();
   const updateChat = useUpdateChat();
-  const swipeRef = useRef<SwipeableMethods>(null);
   const dateLabel = formatDueDate(toDateStr(new Date(chat.updatedAt)), today);
 
   const row = (
@@ -314,50 +312,40 @@ function ChatRow({
   );
 
   return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      rightThreshold={56}
-      overshootRight={false}
-      renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={96} translation={translation} color={colors.neutral}>
-          <Type variant="label" tone="auf">Löschen</Type>
-        </SwipeActionSlide>
-      )}
-      onSwipeableWillOpen={() => {
-        swipeRef.current?.close();
-        hapticSelect();
-        updateChat.mutate({ id: chat.id, patch: { deletedAt: new Date().toISOString() } });
+    <Wischzeile
+      nachLinks={{
+        label: 'Löschen',
+        Icon: Trash2,
+        gefahr: true,
+        entfernt: true,
+        onAktion: () => {
+          hapticSelect();
+          updateChat.mutate({ id: chat.id, patch: { deletedAt: new Date().toISOString() } });
+        },
       }}
     >
       {row}
-    </ReanimatedSwipeable>
+    </Wischzeile>
   );
 }
 
 /** Papierkorb-Zeile: Tippen stellt wieder her, Swipe links löscht endgültig. */
 function TrashChatRow({ chat, today }: { chat: Chat; today: string }) {
-  const colors = useColors();
   const updateChat = useUpdateChat();
   const deleteChat = useDeleteChat();
-  const swipeRef = useRef<SwipeableMethods>(null);
   const deletedLabel = chat.deletedAt ? formatDueDate(toDateStr(new Date(chat.deletedAt)), today) : '';
 
   return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      rightThreshold={56}
-      overshootRight={false}
-      renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.neutral}>
-          <Type variant="label" tone="auf">Endgültig löschen</Type>
-        </SwipeActionSlide>
-      )}
-      onSwipeableWillOpen={() => {
-        swipeRef.current?.close();
-        hapticSelect();
-        deleteChat.mutate(chat.id);
+    <Wischzeile
+      nachLinks={{
+        label: 'Endgültig',
+        Icon: Trash2,
+        gefahr: true,
+        entfernt: true,
+        onAktion: () => {
+          hapticSelect();
+          deleteChat.mutate(chat.id);
+        },
       }}
     >
       <PressableScale
@@ -372,6 +360,6 @@ function TrashChatRow({ chat, today }: { chat: Chat; today: string }) {
         <Type variant="body" tone="text2" numberOfLines={1}>{chat.title}</Type>
         <Type variant="caption" tone="text3" tabular>Gelöscht: {deletedLabel}</Type>
       </PressableScale>
-    </ReanimatedSwipeable>
+    </Wischzeile>
   );
 }

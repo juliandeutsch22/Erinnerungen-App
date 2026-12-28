@@ -6,10 +6,9 @@
 // „Zuletzt gelöscht" (30 Tage) unten: Tippen stellt wieder her,
 // Swipe links löscht endgültig; Abgelaufenes wird beim Öffnen entfernt.
 import { useRouter } from 'expo-router';
-import { ListChecks, NotebookPen, Pin } from 'lucide-react-native';
+import { ListChecks, NotebookPen, Pin, Trash2 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
-import ReanimatedSwipeable, { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -21,7 +20,7 @@ import { QuickAdd } from '@/components/QuickAdd';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { EmptyState, LoadingState } from '@/components/StateView';
-import { SwipeActionSlide } from '@/components/SwipeActionSlide';
+import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
 import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
 import { useLists } from '@/data/queries';
@@ -176,7 +175,6 @@ export default function NotizenScreen() {
 function NoteRow({ note, today, listColor, onPress }: { note: Note; today: string; listColor?: string; onPress: () => void }) {
   const colors = useColors();
   const updateNote = useUpdateNote();
-  const swipeRef = useRef<SwipeableMethods>(null);
 
   const dateLabel = formatDueDate(toDateStr(new Date(note.updatedAt)), today);
   const preview = notePreview(note.body);
@@ -215,47 +213,35 @@ function NoteRow({ note, today, listColor, onPress }: { note: Note; today: strin
   );
 
   return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      leftThreshold={56}
-      rightThreshold={56}
-      overshootLeft={false}
-      overshootRight={false}
-      renderLeftActions={(_progress, translation) => (
-        <SwipeActionSlide side="left" width={100} translation={translation} color={colors.fill}>
-          <Pin size={17} color={colors.auf} strokeWidth={2.2} />
-          <Type variant="label" tone="auf">{note.pinned ? 'Lösen' : 'Anheften'}</Type>
-        </SwipeActionSlide>
-      )}
-      renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={96} translation={translation} color={colors.neutral}>
-          <Type variant="label" tone="auf">Löschen</Type>
-        </SwipeActionSlide>
-      )}
-      onSwipeableWillOpen={(direction) => {
-        swipeRef.current?.close();
-        hapticSelect();
-        // direction = Bewegungsrichtung der Zeile (ReanimatedSwipeable):
-        // 'right' = nach rechts gewischt → LINKE Aktion (Anheften) offen.
-        if (direction === 'right') {
+    <Wischzeile
+      nachRechts={{
+        label: note.pinned ? 'Lösen' : 'Anheften',
+        Icon: Pin,
+        onAktion: () => {
+          hapticSelect();
           updateNote.mutate({ id: note.id, patch: { pinned: !note.pinned } });
-        } else {
+        },
+      }}
+      nachLinks={{
+        label: 'Löschen',
+        Icon: Trash2,
+        gefahr: true,
+        entfernt: true,
+        onAktion: () => {
+          hapticSelect();
           updateNote.mutate({ id: note.id, patch: { deletedAt: new Date().toISOString() } });
-        }
+        },
       }}
     >
       {row}
-    </ReanimatedSwipeable>
+    </Wischzeile>
   );
 }
 
 /** Papierkorb-Zeile: Tippen stellt wieder her, Swipe links löscht endgültig. */
 function TrashRow({ note, today }: { note: Note; today: string }) {
-  const colors = useColors();
   const updateNote = useUpdateNote();
   const deleteNote = useDeleteNote();
-  const swipeRef = useRef<SwipeableMethods>(null);
 
   const deletedLabel = note.deletedAt ? formatDueDate(toDateStr(new Date(note.deletedAt)), today) : '';
 
@@ -275,24 +261,19 @@ function TrashRow({ note, today }: { note: Note; today: string }) {
   );
 
   return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      rightThreshold={56}
-      overshootRight={false}
-      renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.neutral}>
-          <Type variant="label" tone="auf">Endgültig löschen</Type>
-        </SwipeActionSlide>
-      )}
-      onSwipeableWillOpen={() => {
-        // Nur eine Aktionsseite — jede Öffnung IST das endgültige Löschen.
-        swipeRef.current?.close();
-        hapticSelect();
-        deleteNote.mutate(note.id);
+    <Wischzeile
+      nachLinks={{
+        label: 'Endgültig',
+        Icon: Trash2,
+        gefahr: true,
+        entfernt: true,
+        onAktion: () => {
+          hapticSelect();
+          deleteNote.mutate(note.id);
+        },
       }}
     >
       {row}
-    </ReanimatedSwipeable>
+    </Wischzeile>
   );
 }

@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.82.0 (Build 127)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.83.0 (Build 128)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -139,12 +139,12 @@ Mount-Auftritt: Opacity + optional Versatz/Skalierung über die `Ease`/`Dur`-
 Tokens, Shared-Value-basiert = web+nativ robust, `skip`/Reduced-Motion → sofort
 da). Im Chat: Nutzer-Nachricht tritt von rechts auf, Streaming-Text steigt
 sanft an die Stelle der Denk-Punkte, Aktionskarte blendet aus scale 0.96 ein —
-aber NUR neue Nachrichten (geladener Verlauf via `skip` sofort da). Swipes = vollflächige
-Farb-Blöcke (`SwipeActionSlide`, `fill` = positiv, `neutral` = Löschen).
+aber NUR neue Nachrichten (geladener Verlauf via `skip` sofort da). Wischen immer
+über `Wischzeile` (Fläche `auswahl`, gefüllt erst, wenn sie beim Loslassen gilt).
 UI-Texte deutsch und gelassen.
 
 **Bausteine zuerst wiederverwenden:** Type, GlassPanel/GlassButton, Seam, Chip,
-PressableScale, Reveal, BottomSheet (+SheetParts), SwipeActionSlide,
+PressableScale, Reveal, BottomSheet (+SheetParts), Vollbild, Wischzeile,
 DisclosureChevron, StateView (Empty/Loading), KeyboardDone, Highlighted,
 PhotoStrip/PhotoViewer, DocumentStrip, JournalCard, LinkedNotes/LinkedChats,
 ChatLinkSheet, QuickAdd, TaskRow/EventRow, WeekStrip, DayTimeAxis,
@@ -2229,6 +2229,26 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · Nebenbei behoben: verwaiste „Wer ist dabei“-Zeilen am iPhone räumt der
       Sweep jetzt mit derselben Schonfrist wie Dokumente (offener Faden §8.83).
     · Offen: neues Design am echten iPhone (Build „iOS IPA“ nur von Hand).
+
+88. **Fenster, Wischen und Leiste oben im Browser** (v1.83.0). Rückmeldung vom
+    iPhone mit Bildern: Fenster ruckeln und lassen Lücken über der Tastatur, die
+    Wischaktionen sind unschön, der Balken oben ist dunkel trotz „Hell“.
+    · **Tastatur (`lib/tastatur.web.ts`):** Safari legt sie über die Seite und
+      schiebt diese hoch. Stoa setzt stattdessen `--tastatur` am <html>, `#root`
+      und Fenster enden darüber. Die Höhe wird beim Antippen aus dem letzten Mal
+      angenommen, weil Safari sie erst am Ende meldet.
+    · **`BottomSheet.web.tsx` / `Vollbild.web.tsx`:** Bewegung über Web Animations
+      statt RNW-Modal; hinaus fährt ein Abbild (`lib/fensterfahrt.ts`), weil die
+      Aufrufer ein geschlossenes Fenster sofort herausnehmen. Die iPhone-Fassung
+      von `BottomSheet` ist unverändert.
+    · **`Wischzeile`** ersetzt sieben Kopien von ReanimatedSwipeable, `.web` mit
+      eigener Geste, iPhone weiter mit ReanimatedSwipeable (friction 1).
+    · **Kein `keyboardDismissMode` im Web:** RNW klappt damit bei jedem Rollen zu,
+      auch wenn nur der Inhalt nachrückt. Stattdessen `rollenKlapptZu`.
+    · **`public/farbe.js`** setzt Leiste und Seitengrund nach der Wahl in Stoa,
+      vor dem ersten Bild; danach der ThemeProvider.
+    · Offen: alles davon am echten iPhone; geprüft ist mit nachgestellter
+      Tastatur (`visualViewport`) in Chromium.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

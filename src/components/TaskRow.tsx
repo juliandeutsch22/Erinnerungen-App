@@ -2,14 +2,13 @@
 // Swipe rechts = erledigt, Swipe links = „Neu planen" (Fahrplan §3.6).
 // Überfällig steht als roter Text da, nie als Fläche.
 import { useRouter } from 'expo-router';
-import { Check, Flag, Link2, ListChecks, NotebookPen, PauseCircle, Repeat, UserRound } from 'lucide-react-native';
-import React, { useMemo, useRef } from 'react';
+import { CalendarClock, Check, Flag, Link2, ListChecks, NotebookPen, PauseCircle, Repeat, UserRound } from 'lucide-react-native';
+import React, { useMemo } from 'react';
 import { View } from 'react-native';
-import ReanimatedSwipeable, { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { Highlighted } from '@/components/Highlighted';
 import { PressableScale } from '@/components/PressableScale';
-import { SwipeActionSlide } from '@/components/SwipeActionSlide';
+import { Wischzeile } from '@/components/Wischzeile';
 import { TaskCheck } from '@/components/TaskCheck';
 import { Type } from '@/components/Type';
 import { useNotes } from '@/data/noteQueries';
@@ -69,7 +68,6 @@ export function TaskRow({
   );
   const wartet = isWaiting(task);
   const wartetText = waitingLabel(task, person?.name ?? null);
-  const swipeRef = useRef<SwipeableMethods>(null);
 
   const metaParts: { text: string; tone: 'danger' | 'teal' | 'text3' }[] = [];
   if (showDue === 'time-only') {
@@ -94,9 +92,6 @@ export function TaskRow({
         alignItems: 'center',
         gap: Spacing.md,
         paddingVertical: Spacing.sm + 2,
-        // Transparent — die Aktionen gleiten geclippt herein (SwipeActionSlide)
-        // und liegen dadurch nie unter dem Zeileninhalt.
-        backgroundColor: 'transparent',
       }}
     >
       <TaskCheck
@@ -171,42 +166,27 @@ export function TaskRow({
   if (done) return row;
 
   return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      leftThreshold={56}
-      rightThreshold={56}
-      overshootLeft={false}
-      overshootRight={false}
-      renderLeftActions={(_progress, translation) => (
-        <SwipeActionSlide side="left" width={100} translation={translation} color={colors.fill}>
-          <Check size={18} color={colors.auf} strokeWidth={2.4} />
-          <Type variant="label" tone="auf">Erledigt</Type>
-        </SwipeActionSlide>
-      )}
-      renderRightActions={
-        onReschedule
-          ? (_progress, translation) => (
-              <SwipeActionSlide side="right" width={110} translation={translation} color={colors.neutral}>
-                <Type variant="label" tone="auf">Neu planen</Type>
-              </SwipeActionSlide>
-            )
-          : undefined
-      }
-      onSwipeableWillOpen={(direction) => {
-        swipeRef.current?.close();
-        // direction = Bewegungsrichtung der Zeile (ReanimatedSwipeable):
-        // 'right' = nach rechts gewischt → LINKE Aktion (Erledigt) offen.
-        if (direction === 'right') {
+    <Wischzeile
+      nachRechts={{
+        label: 'Erledigt',
+        Icon: Check,
+        onAktion: () => {
           hapticSuccess();
           onToggle(true);
-        } else {
-          hapticSelect();
-          onReschedule?.();
-        }
+        },
       }}
+      nachLinks={
+        onReschedule && {
+          label: 'Neu planen',
+          Icon: CalendarClock,
+          onAktion: () => {
+            hapticSelect();
+            onReschedule();
+          },
+        }
+      }
     >
       {row}
-    </ReanimatedSwipeable>
+    </Wischzeile>
   );
 }

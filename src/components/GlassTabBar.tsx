@@ -10,6 +10,7 @@ import { Glass } from '@/components/Glass';
 import { Lot } from '@/components/Lot';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
+import { useTastaturImSchirm } from '@/lib/tastatur';
 import { Dur, springConfig } from '@/theme/motion.tokens';
 import { useColors, useReducedMotion } from '@/theme/ThemeProvider';
 import { TAB_BAR_HEIGHT, useBreit, useRandUnten } from '@/theme/layout';
@@ -30,7 +31,10 @@ type TabBarProps = {
 };
 
 export function GlassTabBar(props: TabBarProps) {
-  return useBreit() ? null : <Insel {...props} />;
+  const breit = useBreit();
+  // Über der Tastatur ist kein Platz für sie — am iPhone liegt sie dann dahinter.
+  const tastatur = useTastaturImSchirm();
+  return breit || tastatur ? null : <Insel {...props} />;
 }
 
 function Insel({ state, navigation }: TabBarProps) {

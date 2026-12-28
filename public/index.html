@@ -7,8 +7,8 @@
     <meta name="description" content="Stoa — ein ruhiger Ort für Erinnerungen, Termine und Notizen." />
     <!-- Eine persönliche App, keine Webseite: nichts für Suchmaschinen. -->
     <meta name="robots" content="noindex" />
-    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0C1C20" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <script src="/farbe.js"></script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Stoa" />
@@ -21,17 +21,31 @@
       body {
         overflow: hidden;
         overscroll-behavior: none;
-        background: #ffffff;
-      }
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #0c1c20;
-        }
+        /* Der Grund steht am <html> (farbe.js); Safari liest ihn auch hier ab. */
+        background-color: inherit;
       }
       #root {
         display: flex;
-        height: 100%;
-        flex: 1;
+        /* Endet über der Tastatur (tastatur.web.ts). */
+        height: calc(100% - var(--tastatur-seite, 0px));
+      }
+      /* Aktionsfläche beim Wischen (Wischzeile.web.tsx). */
+      .wisch-flaeche {
+        background-color: var(--ruhe);
+        color: var(--ruhe-text);
+        transition:
+          background-color 140ms ease-out,
+          color 140ms ease-out;
+      }
+      .wisch-flaeche svg {
+        transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+      }
+      .wisch-flaeche[data-scharf] {
+        background-color: var(--scharf);
+        color: var(--scharf-text);
+      }
+      .wisch-flaeche[data-scharf] svg {
+        transform: scale(1.18);
       }
     </style>
   </head>

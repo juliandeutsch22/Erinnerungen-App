@@ -2,9 +2,11 @@
 //
 // Health-Kontext: LIGHT-first. `system` löst zu Light auf, solange das OS nicht
 // explizit dark meldet — aber der bewusste Default bleibt Light (Trust).
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import { useColorScheme as useRNColorScheme } from 'react-native';
 import { useReducedMotion as useRNReducedMotion } from 'react-native-reanimated';
+
+import { setzeReduziert } from '@/lib/gleiten';
 
 import { Colors, darkColors, lightColors } from './theme.tokens';
 import { useSettings } from './settings.store';
@@ -33,6 +35,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     () => ({ scheme, colors: scheme === 'dark' ? darkColors : lightColors }),
     [scheme],
   );
+
+  // Browser: die Leiste ganz oben und der Grund hinter der Seite (public/farbe.js).
+  // Erst mit den geladenen Einstellungen — davor hat farbe.js schon richtig gesetzt.
+  const geladen = useSettings((s) => s._hasHydrated);
+  useEffect(() => {
+    if (geladen) (globalThis as { stoaFarbe?: (dunkel: boolean) => void }).stoaFarbe?.(scheme === 'dark');
+  }, [scheme, geladen]);
+  const wenigerBewegung = useReducedMotion();
+  useEffect(() => setzeReduziert(wenigerBewegung), [wenigerBewegung]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

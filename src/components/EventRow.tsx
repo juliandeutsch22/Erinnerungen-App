@@ -3,12 +3,11 @@
 // Gesten wie die Aufgaben-Zeile (gleiche Sprache): Tap = bearbeiten,
 // Swipe rechts = Fotos anhängen (Rückblick), Swipe links = bearbeiten.
 import { ImageIcon, MapPin, NotebookPen, Paperclip, Pencil } from 'lucide-react-native';
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
 import { View } from 'react-native';
-import ReanimatedSwipeable, { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { PressableScale } from '@/components/PressableScale';
-import { SwipeActionSlide } from '@/components/SwipeActionSlide';
+import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
 import { useDocumentCounts } from '@/data/documentQueries';
 import { useNotes } from '@/data/noteQueries';
@@ -46,7 +45,6 @@ export function EventRow({
   const { data: notes } = useNotes();
   const noteCount = useMemo(() => (notes ?? []).filter((n) => n.eventId === event.id && n.deletedAt === null).length, [notes, event.id]);
   const docCount = useDocumentCounts().get(event.id) ?? 0;
-  const swipeRef = useRef<SwipeableMethods>(null);
 
   const onPhotos = async () => {
     try {
@@ -102,44 +100,30 @@ export function EventRow({
   );
 
   return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      leftThreshold={56}
-      rightThreshold={56}
-      overshootLeft={false}
-      overshootRight={false}
-      // Swipe rechts → Fotos (nur wo der Picker verfügbar ist).
-      renderLeftActions={
+    <Wischzeile
+      // Fotos nur, wo es eine Auswahl gibt.
+      nachRechts={
         photosAvailable
-          ? (_progress, translation) => (
-              <SwipeActionSlide side="left" width={90} translation={translation} color={colors.fill}>
-                <ImageIcon size={18} color={colors.auf} strokeWidth={2.4} />
-                <Type variant="label" tone="auf">Fotos</Type>
-              </SwipeActionSlide>
-            )
+          ? {
+              label: 'Fotos',
+              Icon: ImageIcon,
+              onAktion: () => {
+                hapticSelect();
+                void onPhotos();
+              },
+            }
           : undefined
       }
-      // Swipe links → bearbeiten.
-      renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={110} translation={translation} color={colors.neutral}>
-          <Pencil size={16} color={colors.auf} strokeWidth={2} />
-          <Type variant="label" tone="auf">Bearbeiten</Type>
-        </SwipeActionSlide>
-      )}
-      onSwipeableWillOpen={(direction) => {
-        swipeRef.current?.close();
-        hapticSelect();
-        // direction = Bewegungsrichtung der Zeile (ReanimatedSwipeable):
-        // 'right' = nach rechts gewischt → LINKE Aktion (Fotos) offen.
-        if (direction === 'right') {
-          if (photosAvailable) void onPhotos();
-        } else {
+      nachLinks={{
+        label: 'Bearbeiten',
+        Icon: Pencil,
+        onAktion: () => {
+          hapticSelect();
           onPress();
-        }
+        },
       }}
     >
       {row}
-    </ReanimatedSwipeable>
+    </Wischzeile>
   );
 }

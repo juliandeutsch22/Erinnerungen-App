@@ -23,6 +23,7 @@ import { MicButton } from '@/components/MicButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
+import { rollenKlapptZu } from '@/lib/tastatur';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
@@ -686,7 +687,7 @@ function ChatInhalt() {
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...rollenKlapptZu}
           // Schrumpft die Fläche (Tastatur, wachsende Eingabezeile), ans Ende
           // nachziehen — nichts darf hinter der Tastatur liegen bleiben.
           onLayout={(e) => {

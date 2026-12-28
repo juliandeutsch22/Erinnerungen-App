@@ -5,10 +5,9 @@
 // „aktiv" und haben unter einem Symbol nichts verloren (siehe unten).
 // Darüber die Smart-Ansichten Geplant / Alle (Fahrplan §3.3).
 import { useRouter } from 'expo-router';
-import { CalendarClock, CalendarDays, ChevronRight, Filter as FilterIcon, Layers, PauseCircle, Plus, SlidersHorizontal, UserRound, Users } from 'lucide-react-native';
+import { CalendarClock, CalendarDays, ChevronRight, Filter as FilterIcon, Layers, PauseCircle, Plus, SlidersHorizontal, Trash2, UserRound, Users } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
-import ReanimatedSwipeable, { SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { Glass } from '@/components/Glass';
@@ -24,7 +23,7 @@ import { Reveal } from '@/components/Reveal';
 import { QuickAdd } from '@/components/QuickAdd';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
-import { SwipeActionSlide } from '@/components/SwipeActionSlide';
+import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
 import {
   useDeleteListForever,
@@ -422,23 +421,17 @@ function TrashRow({
   onRestore: () => void;
   onDeleteForever: () => void;
 }) {
-  const colors = useColors();
-  const swipeRef = useRef<SwipeableMethods>(null);
   return (
-    <ReanimatedSwipeable
-      ref={swipeRef}
-      friction={2}
-      rightThreshold={56}
-      overshootRight={false}
-      renderRightActions={(_progress, translation) => (
-        <SwipeActionSlide side="right" width={130} translation={translation} color={colors.neutral}>
-          <Type variant="label" tone="auf">Endgültig löschen</Type>
-        </SwipeActionSlide>
-      )}
-      onSwipeableWillOpen={() => {
-        swipeRef.current?.close();
-        hapticSelect();
-        onDeleteForever();
+    <Wischzeile
+      nachLinks={{
+        label: 'Endgültig',
+        Icon: Trash2,
+        gefahr: true,
+        entfernt: true,
+        onAktion: () => {
+          hapticSelect();
+          onDeleteForever();
+        },
       }}
     >
       <PressableScale
@@ -453,6 +446,6 @@ function TrashRow({
         <Type variant="body" tone="text2" numberOfLines={1}>{title}</Type>
         <Type variant="caption" tone="text3" tabular>{sub}</Type>
       </PressableScale>
-    </ReanimatedSwipeable>
+    </Wischzeile>
   );
 }

@@ -18,6 +18,7 @@ import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { MicButton } from '@/components/MicButton';
 import { PressableScale } from '@/components/PressableScale';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
+import { rollenKlapptZu } from '@/lib/tastatur';
 import { betrifftSchluessel } from '@/lib/schluessel';
 import { LoadingState } from '@/components/StateView';
 import { LIST_COLORS } from '@/components/listMeta';
@@ -309,7 +310,7 @@ export default function BraindumpScreen() {
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...rollenKlapptZu}
           alwaysBounceVertical
           contentContainerStyle={{ padding: Spacing.md, paddingBottom: insets.bottom + Spacing.xl, gap: Spacing.md }}
         >

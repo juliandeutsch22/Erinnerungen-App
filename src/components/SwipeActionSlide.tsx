@@ -1,53 +1,53 @@
-// SwipeActionSlide.tsx — Aktions-Inhalt einer Swipe-Zeile, der mit der Geste
-// hereingleitet und per overflow:hidden auf den aufgedeckten Streifen
-// geclippt wird. Dadurch liegt die Beschriftung NIE unter dem (transparenten)
-// Zeileninhalt — keine Deckflächen nötig (iOS-Muster: Aktion klebt an der
-// Zeilenkante). Für renderLeftActions/renderRightActions von ReanimatedSwipeable.
+// SwipeActionSlide.tsx — die Aktionsfläche der Wischzeile am iPhone. Sie klebt an
+// der Zeilenkante und gleitet mit ihr herein, liegt also nie unter dem Inhalt.
+// Ruhe und „gilt beim Loslassen" sind zwei Schichten, die ineinander blenden:
+// die Farbe eines Symbols lässt sich im UI-Thread nicht umfärben.
 import React from 'react';
-import { View } from 'react-native';
-import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
+import { StyleSheet, View } from 'react-native';
+import Animated, { interpolate, type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 
-import { Spacing } from '@/theme/theme.tokens';
+import { Type } from '@/components/Type';
+import type { WischAktion } from '@/components/wischTypen';
+import { useColors } from '@/theme/ThemeProvider';
+import { R } from '@/theme/theme.tokens';
+
+const BREITE = 112;
+const FUGE = 10;
 
 export function SwipeActionSlide({
   side,
-  width,
+  aktion,
+  schwelle,
   translation,
-  color,
-  children,
 }: {
   /** 'left' = linke Aktion (Wisch nach rechts), 'right' = rechte (Wisch nach links). */
   side: 'left' | 'right';
-  /** Breite des Aktions-Streifens (bestimmt auch den Öffnungsweg). */
-  width: number;
-  /** translation der Swipeable-Zeile (SharedValue aus render*Actions). */
+  aktion: WischAktion;
+  schwelle: number;
+  /** Weg der Zeile (SharedValue aus render*Actions). */
   translation: SharedValue<number>;
-  /** Vollflächiger Farb-Block (Apple-Muster: Aktion als farbige Fläche). */
-  color: string;
-  children: React.ReactNode;
 }) {
-  // Der Block startet außerhalb des Streifens und gleitet synchron zur Zeile
-  // herein — er klebt an der Zeilenkante und liegt nie unter deren Inhalt:
-  // links: von -width → 0 (translation 0 → +width); rechts: von +width → 0.
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: side === 'left' ? -width + translation.value : width + translation.value }],
+  const colors = useColors();
+  const { Icon, label, gefahr } = aktion;
+  const gleiten = useAnimatedStyle(() => ({
+    transform: [{ translateX: side === 'left' ? -BREITE + translation.value : BREITE + translation.value }],
+  }));
+  const scharf = useAnimatedStyle(() => ({
+    opacity: interpolate(Math.abs(translation.value), [schwelle - 10, schwelle], [0, 1], 'clamp'),
   }));
 
+  const schicht = (grund: string, ton: 'danger' | 'teal' | 'auf') => (
+    <View style={[StyleSheet.absoluteFill, { borderRadius: R.md, backgroundColor: grund, alignItems: 'center', justifyContent: 'center', gap: 2 }]}>
+      <Icon size={18} color={colors[ton]} strokeWidth={2} />
+      <Type variant="caption" tone={ton} numberOfLines={1}>{label}</Type>
+    </View>
+  );
+
   return (
-    <View style={{ width, overflow: 'hidden' }}>
-      <Animated.View
-        style={[
-          {
-            flex: 1,
-            backgroundColor: color,
-            justifyContent: 'center',
-            alignItems: 'center',
-            paddingHorizontal: Spacing.sm,
-          },
-          style,
-        ]}
-      >
-        {children}
+    <View style={{ width: BREITE, overflow: 'hidden' }}>
+      <Animated.View style={[{ flex: 1, marginVertical: 2, [side === 'left' ? 'marginRight' : 'marginLeft']: FUGE }, gleiten]}>
+        {schicht(colors.auswahl, gefahr ? 'danger' : 'teal')}
+        <Animated.View style={[StyleSheet.absoluteFill, scharf]}>{schicht(colors.fill, 'auf')}</Animated.View>
       </Animated.View>
     </View>
   );

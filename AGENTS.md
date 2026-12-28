@@ -44,8 +44,10 @@ Kuppel-Blau und Oliv, Cormorant) ist abgelöst. Das neue Design gilt für iPhone
 - **Breiten:** bis 759 px schwebende Fußinsel, ab 760 px dunkle Seitenleiste
   (`useBreit()`). Abstände unten immer über `useFussraum()`.
 - **Bewegung:** zurückhaltend (Reveal/PressableScale/PopIn), „Bewegung
-  reduzieren“ gilt überall. Swipe-Aktionen als volle Farbblöcke
-  (`SwipeActionSlide`), Beschriftung weiß.
+  reduzieren“ gilt überall. Wischen an Zeilen immer über
+  `Wischzeile`: folgt dem Finger eins zu eins, Fläche `auswahl`, gefüllt (`fill`,
+  Schrift `auf`) erst, wenn die Aktion beim Loslassen gilt. Fenster immer über
+  `BottomSheet` oder `Vollbild`.
 - **Sprache:** UI-Texte deutsch, ruhig, ohne Ausrufezeichen-Duktus;
   Feature-Namen bleiben (Abendbetrachtung, Braindump).
   **Personen heißen „Person", nie „Mensch"** (seit v1.76.0 durchgängig

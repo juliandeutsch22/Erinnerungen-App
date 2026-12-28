@@ -25,6 +25,7 @@ import { useNotes, useUpdateNote } from '@/data/noteQueries';
 import { useSettings } from '@/theme/settings.store';
 import { usePeople } from '@/data/personQueries';
 import { useCreateTask, useLists, useTasks } from '@/data/queries';
+import { rollenKlapptZu } from '@/lib/tastatur';
 import { addDays } from '@/lib/dates';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { getNoteRepository } from '@/data/index';
@@ -493,7 +494,7 @@ function NotizEditor() {
             // 'on-drag' statt 'interactive': das halb-offene Ziehen ließ das
             // Feld fokussiert → iOS holte die Tastatur zurück und sprang zum
             // Cursor ans Notiz-Ende (Refokus-Schleife bei langen Notizen).
-            keyboardDismissMode="on-drag"
+            {...rollenKlapptZu}
             // Immer scroll-/bouncefähig — sonst greift der Wisch-Dismiss
             // bei kurzen Notizen nie (nichts zu scrollen = keine Geste).
             alwaysBounceVertical
