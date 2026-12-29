@@ -52,6 +52,9 @@ Kuppel-Blau und Oliv, Cormorant) ist abgelöst. Das neue Design gilt für iPhone
   Schrift `auf`) erst, wenn die Aktion beim Loslassen gilt. Fenster immer über
   `BottomSheet` oder `Vollbild`. Was an eine neue Stelle rückt, über `Gleitet`.
   Federn schwingen nie über. Felder rückt im Browser nur `tastatur.web.ts` ins Bild.
+- **Lange Listen** kommen über `useNachschub` und `<Nachschub>`, nie alles auf einmal.
+  Rückrufe an `TaskRow` hängen nur an `task`. Eine Fläche zum Schreiben bekommt
+  `schreibRoller`: dort bleibt die Tastatur beim Rollen offen.
 - **Verknüpfungen** führen beim Antippen ans Ziel, gelöst wird nur über das ✕
   (`Verweise`); Termine immer über `terminWeg()`. Was man löscht, löst oder
   verwirft, bietet „Rückgängig“ an.

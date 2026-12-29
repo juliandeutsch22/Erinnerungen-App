@@ -2,12 +2,13 @@
 // auf Wunsch zum Auswählen. Dieselbe Liste im Tab, in jedem Ordner und beim Tag.
 import { useRouter } from 'expo-router';
 import { CheckCheck, Folder, FolderInput, Images, Link2, ListChecks, Pin, Share2, Trash2, X } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { Glass } from '@/components/Glass';
 import { Kaestchen } from '@/components/Kaestchen';
+import { Nachschub } from '@/components/Nachschub';
 import { NoteLinkSheet } from '@/components/NoteLinkSheet';
 import { VerschiebenSheet } from '@/components/notiz/OrdnerWahl';
 import { PressableScale } from '@/components/PressableScale';
@@ -27,6 +28,7 @@ import type { Note } from '@/data/types';
 import { formatDueDate, toDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { checklistProgress, notePreview, noteTitle } from '@/lib/noteLogic';
+import { aufteilen, useNachschub } from '@/lib/nachschub';
 import { klartext } from '@/lib/notizForm';
 import { gruppiert, notizZuAnhang, type NotizSort } from '@/lib/ordnerLogic';
 import { shareText } from '@/lib/share';
@@ -44,11 +46,10 @@ import { R, Spacing, T } from '@/theme/theme.tokens';
 export function useNeueNotiz() {
   const router = useRouter();
   const createNote = useCreateNote();
-  const text = useZeileDraft((s) => s.text);
   const leeren = useZeileDraft((s) => s.leeren);
   return ({ body = '', pinned, ...ort }: { body?: string; folderId?: string | null; listId?: string | null; personId?: string | null; pinned?: boolean } = {}) => {
     hapticSuccess();
-    const anfang = text.trim();
+    const anfang = useZeileDraft.getState().text.trim();
     createNote.mutate(
       { ...ort, pinned, body: anfang ? anfang + body : body },
       { onSuccess: (n) => router.push(`/notiz/${n.id}`) },
@@ -81,7 +82,12 @@ export function NotizListe({
   const mitAnhang = useMitAnhang();
   const [menue, setMenue] = useState<Note | null>(null);
 
-  const gruppen = useMemo(() => gruppiert(notes, ansicht, today), [notes, ansicht, today]);
+  const alle = useMemo(() => gruppiert(notes, ansicht, today), [notes, ansicht, today]);
+  const { zahl, mehr } = useNachschub(notes.length);
+  const gruppen = useMemo(() => {
+    const teile = aufteilen(zahl, ...alle.map((g) => g.notes));
+    return alle.map((g, i) => ({ ...g, notes: teile[i] })).filter((g) => g.notes.length > 0);
+  }, [alle, zahl]);
   const farbe = useMemo(() => new Map((lists ?? []).map((l) => [l.id, ton(l.color)])), [lists, ton]);
   const ordner = useMemo(() => new Map((folders ?? []).map((f) => [f.id, f.name])), [folders]);
   const bild = useMemo(() => {
@@ -100,6 +106,18 @@ export function NotizListe({
     if (!neu.delete(n.id)) neu.add(n.id);
     onAuswahl?.(neu);
   };
+  // Immer dieselben zwei Rückrufe, dann zeichnet sich nur neu, was sich änderte.
+  const halte = (n: Note) => {
+    if (auswahl) return;
+    hapticSelect();
+    setMenue(n);
+  };
+  const jetzt = useRef({ tippe, halte });
+  useLayoutEffect(() => {
+    jetzt.current = { tippe, halte };
+  });
+  const onPress = useCallback((n: Note) => jetzt.current.tippe(n), []);
+  const onLongPress = useCallback((n: Note) => jetzt.current.halte(n), []);
   const bauteil = (n: Note) => ({
     note: n,
     datum: formatDueDate(toDateStr(new Date(ansicht.sort === 'erstellt' ? n.createdAt : n.updatedAt)), today),
@@ -108,12 +126,8 @@ export function NotizListe({
     bild: bild.get(n.id),
     anhang: mitAnhang.has(n.id),
     gewaehlt: auswahl ? auswahl.has(n.id) : null,
-    onPress: () => tippe(n),
-    onLongPress: () => {
-      if (auswahl) return;
-      hapticSelect();
-      setMenue(n);
-    },
+    onPress,
+    onLongPress,
   });
 
   return (
@@ -147,6 +161,7 @@ export function NotizListe({
           )}
         </Zeile>
       ))}
+      <Nachschub mehr={mehr} />
       {menue && <NotizMenue note={menue} onClose={() => setMenue(null)} onAuswaehlen={onAuswahl && (() => onAuswahl(new Set([menue.id])))} />}
     </>
   );
@@ -161,8 +176,8 @@ type Bauteil = {
   anhang: boolean;
   /** null: es wird gerade nichts ausgewählt. */
   gewaehlt: boolean | null;
-  onPress: () => void;
-  onLongPress: () => void;
+  onPress: (n: Note) => void;
+  onLongPress: (n: Note) => void;
 };
 
 /** Checklisten-Stand, Anhang, Ordner, Datum. */
@@ -194,14 +209,14 @@ const sagt = (n: Note, gewaehlt: boolean | null) => `Notiz „${noteTitle(n.body
 
 /** Wisch nach rechts heftet an, nach links legt in den Papierkorb. Der Punkt vor
  *  dem Titel ist die Farbe der Liste. */
-function NotizZeile({ note, farbe, bild, gewaehlt, onPress, onLongPress, ...stand }: Bauteil) {
+const NotizZeile = memo(function NotizZeile({ note, farbe, bild, gewaehlt, onPress, onLongPress, ...stand }: Bauteil) {
   const aendern = useNotizenAendern();
   const zeile = (
     <PressableScale
       accessibilityLabel={sagt(note, gewaehlt)}
       accessibilityState={{ selected: gewaehlt === true }}
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onPress(note)}
+      onLongPress={() => onLongPress(note)}
       pressedScale={0.99}
       style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm }}
     >
@@ -245,18 +260,18 @@ function NotizZeile({ note, farbe, bild, gewaehlt, onPress, onLongPress, ...stan
       {zeile}
     </Wischzeile>
   );
-}
+});
 
 /** In der Galerie: der Anfang des Texts wie auf einem kleinen Blatt. */
-function NotizKarte({ note, farbe, bild, gewaehlt, onPress, onLongPress, ...stand }: Bauteil) {
+const NotizKarte = memo(function NotizKarte({ note, farbe, bild, gewaehlt, onPress, onLongPress, ...stand }: Bauteil) {
   const colors = useColors();
   const text = klartext(note.body).split('\n').filter((z) => z.trim()).slice(1, 9).join('\n');
   return (
     <PressableScale
       accessibilityLabel={sagt(note, gewaehlt)}
       accessibilityState={{ selected: gewaehlt === true }}
-      onPress={onPress}
-      onLongPress={onLongPress}
+      onPress={() => onPress(note)}
+      onLongPress={() => onLongPress(note)}
       style={{
         height: 168,
         borderRadius: R.md,
@@ -285,7 +300,7 @@ function NotizKarte({ note, farbe, bild, gewaehlt, onPress, onLongPress, ...stan
       </View>
     </PressableScale>
   );
-}
+});
 
 /** Langes Drücken auf eine Notiz. */
 function NotizMenue({ note, onClose, onAuswaehlen }: { note: Note; onClose: () => void; onAuswaehlen?: () => void }) {

@@ -36,10 +36,19 @@ export function mitStand(notes: Note[], tasks: Task[]): Note[] {
   return out;
 }
 
+export const notesQuery = { queryKey: notesKey, queryFn: (): Promise<Note[]> => getNoteRepository().getAll() };
+
 export function useNotes() {
-  const q = useQuery<Note[]>({ queryKey: notesKey, queryFn: () => getNoteRepository().getAll() });
+  const q = useQuery(notesQuery);
   const { data: tasks } = useTasks();
-  return { data: q.data && tasks ? mitStand(q.data, tasks) : q.data, isLoading: q.isLoading, isFetching: q.isFetching };
+  return {
+    data: q.data && tasks ? mitStand(q.data, tasks) : q.data,
+    isLoading: q.isLoading,
+    // Erst beim Lesen: wer es nicht braucht, zeichnet nicht bei jedem Nachsehen neu.
+    get isFetching() {
+      return q.isFetching;
+    },
+  };
 }
 
 function useInvalidateNotes() {

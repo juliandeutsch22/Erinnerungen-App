@@ -4,6 +4,7 @@
 //  · Kommt eine Zeile dazu, öffnet sich ihre Höhe. Nur in einem Abschnitt, der
 //    schon steht (`data-bereit`: Reveal.web.tsx, BottomSheet.web.tsx) — beim
 //    Laden wächst nichts.
+//    Ebenso wenig, was beim Rollen nachkommt (lib/nachschub).
 //  · Geht eine, nimmt React sie sofort heraus. An ihrer Stelle bleibt ein Abbild,
 //    das zugeht. Laufende Bewegungen (der Haken) laufen darin weiter.
 //  · Geht oder kommt ein ganzer Abschnitt, bewegt sich nur er, nicht jede Zeile
@@ -14,6 +15,7 @@ import { View } from 'react-native';
 import type { ZeileProps } from '@/components/Zeile';
 import { blattGehtMit } from '@/lib/blatthoehe';
 import { istReduziert, KURVE } from '@/lib/gleiten';
+import { kommtNach } from '@/lib/nachschub';
 
 const AUF_MS = 260;
 const ZU_MS = 220;
@@ -30,6 +32,9 @@ function zuViele(): boolean {
   imSchwung += 1;
   return imSchwung > HOECHSTENS;
 }
+
+/** In einem Bereich, der gerade nicht vorn ist, sieht niemand zu. */
+const zuSehen = (el: HTMLElement) => el.checkVisibility?.({ visibilityProperty: true }) ?? true;
 
 /** Der Abstand, den ein `gap` des Elternteils beim Verschwinden mitnähme. */
 const fuge = (el: HTMLElement) => parseFloat(getComputedStyle(el.parentElement!).rowGap) || 0;
@@ -107,13 +112,13 @@ function Bewegt({ children, haelt = 0, immer = false, klapp = false }: ZeileProp
     // Abschnitt selbst gerade erst da und bewegt sich als Ganzes.
     const neuMitOben = !!oben && oben.dataset.da === undefined;
     const darf = () => immer || abschnitt?.dataset.bereit !== undefined;
-    if (darf() && !neuMitOben && !istReduziert() && !zuViele()) gehtAuf(el, klapp);
+    if (darf() && !kommtNach() && !neuMitOben && !istReduziert() && zuSehen(el) && !zuViele()) gehtAuf(el, klapp);
     el.dataset.da = '';
     return () => {
       // Eltern räumen vor ihren Kindern auf: geht oben etwas, geht das hier mit.
       const mitOben = el.parentElement?.closest('[data-geht]');
       el.dataset.geht = '';
-      if (mitOben || !el.isConnected || istReduziert()) return;
+      if (mitOben || !el.isConnected || istReduziert() || !zuSehen(el)) return;
       // Auch wenn der ganze Abschnitt geht, soll ein frischer Haken zu sehen sein.
       const laenger = Math.max(halt.current, ...[...el.querySelectorAll<HTMLElement>('[data-haelt]')].map((z) => Number(z.dataset.haelt)));
       if ((laenger > 0 || darf()) && !zuViele()) gehtZu(el, laenger, klapp);

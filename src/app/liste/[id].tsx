@@ -10,6 +10,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { GlassPanel } from '@/components/GlassPanel';
 import { ListEditorSheet } from '@/components/ListEditorSheet';
+import { Nachschub } from '@/components/Nachschub';
 import { listIcon } from '@/components/listMeta';
 import { PressableScale } from '@/components/PressableScale';
 import { ProgressLine } from '@/components/ProgressLine';
@@ -30,6 +31,7 @@ import { useCompleteList, useCompleteTask, useLists, useReopenList, useReopenTas
 import type { Task } from '@/data/types';
 import { groupPlanned, isOpen, kuerzeErledigte, listProgress, listenGruppe, listenReihenfolge, projectDeadlineLabel, projectState, recentlyCompleted } from '@/lib/taskLogic';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { aufteilen, useNachschub } from '@/lib/nachschub';
 import { shareText } from '@/lib/share';
 import { listToShareText } from '@/lib/shareText';
 import { useColors } from '@/theme/ThemeProvider';
@@ -78,11 +80,10 @@ function ListenInhalt() {
   const [editorTask, setEditorTask] = useState<Task | null | undefined>(undefined);
 
   // „Neue Aufgabe" erbt, was in der EINEN Zeile steht (siehe „Heute").
-  const zeileText = useZeileDraft((s) => s.text);
   const zeileLeeren = useZeileDraft((s) => s.leeren);
   const [neuTitel, setNeuTitel] = useState('');
   const oeffneAufgabe = () => {
-    setNeuTitel(zeileText.trim());
+    setNeuTitel(useZeileDraft.getState().text.trim());
     setEditorTask(null);
   };
   const [rescheduleTask, setRescheduleTask] = useState<Task | null>(null);
@@ -136,7 +137,13 @@ function ListenInhalt() {
   // Ruht das Projekt (abgeschlossen oder alles erledigt), mahnt nichts mehr.
   const deadlineOverdue =
     !!list?.deadline && list.deadline < today && projectState(list, progress) === 'laeuft';
-  const plannedGroups = useMemo(() => (id === 'geplant' ? groupPlanned(open, today) : []), [id, open, today]);
+  const { zahl, mehr } = useNachschub(open.length);
+  const plannedGroups = useMemo(() => {
+    if (id !== 'geplant') return [];
+    const alle = groupPlanned(open, today);
+    const teile = aufteilen(zahl, ...alle.map((g) => g.tasks));
+    return alle.map((g, i) => ({ ...g, tasks: teile[i] })).filter((g) => g.tasks.length > 0);
+  }, [id, open, today, zahl]);
 
   const title = id === 'geplant' ? 'Geplant' : id === 'alle' ? 'Alle' : (list?.name ?? (lists ? 'Liste' : '\u00A0'));
 
@@ -258,8 +265,9 @@ function ListenInhalt() {
               </Zeile>
             ))
           ) : (
-            <View>{open.map((t) => renderRow(t, isSmartView))}</View>
+            <View>{open.slice(0, zahl).map((t) => renderRow(t, isSmartView))}</View>
           )}
+          <Nachschub mehr={mehr} />
 
           {/* Spaeter: schlummernde Aufgaben. Sie sind nicht weg, sie sind nur
               noch nicht dran — deshalb sichtbar, aber eingeklappt und leise. */}

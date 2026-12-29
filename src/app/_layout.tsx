@@ -19,6 +19,7 @@ import { KontoTor } from '@/components/KontoTor';
 import { Seitenfahrt } from '@/components/Seitenfahrt';
 import { Seitenleiste } from '@/components/Seitenleiste';
 import { UndoBar } from '@/components/UndoBar';
+import { AufgabenBezug } from '@/data/aufgabenBezug';
 import { setOnTasksChanged } from '@/data/queries';
 import { setModelPersister } from '@/lib/gemini';
 import { isAutoBackupDue, runAutoBackup } from '@/lib/autoBackup';
@@ -121,10 +122,12 @@ function RootStack() {
         <View style={{ flex: 1, flexDirection: 'row' }}>
           {breit && <Seitenleiste />}
           <View style={[{ flex: 1 }, webAbschneiden]}>
-            <Stack
-              screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
-              screenLayout={({ route, children }) => <Seitenfahrt name={route.name}>{children}</Seitenfahrt>}
-            />
+            <AufgabenBezug>
+              <Stack
+                screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
+                screenLayout={({ route, children }) => <Seitenfahrt name={route.name}>{children}</Seitenfahrt>}
+              />
+            </AufgabenBezug>
             {/* Über allen Bildschirmen, damit ein Schritt zurück auch dann noch
                 angeboten wird, wenn man nach dem Abhaken weitergegangen ist. */}
             <UndoBar />

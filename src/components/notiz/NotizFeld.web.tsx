@@ -95,6 +95,8 @@ function rolleZu(view: EditorView, pos: number): void {
   if (r && ziel) r.scrollTop += ziel.getBoundingClientRect().top - r.getBoundingClientRect().top - r.clientHeight / 4;
 }
 
+/** Wie `scroll-padding` in public/index.html: dort hält Safari sich selbst daran. */
+const LUFT = { top: 32, right: 0, bottom: 40, left: 0 };
 const MAC = /Mac|iP(hone|ad|od)/.test(typeof navigator === 'undefined' ? '' : navigator.platform);
 
 export function NotizFeld(props: NotizFeldProps) {
@@ -197,6 +199,9 @@ export function NotizFeld(props: NotizFeldProps) {
 
     const view = new EditorView(halter.current!, {
       state,
+      // Die Schreibstelle klebt nie am Rand: eine Zeile bleibt davor und dahinter frei.
+      scrollMargin: LUFT,
+      scrollThreshold: LUFT,
       attributes: { class: 'nf', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notiztext', autocapitalize: 'sentences', spellcheck: 'true' },
       nodeViews: {
         punkt: (n, v, pos) => new PunktSicht(n, v, pos, (id) => p.current.onAufgabe(id)),

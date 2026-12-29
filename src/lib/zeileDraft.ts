@@ -9,6 +9,9 @@
 // kommt dazu, was VOR dem Abschicken im Feld steht: Text, abgewählte Chips,
 // angehängte Bilder und ein etwaiges Überstimmen der Weiche.
 //
+// Eine Seite liest den Text erst, wenn sie ihn braucht (`getState()`): hinge sie
+// daran, zeichnete jeder Buchstabe die ganze Seite neu.
+//
 // Bewusst NICHT persistiert: ein halber Satz von vorgestern beim App-Start wäre
 // Müll, kein Entwurf. Der Zustand lebt, solange die App lebt.
 import { create } from 'zustand';

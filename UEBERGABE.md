@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.94.0 (Build 139)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.95.0 (Build 140)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2553,6 +2553,26 @@ Segment, Kaestchen, Lot, Seitenleiste.
       Zeichnen, Scannen, Aufnehmen (dafür gibt es die Geräte-Apps; Bilder lassen sich
       anhängen). Fotos stehen am Ende der Notiz, damit der Text reiner Text bleibt.
       Safari und echte Gemini-Antworten nicht geprüft.
+
+100. **Rollen beim Schreiben, und die App reagiert schneller** (v1.95.0). Feedback des
+    Nutzers vom 29.12.2026: Rollen in der Notiz während des Schreibens hakt, die App
+    wirkt „sperrig“.
+    · **Rollen:** Safari verschiebt bei offener Tastatur die ganze Seite, sobald unter dem
+      Finger nichts mehr rollt; Stoa setzte sie sofort zurück, mitten in der Bewegung.
+      `tastatur.web.ts` lässt das Verschieben nicht mehr zu (`halteSeite`) und rückt
+      nie unter dem Finger zurecht. In der Notiz bleibt die Tastatur beim Rollen
+      offen (`schreibRoller`), zu geht sie über „Fertig“; der Cursor behält Luft zum Rand.
+    · **Lange Listen** kommen stückweise: `useNachschub` + `<Nachschub>` (Heute, Notizen,
+      Listen, Filter, Tag, Suche). Im Browser beim Hinrollen, am iPhone gleich danach.
+    · **`TaskRow` ist `memo`** und vergleicht Rückrufe nicht: sie dürfen nur an `task` und
+      `highlight` hängen. Notiz und Person kommen aus `aufgabenBezug.tsx`.
+    · **Ruhende Bereiche** (`Reiterblatt.web.tsx`) werden weder gemessen noch gemalt.
+      Browser-Proben müssen deshalb nach Sichtbarem suchen (`filter({ visible: true })`).
+    · **Entwurf der Zeile** liest eine Seite erst beim Öffnen (`getState()`), die Suche
+      zeichnet Treffer nachrangig (`useDeferredValue`).
+    · **Gemessen** (Chromium, 4× gedrosselt, 300 Aufgaben, 200 Notizen, ms bis zur
+      Antwort): Notizen öffnen 1648 → 512, Heute 496 → 136, Abhaken 512 → 136, je
+      Buchstabe in der Suche 1056 → 48 bis 152. Safari nicht geprüft.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

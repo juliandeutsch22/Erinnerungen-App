@@ -9,6 +9,7 @@ import { View } from 'react-native';
 import { Chip } from '@/components/Chip';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassPanel } from '@/components/GlassPanel';
+import { Nachschub } from '@/components/Nachschub';
 import { PressableScale } from '@/components/PressableScale';
 import { RescheduleSheet } from '@/components/RescheduleSheet';
 import { Reveal } from '@/components/Reveal';
@@ -24,6 +25,7 @@ import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queri
 import type { Task } from '@/data/types';
 import { newId } from '@/data/types';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { useNachschub } from '@/lib/nachschub';
 import { filterGrund, applyFilter, type FilterRange, tagCounts } from '@/lib/taskFilters';
 import { webNoOutline } from '@/theme/layout';
 import { useSettings } from '@/theme/settings.store';
@@ -92,6 +94,7 @@ export default function FilterScreen() {
   // jedem Rendern ein neues Objekt und die Abhaengigkeit unten wertlos.
   const criteria = useMemo(() => ({ tags, flagged, range, includeCompleted }), [tags, flagged, range, includeCompleted]);
   const results = useMemo(() => applyFilter(tasks ?? [], criteria, today), [tasks, criteria, today]);
+  const { zahl, mehr } = useNachschub(results.length);
   const allTags = useMemo(() => tagCounts(tasks ?? []), [tasks]);
   const listById = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l])), [lists]);
 
@@ -270,7 +273,7 @@ export default function FilterScreen() {
             <EmptyState title="Keine Treffer" body={leerText(filterGrund(tasks ?? [], criteria, today))} />
           ) : (
             <View>
-              {results.map((t) => (
+              {results.slice(0, zahl).map((t) => (
                 <TaskRow
                   key={t.id}
                   task={t}
@@ -282,6 +285,7 @@ export default function FilterScreen() {
                   onLongPress={() => setQuickTask(t)}
                 />
               ))}
+              <Nachschub mehr={mehr} />
             </View>
           )}
         </GlassPanel>

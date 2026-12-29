@@ -13,6 +13,7 @@ import { NeuKnopf } from '@/components/NeuKnopf';
 import { useZeileDraft } from '@/lib/zeileDraft';
 import { EventRow } from '@/components/EventRow';
 import { GlassPanel } from '@/components/GlassPanel';
+import { Nachschub } from '@/components/Nachschub';
 import { JournalCard } from '@/components/JournalCard';
 import { keyboardDoneProps } from '@/components/KeyboardDone';
 import { PressableScale } from '@/components/PressableScale';
@@ -49,6 +50,7 @@ import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/li
 import { anTerminen, groupToday, groupUpcomingDays, isOpen } from '@/lib/taskLogic';
 import { dictationAvailable } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { useNachschub } from '@/lib/nachschub';
 import { useFeiertag } from '@/lib/useFeiertag';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
@@ -112,11 +114,10 @@ export default function HeuteScreen() {
   // beiden Wege standen als Konkurrenten nebeneinander. Geleert wird die
   // Zeile erst, wenn der Editor wirklich etwas angelegt hat — wer abbricht,
   // findet seinen Entwurf unten wieder.
-  const zeileText = useZeileDraft((s) => s.text);
   const zeileLeeren = useZeileDraft((s) => s.leeren);
   const [neuTitel, setNeuTitel] = useState('');
   const oeffneAufgabe = () => {
-    setNeuTitel(zeileText.trim());
+    setNeuTitel(useZeileDraft.getState().text.trim());
     setEditorTask(null);
   };
   const [intentionDraft, setIntentionDraft] = useState('');
@@ -270,6 +271,8 @@ export default function HeuteScreen() {
 
   // Sektionen des Tages als Liste — dazwischen Seams. Reihenfolge: überfällig →
   // Tagesplan (Termine + Aufgaben chronologisch) → ohne Uhrzeit → erledigt.
+  const ueberfaellige = useNachschub(groups.overdue.length);
+  const ohneZeit = useNachschub(groups.untimed.length);
   const hasOverdue = groups.overdue.length > 0;
   const hasPlan = timeline.length > 0 || allDayEvents.length > 0;
   const hasUntimed = groups.untimed.length > 0;
@@ -297,7 +300,8 @@ export default function HeuteScreen() {
             <Type variant="label" tone="teal">Auf heute</Type>
           </PressableScale>
         </View>
-        <View style={{ marginTop: Spacing.xs }}>{renderRows(groups.overdue)}</View>
+        <View style={{ marginTop: Spacing.xs }}>{renderRows(groups.overdue.slice(0, ueberfaellige.zahl))}</View>
+        <Nachschub mehr={ueberfaellige.mehr} />
       </View>
       ),
     });
@@ -369,7 +373,8 @@ export default function HeuteScreen() {
         {/* „Tagsüber" nur, wenn es auch einen Abend gibt — sonst wäre die
             Unterscheidung eine Behauptung ohne Gegenstück. */}
         <Type variant="eyebrow" tone="text3">{hasEvening ? 'Tagsüber' : 'Ohne Uhrzeit'}</Type>
-        <View style={{ marginTop: Spacing.xs }}>{renderRows(groups.untimed)}</View>
+        <View style={{ marginTop: Spacing.xs }}>{renderRows(groups.untimed.slice(0, ohneZeit.zahl))}</View>
+        <Nachschub mehr={ohneZeit.mehr} />
       </View>
       ),
     });

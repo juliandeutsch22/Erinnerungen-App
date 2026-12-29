@@ -2,11 +2,13 @@ import { Tabs } from 'expo-router';
 import React from 'react';
 
 import { GlassTabBar } from '@/components/GlassTabBar';
+import { Reiterblatt } from '@/components/Reiterblatt';
 
 export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{ headerShown: false }}
+      screenLayout={({ children }) => <Reiterblatt>{children}</Reiterblatt>}
       tabBar={(props) => <GlassTabBar {...props} />}
     >
       <Tabs.Screen name="heute" options={{ title: 'Heute' }} />

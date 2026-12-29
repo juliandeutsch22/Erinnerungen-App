@@ -3,7 +3,7 @@
 // Überfällig steht als roter Text da, nie als Fläche.
 import { useRouter } from 'expo-router';
 import { CalendarClock, Check, Flag, Link2, ListChecks, NotebookPen, PauseCircle, Repeat, UserRound } from 'lucide-react-native';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { Highlighted } from '@/components/Highlighted';
@@ -13,8 +13,7 @@ import { TaskCheck } from '@/components/TaskCheck';
 import { useStrich } from '@/components/DurchStrich';
 import { Zeile } from '@/components/Zeile';
 import { Type } from '@/components/Type';
-import { useNotes } from '@/data/noteQueries';
-import { usePeople } from '@/data/personQueries';
+import { useAufgabenBezug } from '@/data/aufgabenBezug';
 import type { List, Task } from '@/data/types';
 import { formatDueDate } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
@@ -26,18 +25,7 @@ import { R, Spacing } from '@/theme/theme.tokens';
 /** So lange steht eine abgehakte Zeile noch da, bevor sie weitergeht (Browser). */
 const HAKEN_MS = 300;
 
-export function TaskRow({
-  task,
-  today,
-  list,
-  showDue = true,
-  showEventLink = true,
-  highlight,
-  onToggle: speichere,
-  onPress,
-  onReschedule,
-  onLongPress,
-}: {
+type Props = {
   task: Task;
   today: string;
   /** Liste anzeigen (in Smart-Ansichten); in der Listen-Detailansicht weglassen. */
@@ -53,7 +41,30 @@ export function TaskRow({
   onReschedule?: () => void;
   /** Langes Drücken (Schnellmenü). */
   onLongPress?: () => void;
-}) {
+};
+
+/** Gezeichnet wird nur, was sich geändert hat: wer eine Aufgabe abhakt, soll nicht
+ *  auf die 200 anderen warten. Die Rückrufe zählen dabei nicht mit — sie dürfen
+ *  deshalb nur an `task` und `highlight` hängen, an nichts sonst. */
+function gleich(a: Props, b: Props): boolean {
+  return (
+    a.task === b.task && a.today === b.today && a.list === b.list && a.showDue === b.showDue &&
+    a.showEventLink === b.showEventLink && a.highlight === b.highlight && !a.onReschedule === !b.onReschedule && !a.onLongPress === !b.onLongPress
+  );
+}
+
+export const TaskRow = memo(function TaskRow({
+  task,
+  today,
+  list,
+  showDue = true,
+  showEventLink = true,
+  highlight,
+  onToggle: speichere,
+  onPress,
+  onReschedule,
+  onLongPress,
+}: Props) {
   const colors = useColors();
   const router = useRouter();
   const strich = useStrich();
@@ -78,18 +89,14 @@ export function TaskRow({
     speichere(next);
   };
   // Verknüpfte Notiz? Kleiner Glyph in der Titelzeile (analog zum Termin-Link).
-  const { data: notes } = useNotes();
-  const hasNote = useMemo(() => (notes ?? []).some((n) => n.taskId === task.id && n.deletedAt === null), [notes, task.id]);
+  const { mitNotiz, personen } = useAufgabenBezug();
+  const hasNote = mitNotiz.has(task.id);
   const overdue = isOverdue(task, today);
   const progress = subtaskProgress(task.subtasks);
   // Die Person, an der die Aufgabe hängt — und, falls gewartet wird, die
   // ruhige Zeile darunter. Beides ist ausdrücklich OHNE Dauer: „seit zwölf
   // Tagen" wäre ein Schuld-Zähler für etwas, das man nicht in der Hand hat.
-  const { data: people } = usePeople();
-  const person = useMemo(
-    () => (task.personId ? (people ?? []).find((p) => p.id === task.personId) : undefined),
-    [people, task.personId],
-  );
+  const person = task.personId ? personen.get(task.personId) : undefined;
   const wartet = isWaiting(task);
   const wartetText = waitingLabel(task, person?.name ?? null);
 
@@ -212,4 +219,4 @@ export function TaskRow({
       </Wischzeile>
     </Zeile>
   );
-}
+}, gleich);

@@ -9,6 +9,7 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassPanel } from '@/components/GlassPanel';
 import { InsetField } from '@/components/InsetField';
+import { Nachschub } from '@/components/Nachschub';
 import { NeuKnopf, ScreenKopf } from '@/components/NeuKnopf';
 import { AnsichtSheet, AuswahlLeiste, NotizListe, useNeueNotiz } from '@/components/notiz/NotizListe';
 import { PressableScale } from '@/components/PressableScale';
@@ -29,6 +30,7 @@ import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queri
 import { useTagAendern } from '@/data/tagQueries';
 import { normalizeTag, type Task } from '@/data/types';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { useNachschub } from '@/lib/nachschub';
 import { notizTags } from '@/lib/tags';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
@@ -62,6 +64,7 @@ export default function TagScreen() {
     () => (tasks ?? []).filter((t) => t.tags?.includes(tag)).sort((a, b) => Number(a.completedAt !== null) - Number(b.completedAt !== null) || (a.dueDate ?? '9').localeCompare(b.dueDate ?? '9')),
     [tasks, tag],
   );
+  const { zahl, mehr } = useNachschub(meineAufgaben.length);
   const listById = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l])), [lists]);
   const nichts = meineNotizen.length === 0 && meineAufgaben.length === 0;
   // Den Sammelordner dazu gibt es schon?
@@ -102,7 +105,7 @@ export default function TagScreen() {
             <GlassPanel>
               <Type variant="eyebrow" tone="text3">Aufgaben</Type>
               <View style={{ marginTop: Spacing.xs }}>
-                {meineAufgaben.map((t) => (
+                {meineAufgaben.slice(0, zahl).map((t) => (
                   <Zeile key={t.id}>
                     <TaskRow
                       task={t}
@@ -115,6 +118,7 @@ export default function TagScreen() {
                     />
                   </Zeile>
                 ))}
+                <Nachschub mehr={mehr} />
               </View>
             </GlassPanel>
           </Reveal>

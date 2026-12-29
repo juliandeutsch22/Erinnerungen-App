@@ -48,7 +48,7 @@ import { photosAvailable } from '@/lib/photos';
 import { rettungMerken } from '@/lib/rettung';
 import { shareText } from '@/lib/share';
 import { noteShareTitle, noteToShareText } from '@/lib/shareText';
-import { rollenKlapptZu } from '@/lib/tastatur';
+import { schreibRoller } from '@/lib/tastatur';
 import { melde, rememberUndo } from '@/lib/undo';
 import { useAnhang } from '@/lib/useAnhang';
 import { useBeimVerlassen } from '@/lib/useBeimVerlassen';
@@ -364,9 +364,7 @@ function NotizEditor({ note, zuAnfangs }: { note: Note; zuAnfangs: string[] }) {
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            // Ziehen klappt die Tastatur zu; halb offen gezogen holte iOS sie zurück
-            // und sprang ans Ende der Notiz.
-            {...rollenKlapptZu}
+            {...schreibRoller}
             alwaysBounceVertical
             contentContainerStyle={{ flexGrow: 1, paddingBottom: Spacing.md }}
           >

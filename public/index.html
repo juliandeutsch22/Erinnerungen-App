@@ -51,6 +51,22 @@
       html[data-tastatur] [data-meldung] {
         padding-bottom: 92px !important;
       }
+      /* Ein Bereich, der gerade nicht vorn ist (Reiterblatt.web.tsx). Wo der Browser
+         `content-visibility` nicht kennt, wird er wenigstens nicht gemalt. */
+      [data-ruht] {
+        visibility: hidden;
+        content-visibility: hidden;
+      }
+      /* Schreibfläche einer Notiz (tastatur.web.ts, `schreibRoller`). Bei offener
+         Tastatur rollt sie auch, wenn alles hineinpasst: dann gehört der Finger ihr,
+         und Safari verschiebt nicht die Seite. */
+      [data-schreibt] {
+        overscroll-behavior: contain;
+        scroll-padding: 32px 0 40px;
+      }
+      html[data-tastatur] [data-schreibt] > div {
+        min-height: calc(100% + 1px);
+      }
       /* Aktionsfläche beim Wischen (Wischzeile.web.tsx). */
       .wisch-flaeche {
         background-color: var(--ruhe);

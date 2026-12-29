@@ -12,13 +12,18 @@
 //    Kommt keine Tastatur (Bluetooth), geht der Platz wieder zurück.
 //  · Zuklappen beim Rollen: react-native-web täte das bei JEDEM Rollen, auch wenn
 //    nur der Inhalt nachrückt — die Tastatur ginge auf und gleich wieder zu.
-//    Hier zählt nur der Finger (`rollenKlapptZu`).
+//    Hier zählt nur der Finger (`rollenKlapptZu`). Wer schreibt und dabei liest
+//    (Notiz), rollt, ohne dass sie zugeht (`schreibRoller`).
 //  · Das Feld rückt nur so weit wie nötig: knapp über das, was es verdeckt. Alles
 //    geschieht im selben Augenblick, in dem es den Fokus bekommt. Safari sieht
 //    dann ein freies Feld und schiebt nicht selbst; und nichts steht ein Bild
 //    lang am falschen Ort. Deshalb hängt hier auch nichts an React: was bei
 //    offener Tastatur weicht, regelt `html[data-tastatur]` (public/index.html).
-//  · Verschiebt Safari die Seite trotzdem, wird sie zurückgesetzt.
+//  · Bei offener Tastatur lässt Safari die ganze Seite mit dem Finger verschieben,
+//    sobald darunter nichts (mehr) rollt. Das wird gar nicht erst zugelassen
+//    (`halteSeite`): sonst rückte sie weg und spränge zurück, mitten im Rollen.
+//  · Verschiebt Safari die Seite trotzdem, wird sie zurückgesetzt — aber nie unter
+//    dem Finger.
 import { passeAn } from '@/lib/feldhoehe';
 import { gleite } from '@/lib/gleiten';
 
@@ -35,7 +40,8 @@ let wartet: ReturnType<typeof setTimeout> | null = null;
 /** Worin zuletzt getippt wurde: rollt beim Zuklappen womöglich zurück. */
 let roller: HTMLElement | null = null;
 /** Wo der Finger zuletzt auftraf: in einem langen Feld steht dort der Cursor. */
-let finger = { y: 0, zeit: -Infinity };
+let finger = { x: 0, y: 0, zeit: -Infinity };
+let beruehrt = false;
 
 const schirm = () => document.documentElement.clientHeight;
 const gezoomt = () => (window.visualViewport?.scale ?? 1) > 1.01;
@@ -75,7 +81,7 @@ function merke(h: number): void {
   }
 }
 
-function rollerVon(el: Element | null): HTMLElement | null {
+export function rollerVon(el: Element | null): HTMLElement | null {
   for (let e = el?.parentElement ?? null; e && e !== document.body; e = e.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
   }
@@ -117,6 +123,9 @@ function setze(neu: number): void {
   verschiebe([...schwebende, inhaltVon(roller)], () => {
     hoehe = neu;
     imSchirm = drin;
+    // Nur solange sie offen ist: ein Lauscher, der abwenden darf, bremst jedes Rollen.
+    if (neu > 0) document.addEventListener('touchmove', halteSeite, { passive: false, capture: true });
+    else document.removeEventListener('touchmove', halteSeite, { capture: true });
     const html = document.documentElement;
     html.style.setProperty('--tastatur', `${neu}px`);
     // Unter einem offenen Fenster bleibt die Seite stehen, wie sie ist.
@@ -155,9 +164,40 @@ function insBild(feld: HTMLElement, stelle?: number): void {
 }
 
 function zurechtruecken(): void {
-  if (gezoomt()) return;
+  if (gezoomt() || beruehrt) return;
   if ((window.visualViewport?.offsetTop ?? 0) > 0 || window.scrollY > 0) window.scrollTo(0, 0);
   if (document.body.scrollTop > 0) document.body.scrollTop = 0;
+}
+
+/** Der Roller, der dieser Bewegung folgt — oder keiner. */
+function rolltMit(ziel: Element | null, quer: boolean): HTMLElement | null {
+  for (let e = ziel; e && e !== document.body; e = e.parentElement) {
+    if (!(e instanceof HTMLElement) || (quer ? e.scrollWidth <= e.clientWidth : e.scrollHeight <= e.clientHeight)) continue;
+    const s = getComputedStyle(e);
+    if (/auto|scroll/.test(quer ? s.overflowX : s.overflowY)) return e;
+  }
+  return null;
+}
+
+/** Je Berührung einmal entschieden: rollt hier nichts, bleibt die Seite stehen. */
+let haelt: boolean | null = null;
+/** So lange liegt der Finger still, wenn er den Cursor versetzt oder Text wählt. */
+const CURSOR_MS = 350;
+
+function halteSeite(e: TouchEvent): void {
+  if (hoehe === 0 || e.touches.length !== 1 || gezoomt()) return;
+  if (haelt === null) {
+    const dx = Math.abs(e.touches[0].clientX - finger.x);
+    const dy = Math.abs(e.touches[0].clientY - finger.y);
+    if (dx === 0 && dy === 0) return;
+    const ziel = e.target as Element;
+    const waehlt = tippbar(ziel) && (performance.now() - finger.zeit > CURSOR_MS || !(document.getSelection()?.isCollapsed ?? true));
+    const mit = waehlt ? null : rolltMit(ziel, dx > dy);
+    // Am Rand ginge das Rollen sonst auf die Seite über.
+    if (mit) mit.style.overscrollBehavior = 'contain';
+    haelt = !waehlt && !mit;
+  }
+  if (haelt && e.cancelable) e.preventDefault();
 }
 
 function geduldEnde(): void {
@@ -200,7 +240,22 @@ if (typeof window !== 'undefined' && window.visualViewport) {
     }, 60);
   });
 
-  document.addEventListener('touchstart', (e) => void (finger = { y: e.touches[0].clientY, zeit: performance.now() }), { passive: true, capture: true });
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      beruehrt = true;
+      haelt = null;
+      finger = { x: e.touches[0].clientX, y: e.touches[0].clientY, zeit: performance.now() };
+    },
+    { passive: true, capture: true },
+  );
+  const losgelassen = (e: TouchEvent) => {
+    if (e.touches.length > 0) return;
+    beruehrt = false;
+    zurechtruecken();
+  };
+  document.addEventListener('touchend', losgelassen, { passive: true, capture: true });
+  document.addEventListener('touchcancel', losgelassen, { passive: true, capture: true });
   document.addEventListener(
     'touchmove',
     (e) => {
@@ -227,6 +282,10 @@ if (typeof window !== 'undefined' && window.visualViewport) {
   window.visualViewport.addEventListener('scroll', zurechtruecken);
   window.addEventListener('scroll', zurechtruecken);
 }
+
+/** Auf den Roller einer Schreibfläche legen: er rollt bei offener Tastatur immer,
+ *  auch wenn alles hineinpasst, und lässt sie offen (public/index.html). */
+export const schreibRoller = { dataSet: { schreibt: '' } } as object;
 
 /** Auf eine ScrollView legen: Rollen mit dem Finger klappt die Tastatur zu. */
 export const rollenKlapptZu = { dataSet: { klapptZu: '' } } as object;

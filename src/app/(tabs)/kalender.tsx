@@ -87,11 +87,10 @@ export default function KalenderScreen() {
 
   // „+" erbt, was in der EINEN Zeile steht (siehe „Heute"). Geleert wird sie
   // erst, wenn wirklich ein Termin entstanden ist.
-  const zeileText = useZeileDraft((s) => s.text);
   const zeileLeeren = useZeileDraft((s) => s.leeren);
   const [neuTitel, setNeuTitel] = useState('');
   const oeffneTermin = () => {
-    setNeuTitel(zeileText.trim());
+    setNeuTitel(useZeileDraft.getState().text.trim());
     setEditorEvent(null);
   };
   const [editorTask, setEditorTask] = useState<Task | null>(null);
