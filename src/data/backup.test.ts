@@ -6,13 +6,15 @@ import {
   __setJournalRepositoryForTests,
   __setListRepositoryForTests,
   __setEventPersonRepositoryForTests,
+  __setFolderRepositoryForTests,
   __setNoteRepositoryForTests,
   __setPersonRepositoryForTests,
   __setPhotoRepositoryForTests,
   __setTaskRepositoryForTests,
- getChatRepository, getDocumentRepository, getEventPersonRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
+ getChatRepository, getDocumentRepository, getEventPersonRepository, getFolderRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
 import { InMemoryChatRepository } from './ChatRepository';
 import { InMemoryDocumentRepository } from './DocumentRepository';
+import { InMemoryFolderRepository } from './FolderRepository';
 import { InMemoryJournalRepository } from './JournalRepository';
 import { InMemoryListRepository } from './ListRepository';
 import { InMemoryNoteRepository } from './NoteRepository';
@@ -52,6 +54,7 @@ describe('Backup', () => {
     __setTaskRepositoryForTests(new InMemoryTaskRepository());
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
+    __setFolderRepositoryForTests(new InMemoryFolderRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     __setDocumentRepositoryForTests(new InMemoryDocumentRepository());
     __setJournalRepositoryForTests(new InMemoryJournalRepository());
@@ -64,6 +67,7 @@ describe('Backup', () => {
     __setTaskRepositoryForTests(null);
     __setPhotoRepositoryForTests(null);
     __setNoteRepositoryForTests(null);
+    __setFolderRepositoryForTests(null);
     __setChatRepositoryForTests(null);
     __setDocumentRepositoryForTests(null);
     __setJournalRepositoryForTests(null);
@@ -101,6 +105,7 @@ describe('Backup', () => {
     __setTaskRepositoryForTests(new InMemoryTaskRepository());
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
+    __setFolderRepositoryForTests(new InMemoryFolderRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
 
     const result = await importBackup(json);
@@ -284,11 +289,28 @@ describe('Backup', () => {
     const json = await exportToJsonString(noPhotos, new Date('2026-07-03T12:00:00.000Z'));
     __setListRepositoryForTests(new InMemoryListRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
+    __setFolderRepositoryForTests(new InMemoryFolderRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     await importBackup(json);
 
     expect((await getNoteRepository().getAll())[0].listId).toBe('l1');
     expect((await getChatRepository().getAll())[0].listId).toBe('l1');
+  });
+
+  it('sichert Ordner samt Regeln und was darin liegt', async () => {
+    const f = { id: 'f', name: 'Reisen', parentId: null, smart: null, sort: 1, createdAt: '2026-07-01T08:00:00.000Z' };
+    const k = { ...f, id: 'k', name: 'Italien', parentId: 'f' };
+    const s = { ...f, id: 's', name: 'Offen', sort: 2, smart: { alle: false, tags: ['garten'], offen: true, tage: 7 } };
+    for (const x of [f, k, s]) await getFolderRepository().create(x);
+    const n = { taskId: null, eventId: null, pinned: false, deletedAt: null, createdAt: f.createdAt, updatedAt: f.createdAt };
+    await getNoteRepository().create({ id: 'n1', body: 'Rom', folderId: 'k', ...n });
+    await getNoteRepository().create({ id: 'n2', body: 'Lose', folderId: 'weg', ...n });
+    const json = await exportToJsonString(noPhotos, new Date('2026-07-03T12:00:00.000Z'));
+    expect(describeSummary(summarizeBundle(JSON.parse(json) as BackupBundle))).toContain('3 Ordner');
+    __setFolderRepositoryForTests(new InMemoryFolderRepository());
+    await importBackup(json);
+    expect(await getFolderRepository().getAll()).toEqual([k, f, s]);
+    expect(Object.fromEntries((await getNoteRepository().getAll()).map((x) => [x.id, x.folderId]))).toEqual({ n1: 'k', n2: null });
   });
 
   it('wirft eine Zuordnung weg, deren Liste im Backup fehlt — sonst hinge sie an einem Projekt, das nie aufgeht', async () => {
@@ -319,6 +341,7 @@ describe('Backup', () => {
     __setEventPersonRepositoryForTests(new InMemoryEventPersonRepository());
     __setTaskRepositoryForTests(new InMemoryTaskRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
+    __setFolderRepositoryForTests(new InMemoryFolderRepository());
     await importBackup(json);
 
     const leute = await getPersonRepository().getAll();
@@ -450,6 +473,7 @@ describe('Papierkorb im Backup', () => {
     __setTaskRepositoryForTests(new InMemoryTaskRepository());
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
+    __setFolderRepositoryForTests(new InMemoryFolderRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     __setDocumentRepositoryForTests(new InMemoryDocumentRepository());
     __setJournalRepositoryForTests(new InMemoryJournalRepository());
@@ -520,6 +544,7 @@ describe('summarizeBundle / describeSummary — ehrlicher Bericht', () => {
     __setTaskRepositoryForTests(new InMemoryTaskRepository());
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
+    __setFolderRepositoryForTests(new InMemoryFolderRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     __setDocumentRepositoryForTests(new InMemoryDocumentRepository());
     __setJournalRepositoryForTests(new InMemoryJournalRepository());
@@ -549,7 +574,7 @@ describe('summarizeBundle / describeSummary — ehrlicher Bericht', () => {
   });
 
   it('ohne Lücken bleibt der Bericht ein einziger ruhiger Satz', () => {
-    const text = describeSummary({ lists: 2, tasks: 5, notes: 1, chats: 0, people: 2, journal: 3, photos: 4, documents: 0, skippedDocuments: [] });
+    const text = describeSummary({ lists: 2, tasks: 5, notes: 1, folders: 0, chats: 0, people: 2, journal: 3, photos: 4, documents: 0, skippedDocuments: [] });
     expect(text).toBe('Gesichert: 5 Aufgaben, 2 Listen, 1 Notizen, 0 Chats, 2 Personen, 3 Betrachtungen, 4 Fotos, 0 Dokumente.');
   });
 

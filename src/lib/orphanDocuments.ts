@@ -14,6 +14,7 @@ import { getDocumentRepository, getEventPersonRepository } from '@/data/index';
 import { kvStorage } from '@/data/kvStorage';
 import { abfallEntsorgen } from '@/data/web/termine';
 import { hasCalendarPermission, listDeviceEvents } from '@/lib/deviceCalendar';
+import { notizZuAnhang } from '@/lib/ordnerLogic';
 import { deleteStoredDocument } from '@/lib/documents';
 
 export const ORPHAN_GRACE_DAYS = 60;
@@ -56,7 +57,8 @@ export async function runOrphanDocumentSweep(now: Date = new Date()): Promise<nu
   try {
     if (!(await hasCalendarPermission())) return 0;
     const repo = getDocumentRepository();
-    const docs = await repo.getAll();
+    // Was an einer Notiz hängt, geht mit ihr — nicht mit einem Termin.
+    const docs = (await repo.getAll()).filter((d) => !notizZuAnhang(d.eventId));
     const dabei = await getEventPersonRepository().getAll();
     if (docs.length === 0 && dabei.length === 0) {
       await kvStorage.removeItem(MISSING_KEY);

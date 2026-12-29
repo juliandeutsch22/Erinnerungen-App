@@ -4,24 +4,33 @@
 import type { Note } from '@/data/types';
 
 import { addDays, toDateStr } from '@/lib/dates';
+import { klartext, klarzeile } from '@/lib/notizForm';
+
+const kurz = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Zeilen ohne ihre Zeichen („**“, „- [ ]“, Links); Leeres fällt weg. */
+function* lesbar(body: string): Generator<string> {
+  for (const l of body.split('\n')) {
+    const k = klarzeile(l).trim();
+    if (k) yield k;
+  }
+}
 
 /** Erste nichtleere Zeile = Titel (gekürzt); leer → „Neue Notiz". */
 export function noteTitle(body: string): string {
-  const line = body.split('\n').find((l) => l.trim().length > 0)?.trim() ?? '';
-  if (!line) return 'Neue Notiz';
-  return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+  for (const l of lesbar(body)) return kurz(l, 80);
+  return 'Neue Notiz';
 }
 
-/** Vorschau: die erste nichtleere Zeile NACH der Titelzeile
- *  (Checklisten-Marker werden für die Anzeige entfernt). */
+/** Vorschau: die erste nichtleere Zeile NACH der Titelzeile. */
 export function notePreview(body: string): string {
-  const lines = body.split('\n');
-  const titleIdx = lines.findIndex((l) => l.trim().length > 0);
-  if (titleIdx === -1) return '';
-  const raw = lines.slice(titleIdx + 1).find((l) => l.trim().length > 0)?.trim() ?? '';
-  const rest = raw.replace(/^- (?:\[[ x]\] )?/, '');
-  return rest.length > 120 ? `${rest.slice(0, 119)}…` : rest;
+  const it = lesbar(body);
+  it.next();
+  return kurz(it.next().value ?? '', 120);
 }
+
+/** Trägt die Notiz den Suchbegriff — in dem, was man liest, nicht in den Zeichen. */
+export const notizPasst = (body: string, q: string): boolean => body.toLowerCase().includes(q) ? klartext(body).toLowerCase().includes(q) : /[*_~=\\[]/.test(body) && klartext(body).toLowerCase().includes(q);
 
 /** Notizen zu einer Erinnerung (ohne Papierkorb). */
 export function notesForTask(notes: Note[], taskId: string): Note[] {
@@ -38,11 +47,9 @@ export function notesForEvent(notes: Note[], eventId: string): Note[] {
 export function noteMatchLine(body: string, query: string): string {
   const q = query.trim().toLowerCase();
   if (!q) return notePreview(body);
-  const lines = body.split('\n');
-  const titleIdx = lines.findIndex((l) => l.trim().length > 0);
-  const hit = lines.find((l, i) => i !== titleIdx && l.toLowerCase().includes(q))?.trim() ?? '';
-  if (!hit) return notePreview(body);
-  return hit.length > 120 ? `${hit.slice(0, 119)}…` : hit;
+  const [, ...rest] = lesbar(body);
+  const hit = rest.find((l) => l.toLowerCase().includes(q));
+  return hit ? kurz(hit, 120) : notePreview(body);
 }
 
 /** Aktive Notizen — alles außer Papierkorb. */
@@ -75,7 +82,8 @@ export function checklistItems(body: string): ChecklistItem[] {
   const out: ChecklistItem[] = [];
   body.split('\n').forEach((line, i) => {
     const m = CHECK_RE.exec(line);
-    if (m && m[3].trim().length > 0) out.push({ lineIndex: i, text: m[3].trim(), done: m[2] === 'x' });
+    const text = m && klarzeile(line).trim();
+    if (m && text) out.push({ lineIndex: i, text, done: m[2] === 'x' });
   });
   return out;
 }
@@ -121,8 +129,8 @@ export type NoteGroup = { key: string; title: string; notes: Note[] };
 
 /** Datumsgruppen wie in iOS Notes: Angeheftet · Heute · Gestern ·
  *  Letzte 7 Tage · Letzte 30 Tage · Älter. Leere Gruppen entfallen.
- *  Erwartet aktive Notizen, bereits nach updatedAt absteigend sortiert. */
-export function groupNotes(notes: Note[], today: string): NoteGroup[] {
+ *  Erwartet aktive Notizen, bereits absteigend nach `zeit` sortiert. */
+export function groupNotes(notes: Note[], today: string, zeit: (n: Note) => string = (n) => n.updatedAt): NoteGroup[] {
   const yesterday = addDays(today, -1);
   const week = addDays(today, -7);
   const month = addDays(today, -30);
@@ -139,7 +147,7 @@ export function groupNotes(notes: Note[], today: string): NoteGroup[] {
       groups[0].notes.push(n);
       continue;
     }
-    const day = toDateStr(new Date(n.updatedAt));
+    const day = toDateStr(new Date(zeit(n)));
     if (day >= today) groups[1].notes.push(n);
     else if (day >= yesterday) groups[2].notes.push(n);
     else if (day >= week) groups[3].notes.push(n);

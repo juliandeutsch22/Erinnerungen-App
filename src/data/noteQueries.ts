@@ -2,7 +2,11 @@
 // alle Ableitungen (pro Aufgabe/Termin, Suche) sind reine In-Memory-Filter.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { getNoteRepository } from './index';
+import { deleteStoredDocument } from '@/lib/documents';
+import { deleteStoredPhoto } from '@/lib/photos';
+import { anhangVon } from '@/lib/ordnerLogic';
+
+import { getDocumentRepository, getNoteRepository, getPhotoRepository } from './index';
 import type { Note } from './types';
 import { newId } from './types';
 
@@ -22,7 +26,7 @@ function useInvalidateNotes() {
 export function useCreateNote() {
   const invalidate = useInvalidateNotes();
   return useMutation({
-    mutationFn: async (input: { body?: string; taskId?: string | null; eventId?: string | null; listId?: string | null; personId?: string | null }) => {
+    mutationFn: async (input: { body?: string; taskId?: string | null; eventId?: string | null; listId?: string | null; personId?: string | null; folderId?: string | null }) => {
       const now = new Date().toISOString();
       const note: Note = {
         id: newId(),
@@ -31,6 +35,7 @@ export function useCreateNote() {
         eventId: input.eventId ?? null,
         listId: input.listId ?? null,
         personId: input.personId ?? null,
+        folderId: input.folderId ?? null,
         pinned: false,
         deletedAt: null,
         createdAt: now,
@@ -60,7 +65,19 @@ export function useUpdateNote() {
 export function useDeleteNote() {
   const invalidate = useInvalidateNotes();
   return useMutation({
-    mutationFn: (id: string) => getNoteRepository().remove(id),
+    // Endgültig weg: dann auch, was daran hing.
+    mutationFn: async (id: string) => {
+      await getNoteRepository().remove(id);
+      for (const f of await getPhotoRepository().getForEvent(anhangVon(id))) {
+        await getPhotoRepository().remove(f.id);
+        deleteStoredPhoto(f.uri);
+      }
+      for (const d of await getDocumentRepository().getAll()) {
+        if (d.eventId !== anhangVon(id)) continue;
+        await getDocumentRepository().remove(d.id);
+        deleteStoredDocument(d.uri);
+      }
+    },
     onSuccess: invalidate,
   });
 }

@@ -7,13 +7,14 @@ import 'fake-indexeddb/auto';
 import { InMemoryChatRepository } from './ChatRepository';
 import { InMemoryDocumentRepository } from './DocumentRepository';
 import { InMemoryEventPersonRepository } from './EventPersonRepository';
+import { InMemoryFolderRepository } from './FolderRepository';
 import { InMemoryJournalRepository, type JournalEntry } from './JournalRepository';
 import { DEFAULT_LIST_ID, InMemoryListRepository } from './ListRepository';
 import { InMemoryNoteRepository } from './NoteRepository';
 import { InMemoryPersonRepository } from './PersonRepository';
 import { InMemoryPhotoRepository } from './PhotoRepository';
 import { InMemoryTaskRepository } from './TaskRepository';
-import type { Chat, ChatMessage, List, Note, Person, Task } from './types';
+import type { Chat, ChatMessage, List, Note, NoteFolder, Person, Task } from './types';
 import * as idb from './web/IdbRepositories';
 import { abfallEntsorgen, alleTermine, terminAendern, terminAnlegen, termineErsetzen, termineImFenster, terminLoeschen } from './web/termine';
 import { parseWebEvents } from './backup';
@@ -72,6 +73,18 @@ it('Notizen und Personen: Reihenfolge wie im Speicher', async () => {
     await r.remove('Berta');
     return r.getAll();
   });
+});
+
+it('Ordner: Platz, dann Name', async () => {
+  const namen = await beide(new idb.IdbFolderRepository(), new InMemoryFolderRepository(), async (r) => {
+    for (const [name, sort] of [['Zebra', 1], ['Äpfel', 1], ['Reisen', 0], ['Weg', 0]] as const) {
+      await r.create({ id: name, name, sort, parentId: null, smart: null, createdAt: zeit(0) } as NoteFolder);
+    }
+    await r.update('Reisen', { parentId: 'Zebra', smart: { alle: true, tags: ['x'] } });
+    await r.remove('Weg');
+    return r.getAll();
+  });
+  expect(namen.map((f) => f.name)).toEqual(['Reisen', 'Äpfel', 'Zebra']);
 });
 
 it('Chats: Löschen nimmt genau die eigenen Nachrichten mit', async () => {

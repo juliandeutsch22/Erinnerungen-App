@@ -30,6 +30,7 @@ async function frisch() {
   const { SqliteTaskRepository } = require('./SqliteTaskRepository');
   const { SqliteListRepository } = require('./SqliteListRepository');
   const { SqliteNoteRepository } = require('./SqliteNoteRepository');
+  const { SqliteFolderRepository } = require('./SqliteFolderRepository');
   const { SqliteJournalRepository } = require('./SqliteJournalRepository');
   const { SqliteChatRepository } = require('./SqliteChatRepository');
   const { SqlitePhotoRepository } = require('./SqlitePhotoRepository');
@@ -44,6 +45,7 @@ async function frisch() {
     tasks: new SqliteTaskRepository(),
     lists: new SqliteListRepository(),
     notes: new SqliteNoteRepository(),
+    folders: new SqliteFolderRepository(),
     journal: new SqliteJournalRepository(),
     chats: new SqliteChatRepository(),
     photos: new SqlitePhotoRepository(),
@@ -391,6 +393,24 @@ describe('SqliteNoteRepository', () => {
     });
     const [n]: Note[] = await notes.getAll();
     expect(n.listId).toBeNull();
+  });
+});
+
+describe('SqliteFolderRepository', () => {
+  it('trägt Ordner, ihre Regeln und was darin liegt', async () => {
+    const { folders, notes } = await frisch();
+    const f = { id: 'f', name: 'Reisen', parentId: null, smart: null, sort: Date.now(), createdAt: 'A' };
+    await folders.create(f);
+    await folders.create({ ...f, id: 's', name: 'Offen', sort: 1 });
+    await folders.update('s', { parentId: 'f', smart: { alle: true, tags: ['garten'], offen: true } });
+    await folders.update('gibt-es-nicht', { name: 'x' });
+    expect(await folders.getAll()).toEqual([{ ...f, id: 's', name: 'Offen', sort: 1, parentId: 'f', smart: { alle: true, tags: ['garten'], offen: true } }, f]);
+    await notes.create({ id: 'n', body: 'Rom', taskId: null, eventId: null, folderId: 'f', pinned: false, deletedAt: null, createdAt: 'A', updatedAt: 'A' });
+    expect((await notes.getAll())[0].folderId).toBe('f');
+    await notes.update('n', { folderId: null });
+    expect((await notes.getAll())[0].folderId).toBeNull();
+    await folders.remove('s');
+    expect(await folders.getAll()).toEqual([f]);
   });
 });
 

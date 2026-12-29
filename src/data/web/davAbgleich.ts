@@ -8,9 +8,10 @@
 // dorthin: hat das iPhone denselben Termin inzwischen auch geändert, gelten die
 // Schritte für dessen neuen Stand, statt ihn zu überschreiben.
 import { Fehlersatz } from '@/lib/fehlersatz';
+import { verweisUmhaengen } from '@/lib/notizForm';
 
 import type { EventPerson } from '../EventPersonRepository';
-import { newId } from '../types';
+import { newId, type Note } from '../types';
 import { aendere, alle, hole, meldeFremdes, schreibe, transaktion } from './idb';
 import { anwenden, lesen, neu as neueDatei, type Felder, type Gelesen, type Schritt, type Vorkommen } from './ical';
 import type { DavKalender, DavStand } from './davTyp';
@@ -70,6 +71,13 @@ async function umhaengen(auf: Map<string, string>): Promise<void> {
       schreiben: da.filter((x) => x.eventId && auf.has(x.eventId)).map((x) => ({ ...x, eventId: auf.get(x.eventId as string) })),
     }));
   }
+  // Auch im Text einer Notiz kann ein Termin verknüpft sein.
+  await aendere<Note>('notes', (da) => ({
+    schreiben: da.flatMap((n) => {
+      const body = [...auf].reduce((b, [alt, neu]) => verweisUmhaengen(b, 'termin', alt, neu), n.body);
+      return body === n.body ? [] : [{ ...n, body }];
+    }),
+  }));
   await aendere<EventPerson>('eventPeople', (da) => {
     const hat = new Set(da.map((l) => `${l.eventId} ${l.personId}`));
     const betroffen = da.filter((l) => auf.has(l.eventId)).map((l) => ({ ...l, eventId: auf.get(l.eventId) as string }));

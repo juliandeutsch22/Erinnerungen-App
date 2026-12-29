@@ -1,16 +1,17 @@
-// IdbRepositories.ts — die neun Repositories der Web-App über IndexedDB.
+// IdbRepositories.ts — die Repositories der Web-App über IndexedDB.
 // Sortierung und Sonderfälle folgen den InMemory-Varianten Zeile für Zeile;
 // `idbRepositories.test.ts` lässt beide gegeneinander laufen.
 import type { ChatRepository } from '../ChatRepository';
 import type { DocumentRepository, EventDocument } from '../DocumentRepository';
 import type { EventPerson, EventPersonRepository } from '../EventPersonRepository';
+import { type FolderRepository, nachPlatz } from '../FolderRepository';
 import type { JournalEntry, JournalRepository } from '../JournalRepository';
 import { DEFAULT_LIST_ID, defaultList, type ListRepository } from '../ListRepository';
 import type { NoteRepository } from '../NoteRepository';
 import type { PersonRepository } from '../PersonRepository';
 import { type EventPhoto, makePhotos, type PhotoRepository } from '../PhotoRepository';
 import type { TaskRepository } from '../TaskRepository';
-import { type Chat, type ChatMessage, type List, type Note, type Person, type Task } from '../types';
+import { type Chat, type ChatMessage, type List, type Note, type NoteFolder, type Person, type Task } from '../types';
 import { aendere, alle, ersetze, flicke, loesche, schreibe } from './idb';
 
 export class IdbListRepository implements ListRepository {
@@ -76,6 +77,24 @@ export class IdbNoteRepository implements NoteRepository {
   }
   clearAll() {
     return ersetze('notes', []);
+  }
+}
+
+export class IdbFolderRepository implements FolderRepository {
+  async getAll(): Promise<NoteFolder[]> {
+    return (await alle<NoteFolder>('folders')).sort(nachPlatz);
+  }
+  create(folder: NoteFolder) {
+    return schreibe('folders', [folder]);
+  }
+  update(id: string, patch: Partial<Omit<NoteFolder, 'id'>>) {
+    return flicke<NoteFolder>('folders', id, patch);
+  }
+  remove(id: string) {
+    return loesche('folders', id);
+  }
+  clearAll() {
+    return ersetze('folders', []);
   }
 }
 

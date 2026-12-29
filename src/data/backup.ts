@@ -16,13 +16,13 @@ import type { FilterRange, SavedFilter } from '@/lib/taskFilters';
 import { remapListColor } from './colorRebrand';
 import type { EventDocument } from './DocumentRepository';
 import type { EventPerson } from './EventPersonRepository';
-import { getChatRepository, getDocumentRepository, getEventPersonRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
+import { getChatRepository, getDocumentRepository, getEventPersonRepository, getFolderRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
 import type { JournalEntry } from './JournalRepository';
 import { DEFAULT_LIST_ID, defaultList } from './ListRepository';
 import type { EventPhoto } from './PhotoRepository';
 import { ersetzeZusammen } from './web/idb';
 import { alleTermine, type WebTermin } from './web/termine';
-import type { Chat, ChatMessage, List, Note, Person, Task } from './types';
+import type { Chat, ChatMessage, List, Note, NoteFolder, OrdnerRegeln, Person, Task } from './types';
 import { newId, normalizePersonName } from './types';
 
 /** Ein Foto im Backup: Verknüpfung + eingebettete Bilddaten (Base64). */
@@ -56,6 +56,8 @@ export type BackupBundle = {
   lists: List[];
   tasks: Task[];
   notes: Note[];
+  /** Ordner der Notizen (v1.94.0) — ältere Backups haben das Feld nicht. */
+  folders?: NoteFolder[];
   /** Personen (v1.73.0) — ältere Backups haben das Feld nicht. */
   people: Person[];
   /** Wer bei welchem Termin dabei ist (v1.74.0). */
@@ -100,10 +102,11 @@ export type BackupSources = BackupStoreSlice & {
 };
 
 export async function buildBackup(sources: BackupSources, now: Date = new Date()): Promise<BackupBundle> {
-  const [lists, tasks, notes, people, eventPeople, photoLinks, chats, chatMessages, docLinks, journal] = await Promise.all([
+  const [lists, tasks, notes, folders, people, eventPeople, photoLinks, chats, chatMessages, docLinks, journal] = await Promise.all([
     getListRepository().getAll(),
     getTaskRepository().getAll(),
     getNoteRepository().getAll(),
+    getFolderRepository().getAll(),
     getPersonRepository().getAll(),
     getEventPersonRepository().getAll(),
     getPhotoRepository().getAll(),
@@ -135,6 +138,7 @@ export async function buildBackup(sources: BackupSources, now: Date = new Date()
     lists,
     tasks,
     notes,
+    folders,
     people,
     eventPeople,
     savedFilters: sources.savedFilters,
@@ -158,6 +162,7 @@ export type BackupSummary = {
   lists: number;
   tasks: number;
   notes: number;
+  folders: number;
   chats: number;
   /** Personen (v1.74.0) — der Bericht soll nennen, was er wirklich sichert. */
   people: number;
@@ -176,6 +181,7 @@ export function summarizeBundle(bundle: BackupBundle): BackupSummary {
     lists: bundle.lists.filter((l) => !l.deletedAt && l.id !== DEFAULT_LIST_ID).length,
     tasks: bundle.tasks.filter((t) => !t.deletedAt).length,
     notes: bundle.notes.filter((n) => n.deletedAt === null).length,
+    folders: (bundle.folders ?? []).length,
     chats: bundle.chats.filter((c) => c.deletedAt === null).length,
     people: (bundle.people ?? []).length,
     journal: bundle.journal.length,
@@ -192,6 +198,7 @@ export function describeSummary(s: BackupSummary): string {
     `${s.tasks} Aufgaben`,
     `${s.lists} Listen`,
     `${s.notes} Notizen`,
+    ...(s.folders > 0 ? [`${s.folders} Ordner`] : []),
     `${s.chats} Chats`,
     `${s.people} Personen`,
     `${s.journal} Betrachtungen`,
@@ -236,6 +243,21 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function str(v: unknown): v is string {
   return typeof v === 'string';
+}
+
+/** Regeln eines intelligenten Ordners; Unlesbares zählt nicht mit. */
+function parseRegeln(raw: unknown): OrdnerRegeln | null {
+  if (!isRecord(raw)) return null;
+  return {
+    alle: raw.alle !== false,
+    ...(Array.isArray(raw.tags) ? { tags: raw.tags.filter(str) } : {}),
+    ...(str(raw.listId) ? { listId: raw.listId } : {}),
+    ...(str(raw.personId) ? { personId: raw.personId } : {}),
+    ...(raw.offen === true ? { offen: true } : {}),
+    ...(raw.angeheftet === true ? { angeheftet: true } : {}),
+    ...(raw.anhang === true ? { anhang: true } : {}),
+    ...(typeof raw.tage === 'number' ? { tage: raw.tage } : {}),
+  };
 }
 
 function parseSavedFilters(raw: unknown): SavedFilter[] {
@@ -431,6 +453,21 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
     });
   }
 
+  const folders: NoteFolder[] = [];
+  for (const f of Array.isArray(parsed.folders) ? parsed.folders : []) {
+    if (!isRecord(f) || !str(f.id) || !str(f.name)) continue;
+    folders.push({
+      id: f.id,
+      name: f.name,
+      parentId: str(f.parentId) ? f.parentId : null,
+      smart: parseRegeln(f.smart),
+      sort: typeof f.sort === 'number' ? f.sort : 0,
+      createdAt: str(f.createdAt) ? f.createdAt : new Date().toISOString(),
+    });
+  }
+  const folderIds = new Set(folders.map((f) => f.id));
+  for (const f of folders) if (f.parentId && !folderIds.has(f.parentId)) f.parentId = null;
+
   // Notizen: taskId nur behalten, wenn die Aufgabe im Backup existiert;
   // eventId zeigt auf den Gerätekalender und bleibt wie bei Fotos erhalten.
   const taskIds = new Set(tasks.map((t) => t.id));
@@ -447,6 +484,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
       // das nie aufgeht.
       listId: str(n.listId) && listIds.has(n.listId) ? n.listId : null,
       personId: str(n.personId) && personIds.has(n.personId) ? n.personId : null,
+      folderId: str(n.folderId) && folderIds.has(n.folderId) ? n.folderId : null,
       // Ältere Backups (ohne Anheften/Papierkorb) → Standardwerte.
       pinned: n.pinned === true,
       deletedAt: str(n.deletedAt) ? n.deletedAt : null,
@@ -547,6 +585,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
       lists: lists.some((l) => l.id === DEFAULT_LIST_ID) ? lists : [defaultList(), ...lists],
       tasks,
       notes,
+      folders,
       chats,
       chatMessages,
       documents,
@@ -561,6 +600,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
     const taskRepo = getTaskRepository();
     const photoRepo = getPhotoRepository();
     const noteRepo = getNoteRepository();
+    const folderRepo = getFolderRepository();
     const chatRepo = getChatRepository();
     const docRepo = getDocumentRepository();
     const journalRepo = getJournalRepository();
@@ -570,6 +610,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
     await listRepo.clearAll();
     await photoRepo.clearAll();
     await noteRepo.clearAll();
+    await folderRepo.clearAll();
     await chatRepo.clearAll();
     await docRepo.clearAll();
     await journalRepo.clearAll();
@@ -580,6 +621,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
     await eventPersonRepo.restore(eventPeople);
     for (const l of lists) await listRepo.create(l);
     for (const t of tasks) await taskRepo.create(t);
+    for (const f of folders) await folderRepo.create(f);
     for (const n of notes) await noteRepo.create(n);
     for (const c of chats) await chatRepo.create(c);
     for (const m of chatMessages) await chatRepo.addMessage(m);

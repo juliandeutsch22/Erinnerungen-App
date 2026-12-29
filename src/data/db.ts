@@ -52,6 +52,14 @@ export function getDb(): Promise<SQLiteDatabase> {
         );
         CREATE INDEX IF NOT EXISTS idx_notes_task ON notes (task_id);
         CREATE INDEX IF NOT EXISTS idx_notes_event ON notes (event_id);
+        CREATE TABLE IF NOT EXISTS note_folders (
+          id TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          parent_id TEXT,
+          smart TEXT,
+          sort INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS chats (
           id TEXT PRIMARY KEY NOT NULL,
           title TEXT NOT NULL,
@@ -136,7 +144,7 @@ export function getDb(): Promise<SQLiteDatabase> {
       // `list_id` (v1.72.0) bewusst OHNE `REFERENCES lists(id)`: die Zuordnung
       // ist eine lose Notiz-am-Projekt, keine Besitzverhältnis. Wird die Liste
       // gelöscht, soll die Notiz bleiben — sie ist Inhalt, nicht Zubehör.
-      for (const col of ['pinned INTEGER NOT NULL DEFAULT 0', 'deleted_at TEXT', 'list_id TEXT', 'person_id TEXT']) {
+      for (const col of ['pinned INTEGER NOT NULL DEFAULT 0', 'deleted_at TEXT', 'list_id TEXT', 'person_id TEXT', 'folder_id TEXT']) {
         try {
           await db.execAsync(`ALTER TABLE notes ADD COLUMN ${col};`);
         } catch {

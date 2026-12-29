@@ -45,6 +45,13 @@ it('behält den alten Bestand, wenn das Schreiben mittendrin scheitert', async (
   expect((await alle<{ id: string }>('tasks')).map((t) => t.id)).toEqual(['alt']);
 });
 
+it('stellt Ordner samt ihren Notizen wieder her', async () => {
+  const f = { id: 'f', name: 'Reisen', parentId: null, smart: null, sort: 1, createdAt: z };
+  await importBackup(paket({ folders: [f, { id: 'kaputt' }], notes: [{ id: 'n', body: 'Rom', folderId: 'f' }] }));
+  expect(await new idb.IdbFolderRepository().getAll()).toEqual([f]);
+  expect((await new idb.IdbNoteRepository().getAll())[0].folderId).toBe('f');
+});
+
 it('legt die Standardliste an und lässt Betrachtungen im Papierkorb', async () => {
   await importBackup(paket({ journal: [{ id: 'j', date: '2026-01-01', text: 'x', deletedAt: z }] }));
   expect((await new idb.IdbListRepository().getAll()).map((l) => l.id)).toEqual(['default']);

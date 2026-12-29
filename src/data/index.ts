@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 
 import { ChatRepository, InMemoryChatRepository } from './ChatRepository';
 import { DocumentRepository, InMemoryDocumentRepository } from './DocumentRepository';
+import { type FolderRepository, InMemoryFolderRepository } from './FolderRepository';
 import { InMemoryJournalRepository, JournalRepository } from './JournalRepository';
 import { InMemoryListRepository, ListRepository } from './ListRepository';
 import { InMemoryNoteRepository, NoteRepository } from './NoteRepository';
@@ -19,6 +20,7 @@ let listSingleton: ListRepository | null = null;
 let taskSingleton: TaskRepository | null = null;
 let photoSingleton: PhotoRepository | null = null;
 let noteSingleton: NoteRepository | null = null;
+let folderSingleton: FolderRepository | null = null;
 let chatSingleton: ChatRepository | null = null;
 let documentSingleton: DocumentRepository | null = null;
 let journalSingleton: JournalRepository | null = null;
@@ -68,6 +70,17 @@ export function getNoteRepository(): NoteRepository {
     noteSingleton = new SqliteNoteRepository();
   }
   return noteSingleton;
+}
+
+export function getFolderRepository(): FolderRepository {
+  if (folderSingleton) return folderSingleton;
+  if (Platform.OS === 'web') {
+    folderSingleton = idbVerfuegbar() ? new web.IdbFolderRepository() : new InMemoryFolderRepository();
+  } else {
+    const { SqliteFolderRepository } = require('./SqliteFolderRepository') as typeof import('./SqliteFolderRepository');
+    folderSingleton = new SqliteFolderRepository();
+  }
+  return folderSingleton;
 }
 
 export function getChatRepository(): ChatRepository {
@@ -138,6 +151,9 @@ export function __setPhotoRepositoryForTests(repo: PhotoRepository | null) {
 export function __setNoteRepositoryForTests(repo: NoteRepository | null) {
   noteSingleton = repo;
 }
+export function __setFolderRepositoryForTests(repo: FolderRepository | null) {
+  folderSingleton = repo;
+}
 export function __setChatRepositoryForTests(repo: ChatRepository | null) {
   chatSingleton = repo;
 }
@@ -158,6 +174,7 @@ export type { ListRepository } from './ListRepository';
 export type { TaskRepository } from './TaskRepository';
 export type { PhotoRepository } from './PhotoRepository';
 export type { NoteRepository } from './NoteRepository';
+export type { FolderRepository } from './FolderRepository';
 export type { ChatRepository } from './ChatRepository';
 export type { DocumentRepository } from './DocumentRepository';
 export type { JournalRepository } from './JournalRepository';

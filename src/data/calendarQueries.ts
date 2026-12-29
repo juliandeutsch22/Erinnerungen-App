@@ -19,6 +19,7 @@ import {
   listDeviceEvents,
   updateDeviceEvent,
 } from '@/lib/deviceCalendar';
+import { verweisUmhaengen } from '@/lib/notizForm';
 import { rememberUndo } from '@/lib/undo';
 
 export const calendarKeys = {
@@ -161,6 +162,10 @@ export async function terminEntfernen(event: DeviceEvent): Promise<() => Promise
       if (!rest) await getEventPersonRepository().unlink(event.id, l.personId);
     }
     if (rest) return;
+    for (const n of await getNoteRepository().getAll()) {
+      const body = verweisUmhaengen(n.body, 'termin', event.id, id);
+      if (body !== n.body) await getNoteRepository().update(n.id, { body });
+    }
     for (const d of (await getDocumentRepository().getAll()).filter((x) => x.eventId === event.id)) {
       await getDocumentRepository().remove(d.id);
       await getDocumentRepository().add({ ...d, eventId: id });

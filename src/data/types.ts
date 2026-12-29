@@ -216,26 +216,50 @@ export type Note = {
   /** EventKit-Event-ID (wie bei Fotos). */
   eventId: string | null;
   /**
-   * Zugehörige Liste bzw. Projekt — Stoas Antwort auf „Ordner für Notizen".
-   *
-   * Bewusst KEIN eigenes Ordner-System: die Liste ist der Ort, den es schon
-   * gibt (Symbol, Farbe, Detail-Screen, Papierkorb, Backup). Ein Ordner
-   * verlangte die Entscheidung VOR dem Schreiben und erzeugte ein
-   * „Unsortiert", das nach vier Wochen die eigentliche Notizliste wäre.
-   * Deshalb optional: ohne Zuordnung bleibt die Notiz genau wie bisher im
-   * Datumsstapel, und das Plus fragt weiterhin nichts.
+   * Zugehörige Liste bzw. Projekt: worum es geht. Der ORT einer Notiz ist
+   * ihr Ordner (`folderId`); beides steht nebeneinander, und beides ist
+   * freiwillig — das Plus fragt weiterhin nichts.
    *
    * Optional im Typ, damit Alt-Daten ohne das Feld gültig bleiben.
    */
   listId?: string | null;
   /** Die Person, um den es in dieser Notiz geht (siehe `Person`). */
   personId?: string | null;
+  /** Ordner (siehe `NoteFolder`). Gibt es ihn nicht mehr, liegt sie in keinem. */
+  folderId?: string | null;
   /** Angeheftet — steht in der Liste oben vor den Datumsgruppen. */
   pinned: boolean;
   /** Papierkorb: gesetzt = „Zuletzt gelöscht" (30 Tage), null = aktiv. */
   deletedAt: string | null; // ISO
   createdAt: string; // ISO
   updatedAt: string; // ISO
+};
+
+/** Wonach ein intelligenter Ordner sammelt. Was fehlt, zählt nicht mit. */
+export type OrdnerRegeln = {
+  /** true: alles muss zutreffen, false: eines genügt. */
+  alle: boolean;
+  tags?: string[];
+  listId?: string | null;
+  personId?: string | null;
+  /** Hat eine Checkliste mit offenen Punkten. */
+  offen?: boolean;
+  angeheftet?: boolean;
+  /** Hat Fotos oder Dokumente. */
+  anhang?: boolean;
+  /** In den letzten N Tagen bearbeitet. */
+  tage?: number | null;
+};
+
+/** Ein Ordner für Notizen. Mit `smart` liegt nichts darin — er sammelt. */
+export type NoteFolder = {
+  id: string;
+  name: string;
+  /** Liegt in diesem Ordner; null = ganz oben. */
+  parentId: string | null;
+  smart: OrdnerRegeln | null;
+  sort: number;
+  createdAt: string;
 };
 
 /** Ein Assistenten-Chat: optional an EINEN Termin und/oder EINE Erinnerung

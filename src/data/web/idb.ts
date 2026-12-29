@@ -14,12 +14,12 @@ import { gleich } from './zusammenfuehren';
 
 /** Bis v1.80 lag der Bestand unter diesem Namen und nur im Browser. */
 export const ALTBESTAND = 'stoa';
-const DB_VERSION = 6; // 2: `backups`, 3: Abgleich mit dem Konto, 4: `icloud`, 5: `google`, 6: `googleKonto`
+const DB_VERSION = 7; // 2: `backups`, 3: Abgleich mit dem Konto, 4: `icloud`, 5: `google`, 6: `googleKonto`, 7: `folders`
 
-/** Was abgeglichen wird. Die Namen stehen auch in der Migration `bestand`. */
+/** Was abgeglichen wird. Die Namen stehen auch in functions/src/bestand.ts. */
 export const ABLAGEN = [
   'lists', 'tasks', 'notes', 'chats', 'chatMessages', 'documents', 'journal',
-  'people', 'eventPeople', 'photos', 'events', 'einstellungen', 'schlummer',
+  'people', 'eventPeople', 'photos', 'events', 'einstellungen', 'schlummer', 'folders',
 ] as const;
 export type Ablage = (typeof ABLAGEN)[number];
 /** `dateien` sind Blobs und gehen einen eigenen Weg. `icloud`, `googleKonto`
