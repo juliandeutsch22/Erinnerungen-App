@@ -4,21 +4,31 @@
 //
 // Bewusst OHNE eigenen Server: das Gerät spricht die API direkt an — keine
 // laufenden Kosten, kein Mittelsmann.
-import { type ChatMessage, type List, type Note, newId, normalizePersonName, normalizeTag, type Person, type Rrule, type Subtask, type Task } from '@/data/types';
+import { type ChatMessage, type List, type Note, type NoteFolder, newId, normalizePersonName, normalizeTag, type Person, type Rrule, type Subtask, type Task } from '@/data/types';
 import { addDays, anchorWeekdayRrule, isRrule, parseDateStr, rruleLabel, toDateStr } from '@/lib/dates';
 import { feiertagAm, naechsteFeiertage } from '@/lib/feiertage';
 import { checklistItems, noteTitle } from '@/lib/noteLogic';
+import { darunter, findeOrdner, notizenIn, ordnerBaum, ordnerName, ordnerPfad, regelnText } from '@/lib/ordnerLogic';
+import { alleTags, notizTags } from '@/lib/tags';
 import {
   bezugZum,
   describeListenAenderung,
+  describeNeuerOrdner,
+  describeNeueNotiz,
   describeNotizAenderung,
+  describeOrdnerAenderung,
   describePerson,
+  describeTagAenderung,
   describeTerminAenderung,
   fehlendeSchritte,
   findeNotizKuerzel,
   findeTerminKuerzel,
   type ListenAenderung,
+  type NeuerOrdner,
+  type NeueNotiz,
   type NotizAenderung,
+  type OrdnerAenderung,
+  type TagAenderung,
   notizKuerzel,
   notizText,
   notizZeile,
@@ -79,7 +89,7 @@ const P_SORTIEREN =
   'gib ihr eine passende Frist DAVOR: Einkauf und Vorbereitung am Tag davor (nicht an Sonn- und Feiertagen, da haben ' +
   'Geschäfte zu), Geschenk oder Buchung einige Tage vorher; was am Tag selbst zu tun ist, mit Uhrzeit vor dem Beginn. Wäre ' +
   'die Frist schon vorbei, nimm heute.\n' +
-  '- Gedanken, Ideen und Fakten ohne Handlung sind Notizen; die erste Zeile wird der Titel.\n' +
+  '- Gedanken, Ideen und Fakten ohne Handlung sind Notizen. „ordner“ nur, wenn einer genannt ist oder klar passt.\n' +
   '- BÜNDELN: Was zu EINEM Gang oder EINER Handlung gehört, ist EINE Aufgabe mit „schritte“. Eine Einkaufsliste ' +
   '(„Milch, Brot, Butter“) ist EINE Aufgabe „Einkaufen“ — man geht einmal los, nicht dreimal. Ebenso Packlisten, Zutaten, ' +
   'Besorgungen an einem Ort. Getrennt nur, was wirklich unabhängig ist (anderer Ort, Tag oder Anlass).\n' +
@@ -89,6 +99,12 @@ const P_SORTIEREN =
   '- Ein neues Projekt („listen“) nur für ein größeres Vorhaben ohne passende Liste.\n' +
   '- Nummern, Adressen und Details gehören in „notiz“, nicht in den Titel.\n' +
   '- Rechne „morgen“, „Freitag“, „nächste Woche“ mit dem mitgegebenen Kalender um. Erfinde nichts dazu.\n';
+
+const P_NOTIZFORM =
+  'SO STEHT TEXT IN NOTIZEN: Die erste Zeile ist der Titel, ohne Zeichen davor. Darunter, wo es hilft: „# Überschrift“, „## Unterüberschrift“, ' +
+  '„* Punkt“, „- [ ] offen“ und „- [x] erledigt“ zum Abhaken, „1. Schritt“, „> Zitat“, „---“, **fett**, *kursiv*, ' +
+  '„| Spalte | Spalte |“ je Tabellenzeile, #tag. Ein nacktes „- Text“ ist ebenfalls ein offener Punkt. Stellen wie ' +
+  '[Name](stoa:…) sind Verknüpfungen: übernimm sie unverändert und erfinde keine.\n';
 
 const P_BILDER =
   'BILDER: Lies sie (Zettel, Einkaufslisten, Aushänge, Briefe). Übernimm nur, was wirklich draufsteht; was du nicht ' +
@@ -105,12 +121,14 @@ const P_VORSCHLAGEN =
   'sinnvollen Punkten: Inhalte darfst du dir hier ausdenken, nur keine Tatsachen über ihn.\n' +
   '- BESTEHENDES kannst du bearbeiten, verschieben und wegräumen: Aufgaben über „aenderungen“, Termine über ' +
   '„terminAenderungen“, Notizen über „notizAenderungen“, Listen und Projekte über „listenAenderungen“, Personen über ' +
-  '„personen“. Ändern heißt nie neu anlegen: Verschiebt der Nutzer einen Termin, entsteht kein zweiter. Hängen ' +
+  '„personen“, Ordner für Notizen über „ordnerAenderungen“, einen Tag überall über „tagAenderungen“. Ändern heißt nie neu anlegen: Verschiebt der Nutzer einen Termin, entsteht kein zweiter. Hängen ' +
   'daran offene Aufgaben mit Frist, schlag deren neue Frist gleich mit vor.\n' +
   '- Aufgaben, Termine (T-…) und Notizen (N-…) haben ein Kürzel in eckigen Klammern. Verwende nur Kürzel, die du gesehen ' +
   'hast — fehlt eines, such den Eintrag erst. Im Text haben sie nichts verloren.\n' +
   '- Gib nur Felder an, die sich ändern; alles andere bleibt, wie es ist. Bevor du am Text einer Notiz etwas ersetzt ' +
   'oder umschreibst, lies sie mit notiz_lesen, wenn ihr Inhalt nicht dasteht.\n' +
+  '- LISTEN enthalten Aufgaben, ORDNER enthalten Notizen; „/“ trennt Unterordner („Reisen / Italien“). Ein Ordner mit ' +
+  '„sammelt“ füllt sich von selbst, in ihn lässt sich nichts legen. „Neuer Ordner“ meint „ordner“, nicht „listen“.\n' +
   '- Aufgaben, Notizen und Listen legst du höchstens in den Papierkorb. Ein abgesagter Termin verschwindet ganz aus dem ' +
   'Kalender: schlag das nur vor, wenn der Nutzer es will.\n' +
   '- Termine mit dem Zusatz „nur lesbar“ kannst du nicht ändern; sag das.\n' +
@@ -119,7 +137,7 @@ const P_VORSCHLAGEN =
 
 const P_NACHSEHEN =
   'NACHSEHEN: Der Überblick ist ein Auszug. Reicht er nicht, schlag nach statt zu raten — mehreres am besten in einem Zug: ' +
-  'aufgaben_suchen (auch erledigte), liste_inhalt, notizen_suchen, notiz_lesen (der Überblick zeigt nur Titel), ' +
+  'aufgaben_suchen (auch erledigte), liste_inhalt, notizen_suchen (auch nach Ordner und Tag), notiz_lesen (der Überblick zeigt nur Titel), ' +
   'termine_suchen (auch vergangene und spätere). Was du nicht gesehen hast, behauptest du nicht.\n';
 
 const P_ERFASSEN =
@@ -137,8 +155,8 @@ export type PromptMode =
 
 /** `nachsehen` nur, wo die Werkzeuge auch mitgehen. */
 export function systemPrompt(mode: PromptMode = 'voll', nachsehen = true): string {
-  if (mode === 'erfassen') return P_ROLLE + P_ERFASSEN + P_SORTIEREN + P_BILDER;
-  return P_ROLLE + P_REISE + P_VORSCHLAGEN + P_SORTIEREN + P_BILDER + (nachsehen ? P_NACHSEHEN : '');
+  if (mode === 'erfassen') return P_ROLLE + P_ERFASSEN + P_SORTIEREN + P_NOTIZFORM + P_BILDER;
+  return P_ROLLE + P_REISE + P_VORSCHLAGEN + P_SORTIEREN + P_NOTIZFORM + P_BILDER + (nachsehen ? P_NACHSEHEN : '');
 }
 
 // ——— Die Form der Vorschläge (JSON-Schema) ———
@@ -206,7 +224,43 @@ const S_TERMINE = reihe(
   ['titel', 'datum'],
 );
 const S_LISTEN = reihe({ name: wort('Name des Projekts.'), ziel: wort('Ein Satz.'), deadline: F_DATUM }, ['name']);
-const S_NOTIZEN = worte('Je Eintrag eine Notiz; erste Zeile = Titel.');
+const F_ORDNER = wort('Name oder Pfad eines vorhandenen oder unter „ordner“ neu angelegten Ordners.');
+const S_NOTIZEN = reihe(
+  {
+    text: wort('Der ganze Text; erste Zeile = Titel.'),
+    ordner: F_ORDNER,
+    liste: wort('Name einer Liste, zu der sie gehört — nur wenn genannt.'),
+    person: wort('Name der Person, um die es geht — nur wenn genannt.'),
+    termin: F_TERMIN,
+  },
+  ['text'],
+);
+const S_ORDNER = reihe(
+  {
+    name: wort('Name des Ordners.'),
+    in: wort('Ordner, in dem er liegen soll. Weglassen = ganz oben.'),
+    tags: worte('Nur für einen intelligenten Ordner: er sammelt von selbst alle Notizen, die ALLE diese Tags tragen.'),
+  },
+  ['name'],
+  'Neue Ordner für NOTIZEN (für Aufgaben: „listen“).',
+);
+const S_ORDNER_AENDERUNGEN = reihe(
+  {
+    name: wort('Jetziger Name oder Pfad des Ordners.'),
+    neuer_name: wort('Neuer Name.'),
+    in: wort('In diesen Ordner legen.'),
+    aufloesen: { type: 'boolean', description: 'true löscht nur den Ordner; sein Inhalt rückt eine Stufe hinauf.' },
+    papierkorb: { type: 'boolean', description: 'true löscht den Ordner SAMT Unterordnern; ihre Notizen kommen in den Papierkorb.' },
+    entfernen: weg(['in']),
+  },
+  ['name'],
+  'Bestehende Ordner umbenennen, umräumen oder löschen. Einzelne Notizen verschiebst du über „notizAenderungen“.',
+);
+const S_TAG_AENDERUNGEN = reihe(
+  { tag: wort('Der Tag, ohne #.'), neuer_name: wort('Neuer Name, ohne #.'), entfernen: { type: 'boolean', description: 'true nimmt ihn überall weg.' } },
+  ['tag'],
+  'Einen Tag ÜBERALL umbenennen oder entfernen. Für einzelne Einträge gibt es dort „tags“ und „tags_weg“.',
+);
 const S_AENDERUNGEN = reihe(
   {
     handle: wort('Kürzel der Aufgabe aus den eckigen Klammern.'),
@@ -268,13 +322,16 @@ const S_NOTIZ_AENDERUNGEN = reihe(
     punkte: worte('Neue Punkte für ihre Checkliste.'),
     punkte_abhaken: worte('Punkte abhaken — im genauen Wortlaut.'),
     angeheftet: { type: 'boolean', description: 'Oben anheften oder lösen.' },
+    ordner: wort('In diesen Ordner verschieben (Name oder Pfad).'),
+    tags: worte('Tags, die dazukommen.'),
+    tags_weg: worte('Tags, die wegfallen.'),
     liste: wort('Dieser Liste zuordnen.'),
     person: wort('Dieser Person zuordnen.'),
     termin: F_TERMIN,
-    entfernen: weg(['liste', 'person', 'termin']),
+    entfernen: weg(['ordner', 'liste', 'person', 'termin']),
   },
   ['handle'],
-  'Bestehende Notizen bearbeiten, zuordnen oder wegräumen.',
+  'Bestehende Notizen bearbeiten, verschieben, zuordnen oder wegräumen.',
 );
 const S_LISTEN_AENDERUNGEN = reihe(
   {
@@ -297,7 +354,7 @@ const S_PERSONEN = reihe(
 
 const S_ERFASSEN = {
   type: 'object',
-  properties: { aufgaben: S_AUFGABEN, termine: S_TERMINE, listen: S_LISTEN, notizen: S_NOTIZEN },
+  properties: { aufgaben: S_AUFGABEN, termine: S_TERMINE, listen: S_LISTEN, ordner: S_ORDNER, notizen: S_NOTIZEN },
 } as const;
 
 const VORSCHLAGEN = 'vorschlagen';
@@ -329,6 +386,9 @@ export const vorschlagen = (mitCheckliste = false) => ({
       notizAenderungen: S_NOTIZ_AENDERUNGEN,
       listenAenderungen: S_LISTEN_AENDERUNGEN,
       personen: S_PERSONEN,
+      ordner: S_ORDNER,
+      ordnerAenderungen: S_ORDNER_AENDERUNGEN,
+      tagAenderungen: S_TAG_AENDERUNGEN,
       ...(mitCheckliste ? { checkliste: worte('Neue Punkte für die Checkliste der geöffneten Notiz.') } : {}),
       notizen: S_NOTIZEN,
     },
@@ -336,12 +396,13 @@ export const vorschlagen = (mitCheckliste = false) => ({
 });
 
 /** Kontext fürs reine Erfassen: nur, was sich von Mal zu Mal ändert. */
-export function buildBraindumpContext(listen: string[] = [], strict = false): string {
+export function buildBraindumpContext(listen: string[] = [], strict = false, ordner: string[] = []): string {
   return [
     // Unsicher → Feld weglassen: lieber im Eingang als in der falschen Liste.
     listen.length > 0
       ? `Vorhandene Listen: ${listen.map((l) => `„${l}“`).join(', ')}. Gib „liste“ nur an, wenn die Zuordnung klar ist.`
       : '',
+    ordner.length > 0 ? `Vorhandene Ordner für Notizen: ${ordner.map((o) => `„${o}“`).join(', ')}.` : '',
     strict
       ? 'WICHTIG: Deine letzte Antwort war nicht brauchbar. Gib ZWINGEND mindestens einen Eintrag zurück — jede Zeile ' +
         'der Eingabe wird zu einer Aufgabe, einem Schritt einer Aufgabe oder einer Notiz.'
@@ -432,8 +493,11 @@ export type AssistantAction = {
   notizAenderungen: NotizAenderung[];
   listenAenderungen: ListenAenderung[];
   personen: PersonenEintrag[];
+  ordner: NeuerOrdner[];
+  ordnerAenderungen: OrdnerAenderung[];
+  tagAenderungen: TagAenderung[];
   checkliste: string[];
-  notizen: string[];
+  notizen: NeueNotiz[];
 };
 
 /**
@@ -475,7 +539,7 @@ export function actionDueDate(a: { datum?: string; wiederholung?: Rrule }, today
  * eine Vorschlagskarte ohne Zeilen mit totem Knopf.
  */
 export function hasCapturableActions(a: AssistantAction): boolean {
-  return a.aufgaben.length + a.termine.length + a.listen.length + a.notizen.length > 0;
+  return a.aufgaben.length + a.termine.length + a.listen.length + a.ordner.length + a.notizen.length > 0;
 }
 
 /** Schritte einer Aktions-Aufgabe → echte Unteraufgaben. An EINER Stelle, damit
@@ -771,6 +835,9 @@ function leseNotizAenderung(x: Record<string, unknown>): NotizAenderung[] {
     punkte: parseSchritte(x.punkte),
     punkte_abhaken: parseSchritte(x.punkte_abhaken),
     angeheftet: jaNein(x.angeheftet),
+    ordner: oder('ordner', inhalt(x.ordner)),
+    tags: parseTags(x.tags),
+    tags_weg: parseTags(x.tags_weg),
     liste: oder('liste', inhalt(x.liste)),
     person: oder('person', inhalt(x.person)),
     termin: oder('termin', kuerzelAus(x.termin)),
@@ -778,6 +845,33 @@ function leseNotizAenderung(x: Record<string, unknown>): NotizAenderung[] {
     papierkorb: ja(x.papierkorb),
   };
   return aendertEtwas(c) ? [c] : [];
+}
+
+/** Karten aus älteren Fassungen führen neue Notizen als bloßen Text. */
+function leseNeueNotiz(v: unknown): NeueNotiz[] {
+  if (typeof v === 'string') return v.trim() ? [{ text: v.trim() }] : [];
+  const x = objekte([v])[0];
+  const text = absatz(x?.text);
+  if (!text) return [];
+  return [{ text, ordner: inhalt(x.ordner), liste: inhalt(x.liste), person: inhalt(x.person), termin: kuerzelAus(x.termin), terminBezug: leseTerminBezug(x.terminBezug), terminNeu: inhalt(x.terminNeu) }];
+}
+
+const leseOrdner = (x: Record<string, unknown>): NeuerOrdner[] => {
+  const name = inhalt(x.name);
+  return name ? [{ name, in: inhalt(x.in), tags: parseTags(x.tags) }] : [];
+};
+
+function leseOrdnerAenderung(x: Record<string, unknown>): OrdnerAenderung[] {
+  const name = inhalt(x.name);
+  if (!name) return [];
+  const c: OrdnerAenderung = { name, neuer_name: inhalt(x.neuer_name), in: leser(x)('in', inhalt(x.in)), aufloesen: ja(x.aufloesen), papierkorb: ja(x.papierkorb) };
+  return aendertEtwas(c) ? [c] : [];
+}
+
+function leseTagAenderung(x: Record<string, unknown>): TagAenderung[] {
+  const [tag, neu] = [x.tag, x.neuer_name].map((t) => normalizeTag(inhalt(t) ?? ''));
+  if (!tag || (neu ? neu === tag : x.entfernen !== true)) return [];
+  return [neu ? { tag, neuer_name: neu } : { tag, entfernen: true }];
 }
 
 function leseListenAenderung(x: Record<string, unknown>): ListenAenderung[] {
@@ -908,7 +1002,10 @@ export function leseVorschlag(wert: unknown): AssistantAction | null {
     listenAenderungen: objekte(raw.listenAenderungen).flatMap(leseListenAenderung),
     personen: objekte(raw.personen).flatMap(lesePerson),
     checkliste: inhalte(raw.checkliste),
-    notizen: inhalte(raw.notizen),
+    ordner: objekte(raw.ordner).flatMap(leseOrdner),
+    ordnerAenderungen: objekte(raw.ordnerAenderungen).flatMap(leseOrdnerAenderung),
+    tagAenderungen: objekte(raw.tagAenderungen).flatMap(leseTagAenderung),
+    notizen: Array.isArray(raw.notizen) ? raw.notizen.flatMap(leseNeueNotiz) : [],
   };
   return Object.values(a).some((x) => x.length > 0) ? a : null;
 }
@@ -920,6 +1017,8 @@ export type Bekannt = {
   notes?: Note[];
   termine?: SichtTermin[];
   people?: { name: string }[];
+  /** Ordner für Notizen. */
+  ordner?: NoteFolder[] | null;
   /** Notizen, deren ganzer Text dem Modell vorlag. */
   gelesen?: Set<string>;
   /** Heute, YYYY-MM-DD — eine neue Frist davor ist ein Rechenfehler. */
@@ -961,6 +1060,8 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
     if (wissen.heute && t.datum && t.datum < wissen.heute) maengel.push(`„${t.titel}“ hätte ihre Frist am ${t.datum}, das ist schon vorbei. Heute ist ${wissen.heute}.`);
   }
 
+  for (const n of a.notizen) pruefeTermin(n.termin);
+  maengel.push(...pruefeOrdner(a, wissen));
   for (const c of a.aenderungen) {
     const t = resolveTaskHandle(c.handle, wissen.tasks);
     if (!t && istKuerzel(c.handle, 'T')) maengel.push(`„${c.handle}“ ist ein Termin — dafür ist „terminAenderungen“ da.`);
@@ -1005,7 +1106,7 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
   if (wissen.lists) {
     const vorhanden = wissen.lists.map((x) => x.name).join(', ');
     const namen = [...wissen.lists.map((l) => l.name), ...a.listen.map((l) => l.name), ...a.listenAenderungen.flatMap((l) => l.neuer_name ?? [])];
-    const fremd = [...a.aufgaben, ...a.aenderungen, ...a.notizAenderungen].map((x) => x.liste).filter((l): l is string => !!l && !namen.some((n) => gleichenNamens(l)({ name: n })));
+    const fremd = [...a.aufgaben, ...a.aenderungen, ...a.notizen, ...a.notizAenderungen].map((x) => x.liste).filter((l): l is string => !!l && !namen.some((n) => gleichenNamens(l)({ name: n })));
     for (const l of new Set(fremd))
       maengel.push(`Eine Liste „${l}“ gibt es nicht. Vorhanden: ${vorhanden}. Lass das Feld weg oder leg sie über „listen“ an.`);
     for (const c of a.listenAenderungen) {
@@ -1014,6 +1115,39 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
       else if (l.id === EINGANG && (c.papierkorb || c.abgeschlossen)) maengel.push(`„${l.name}“ ist der Eingang und lässt sich nicht abschließen oder löschen.`);
     }
   }
+  return maengel;
+}
+
+/** Die Namen, unter denen ein Ordner nach diesem Vorschlag zu finden ist. */
+const kommendeOrdner = (a: AssistantAction): string[] => [
+  ...a.ordner.filter((o) => !o.tags).flatMap((o) => [o.name, ...(o.in ? [`${o.in} / ${o.name}`] : [])]),
+  ...a.ordnerAenderungen.flatMap((c) => c.neuer_name ?? []),
+].map(ordnerName);
+
+function pruefeOrdner(a: AssistantAction, wissen: Bekannt): string[] {
+  const alle = wissen.ordner;
+  if (!alle) return [];
+  const maengel: string[] = [];
+  const kommend = kommendeOrdner(a);
+  const vorhanden = ordnerBaum(alle).map((x) => ordnerPfad(alle, x.ordner.id)).join(', ') || 'keine';
+  const gibtsNicht = (name: string) =>
+    alle.filter(gleichenNamens(name)).length > 1
+      ? `Den Ordner „${name}“ gibt es mehrmals. Nimm den ganzen Pfad: ${vorhanden}.`
+      : `Einen Ordner „${name}“ gibt es nicht. Vorhanden: ${vorhanden}. Lass das Feld weg oder leg ihn über „ordner“ an.`;
+  const ziele = [...a.notizen.map((n) => n.ordner), ...a.notizAenderungen.map((n) => n.ordner), ...a.ordner.map((o) => o.in), ...a.ordnerAenderungen.map((o) => o.in)];
+  for (const z of new Set(ziele.filter((x): x is string => !!x))) {
+    const f = findeOrdner(z, alle);
+    if (f?.smart) maengel.push(`„${z}“ sammelt Notizen von selbst; hineinlegen lässt sich nichts. Gib der Notiz den passenden Tag oder nimm einen anderen Ordner.`);
+    else if (!f && !kommend.includes(ordnerName(z))) maengel.push(gibtsNicht(z));
+  }
+  for (const c of a.ordnerAenderungen) {
+    const f = findeOrdner(c.name, alle);
+    const ziel = f && c.in ? findeOrdner(c.in, alle) : null;
+    if (!f) maengel.push(gibtsNicht(c.name));
+    else if (ziel && (ziel.id === f.id || darunter(alle, f.id).some((x) => x.id === ziel.id))) maengel.push(`„${c.name}“ kann nicht in sich selbst liegen.`);
+  }
+  const tags = alleTags(wissen.notes ?? [], wissen.tasks).map((t) => t.tag);
+  for (const c of a.tagAenderungen) if (!tags.includes(c.tag)) maengel.push(`Den Tag #${c.tag} gibt es nicht. Vorhanden: ${tags.map((t) => `#${t}`).join(' ') || 'keine'}.`);
   return maengel;
 }
 
@@ -1034,6 +1168,10 @@ export function mitBezug(a: AssistantAction, wissen: Bekannt): AssistantAction |
     ...a,
     termine,
     aufgaben: a.aufgaben.map((t) => ({ ...t, ...terminBezug(t.termin) })),
+    notizen: a.notizen.map((n) => ({ ...n, ...terminBezug(n.termin) })),
+    // Den gibt es schon: dann ist nichts anzulegen.
+    ordner: a.ordner.filter((o) => !findeOrdner(o.in ? `${o.in} / ${o.name}` : o.name, wissen.ordner ?? [])),
+    ordnerAenderungen: a.ordnerAenderungen.filter((c) => findeOrdner(c.name, wissen.ordner ?? [])),
     aenderungen: a.aenderungen.filter((c) => resolveTaskHandle(c.handle, wissen.tasks)).map((c) => ({ ...c, ...terminBezug(c.termin) })).filter(aendertEtwas),
     terminAenderungen: a.terminAenderungen.flatMap((c) => {
       const t = findeTerminKuerzel(c.handle, wissen.termine ?? []);
@@ -1092,7 +1230,10 @@ function kartenZeilen(a: AssistantAction): { titel: string; unter?: string; art:
     }),
     ...a.termine.map((t) => ({ titel: t.titel, unter: terminUnter(t, (d) => d), art: 'Termin' })),
     ...(a.checkliste.length > 0 ? [{ titel: a.checkliste.join(', '), art: 'Checkliste' }] : []),
-    ...a.notizen.map((n) => ({ titel: n.split('\n')[0], art: 'Notiz' })),
+    ...a.ordner.map((o) => ({ titel: o.name, unter: describeNeuerOrdner(o) || undefined, art: 'Ordner' })),
+    ...a.ordnerAenderungen.map((c) => ({ titel: c.name, unter: describeOrdnerAenderung(c), art: 'Ordner ändern' })),
+    ...a.tagAenderungen.map((c) => ({ titel: `#${c.tag}`, unter: describeTagAenderung(c), art: 'Tag ändern' })),
+    ...a.notizen.map((n) => ({ titel: noteTitle(n.text), unter: describeNeueNotiz(n, a.termine) || undefined, art: 'Notiz' })),
   ];
 }
 
@@ -1244,8 +1385,10 @@ export function buildAppContext(input: {
   bis?: string;
   /** Kein Kalenderzugriff → das Modell soll „unbekannt" sagen, nicht „keine". */
   calendarDenied?: boolean;
+  /** Ordner für Notizen. */
+  ordner?: NoteFolder[];
 }): string {
-  const { events, tasks, lists, notes, people, today, calendarDenied, bis = addDays(today, UEBERBLICK_TAGE) } = input;
+  const { events, tasks, lists, notes, people, today, calendarDenied, ordner = [], bis = addDays(today, UEBERBLICK_TAGE) } = input;
   // Der Wochentag steht dabei, weil Modelle ihn sonst gern falsch ausrechnen.
   const mitTag = (d: string) => `${WD[parseDateStr(d).getDay()]} ${d}`;
   const gekuerzt = (alle: number, max: number, werkzeug: string) => (alle > max ? [`- … und ${alle - max} weitere (${werkzeug})`] : []);
@@ -1307,7 +1450,12 @@ export function buildAppContext(input: {
   const fertig = lists.filter((l) => l.completedAt).map((l) => l.name);
 
   const lebende = notes.filter((n) => n.deletedAt === null);
-  const noteTitles = lebende.slice(0, CTX_NOTE_LIMIT).map((n) => `[${notizKuerzel(n.id)}] „${noteTitle(n.body)}“`);
+  const noteTitles = lebende.slice(0, CTX_NOTE_LIMIT).map((n) => {
+    const pfad = ordnerPfad(ordner, n.folderId);
+    return `[${notizKuerzel(n.id)}] „${noteTitle(n.body)}“${pfad ? ` (${pfad})` : ''}`;
+  });
+  const ordnerZeilen = ordnerBaum(ordner).map((x) => ordnerZeile(x.ordner, ordner, lists, people));
+  const tags = alleTags(lebende, tasks).slice(0, 40).map((t) => `#${t.tag}`);
   if (lebende.length > CTX_NOTE_LIMIT) noteTitles.push(`… und ${lebende.length - CTX_NOTE_LIMIT} weitere (notizen_suchen)`);
 
   return [
@@ -1330,13 +1478,22 @@ export function buildAppContext(input: {
     projectLines.length ? projectLines.join('\n') : '- keine',
     ...(fertig.length ? [`Abgeschlossen: ${fertig.join(', ')}`] : []),
     '',
-    `Notizen (nur Titel): ${noteTitles.length ? noteTitles.join(', ') : 'keine'}`,
+    `Notizen (nur Titel, in Klammern der Ordner): ${noteTitles.length ? noteTitles.join(', ') : 'keine'}`,
+    '',
+    `Ordner für Notizen: ${ordnerZeilen.length ? ordnerZeilen.join(', ') : 'keine'}`,
+    ...(tags.length ? [`Tags: ${tags.join(' ')}`] : []),
     '',
     `Personen: ${(people ?? []).length ? (people ?? []).map((p) => p.name).join(', ') : 'keine'}`,
     '',
     'Das ist ein Auszug: Erfinde nichts dazu. Die Kürzel in eckigen Klammern gehören zu Aufgaben, Terminen (T-…) und ' +
       'Notizen (N-…). Sie sind nur für „vorschlagen“ da und haben im Antworttext nichts verloren.',
   ].join('\n');
+}
+
+/** „Reisen / Italien“, bei einem intelligenten Ordner samt seinen Regeln. */
+function ordnerZeile(f: NoteFolder, alle: NoteFolder[], lists: List[], people: Person[] = []): string {
+  const von = (l: { id: string; name: string }[]) => (id: string) => l.find((x) => x.id === id)?.name;
+  return ordnerPfad(alle, f.id) + (f.smart ? ` (sammelt ${regelnText(f.smart, { liste: von(lists), person: von(people) })})` : '');
 }
 
 // ——— Werkzeuge (Function Calling): der Assistent darf NACHSEHEN. ———
@@ -1353,6 +1510,9 @@ export type ToolData = {
   lists: List[];
   notes: Note[];
   people?: Person[];
+  ordner?: NoteFolder[];
+  /** Notizen mit Fotos oder Dokumenten — manche Ordner sammeln danach. */
+  mitAnhang?: Set<string>;
   today: string;
   /** Termine zwischen zwei Tagen (einschließlich); null = kein Zugriff. */
   termine?: (von: string, bis: string) => Promise<(TerminZeile & { notes?: string | null })[] | null>;
@@ -1403,8 +1563,15 @@ export const ASSISTANT_TOOLS = [
   },
   {
     name: 'notizen_suchen',
-    description: 'Sucht im INHALT aller Notizen und gibt Titel samt Fundstelle zurück.',
-    parameters: alsGoogleSchema({ type: 'object', properties: { text: wort('Suchwörter. Alle müssen vorkommen.') }, required: ['text'] }),
+    description: 'Sucht im INHALT aller Notizen und gibt Titel samt Fundstelle zurück. Ohne Suchwörter: alles in einem Ordner oder mit einem Tag.',
+    parameters: alsGoogleSchema({
+      type: 'object',
+      properties: {
+        text: wort('Suchwörter. Alle müssen vorkommen.'),
+        ordner: wort('Nur in diesem Ordner (Name oder Pfad), samt Unterordnern.'),
+        tag: wort('Nur mit diesem Tag, ohne #.'),
+      },
+    }),
   },
   {
     name: 'notiz_lesen',
@@ -1517,15 +1684,27 @@ export async function runAssistantTool(call: ToolCall, data: ToolData): Promise<
 
   if (call.name === 'notizen_suchen') {
     const text = argStr(call.args, 'text');
-    const treffer = data.notes.filter((n) => n.deletedAt === null && text && trifft([n.body], text));
+    const tag = normalizeTag(argStr(call.args, 'tag'));
+    const wo = argStr(call.args, 'ordner');
+    const alle = data.ordner ?? [];
+    const f = wo ? findeOrdner(wo, alle) : null;
+    if (wo && !f) return `Einen Ordner „${call.args.ordner}“ gibt es nicht oder mehrmals. Vorhanden: ${ordnerBaum(alle).map((x) => ordnerPfad(alle, x.ordner.id)).join(', ') || 'keine'}.`;
+    if (!text && !tag && !f) return 'Gib Suchwörter, einen Ordner oder einen Tag an.';
+    const umfeld = { today: data.today, mitAnhang: data.mitAnhang ?? new Set<string>() };
+    const lebende = data.notes.filter((n) => n.deletedAt === null);
+    const darin = f ? new Set([f, ...darunter(alle, f.id)].flatMap((x) => notizenIn(x, lebende, umfeld).map((n) => n.id))) : null;
+    const treffer = lebende.filter((n) => (!darin || darin.has(n.id)) && (!tag || notizTags(n).includes(tag)) && (!text || trifft([n.body], text)));
     if (treffer.length === 0) return 'Keine Notiz gefunden.';
-    return treffer
-      .slice(0, 10)
-      .map((n) => {
-        const i = Math.max(0, n.body.toLowerCase().indexOf(text.split(/\s+/)[0]) - 80);
-        return `- [${notizKuerzel(n.id)}] „${noteTitle(n.body)}“: …${n.body.slice(i, i + 240).replace(/\s+/g, ' ')}…`;
-      })
-      .join('\n');
+    const max = text ? 10 : 40;
+    const zeilen = treffer.slice(0, max).map((n) => {
+      const pfad = ordnerPfad(alle, n.folderId);
+      const kopf = `- [${notizKuerzel(n.id)}] „${noteTitle(n.body)}“${pfad ? ` (${pfad})` : ''}`;
+      if (!text) return kopf;
+      const i = Math.max(0, n.body.toLowerCase().indexOf(text.split(/\s+/)[0]) - 80);
+      return `${kopf}: …${n.body.slice(i, i + 240).replace(/\s+/g, ' ')}…`;
+    });
+    if (treffer.length > max) zeilen.push(`… und ${treffer.length - max} weitere`);
+    return zeilen.join('\n');
   }
 
   if (call.name === 'notiz_lesen') {
@@ -1541,6 +1720,7 @@ export async function runAssistantTool(call: ToolCall, data: ToolData): Promise<
     const hinweis = [
       `[${notizKuerzel(hit.id)}]`,
       hit.pinned ? 'angeheftet' : '',
+      hit.folderId && ordnerPfad(data.ordner ?? [], hit.folderId) ? `Ordner „${ordnerPfad(data.ordner ?? [], hit.folderId)}“` : '',
       hit.listId && listName.get(hit.listId) ? `Liste „${listName.get(hit.listId)}“` : '',
       ...(data.people ?? []).filter((p) => p.id === hit.personId).map((p) => `Person: ${p.name}`),
     ].filter(Boolean);
@@ -1861,6 +2041,7 @@ function wasBekannt(toolData: ToolData | null | undefined, aenderbar: AskOptions
     notes: dazu(toolData?.notes, aenderbar?.notes, (n) => n.id),
     termine: dazu(toolData?.gesehen?.termine, aenderbar?.termine, (t) => t.key),
     lists: toolData?.lists ?? null,
+    ordner: toolData?.ordner ?? null,
     people: toolData?.people,
     heute: toolData?.today,
     gelesen: new Set([...(toolData?.gesehen?.notizen ?? []), ...(aenderbar?.notes ?? []).filter(notizGanzGelesen).map((n) => n.id)]),
@@ -1870,7 +2051,7 @@ function wasBekannt(toolData: ToolData | null | undefined, aenderbar: AskOptions
 /** Ohne offene Notiz gäbe es für eine Checkliste keinen Platz auf der Karte. */
 function checklisteAlsNotiz(a: AssistantAction | null): AssistantAction | null {
   if (!a || a.checkliste.length === 0) return a;
-  return { ...a, checkliste: [], notizen: [...a.notizen, `Checkliste\n${a.checkliste.map((c) => `- [ ] ${c}`).join('\n')}`] };
+  return { ...a, checkliste: [], notizen: [...a.notizen, { text: `Checkliste\n${a.checkliste.map((c) => `- [ ] ${c}`).join('\n')}` }] };
 }
 
 /** Mehrere Aufrufe in einem Zug sind EINE Karte. */
@@ -1886,12 +2067,13 @@ export async function erfasse(
   apiKey: string,
   wurf: string,
   memory: string | null,
-  opts: { listen: string[]; images?: AssistantImage[]; signal?: AbortSignal },
+  opts: { listen: string[]; ordner?: NoteFolder[]; images?: AssistantImage[]; signal?: AbortSignal },
 ): Promise<{ actions: AssistantAction | null; antwort: string }> {
   const msg: ChatMessage = { id: 'wurf', chatId: 'wurf', role: 'user', content: wurf, createdAt: new Date().toISOString() };
+  const ordner = opts.ordner ?? [];
   let antwort = '';
   for (const streng of [false, true]) {
-    antwort = await askAssistant(apiKey, [msg], buildBraindumpContext(opts.listen, streng), memory, {
+    antwort = await askAssistant(apiKey, [msg], buildBraindumpContext(opts.listen, streng, ordnerBaum(ordner).filter((x) => !x.ordner.smart).map((x) => ordnerPfad(ordner, x.ordner.id))), memory, {
       mode: 'erfassen',
       denken: streng ? 'low' : 'minimal',
       images: opts.images,
@@ -1900,9 +2082,9 @@ export async function erfasse(
     const { actions } = extractActions(antwort);
     // Hier entsteht nur Neues: ohne Überblick zeigte jede Änderung ins Leere.
     if (actions && hasCapturableActions(actions)) {
-      const neu = { ...actions, aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [] };
+      const neu = { ...actions, aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], ordnerAenderungen: [], tagAenderungen: [] };
       // Nur Termine aus demselben Wurf sind hier bekannt — an die kann sich eine Aufgabe hängen.
-      return { actions: mitBezug(neu, { tasks: [], lists: null }), antwort: '' };
+      return { actions: mitBezug(neu, { tasks: [], lists: null, ordner }), antwort: '' };
     }
   }
   return { actions: null, antwort: extractActions(antwort).clean };

@@ -7,11 +7,13 @@
 // Die Mutationen werden als Funktionen hereingereicht — dadurch ist das hier
 // reine, testbare Logik, und die Bildschirme behalten ihre eigenen Hooks (und
 // damit die Wiederholungs-Logik und die Notification-Neuplanung).
-import type { List, NewList, NewPerson, NewTask, Note, Person, Subtask, Task } from '@/data/types';
-import { type NotizBezug, notizNach, notizText, schritteNach, tagsNach, type TerminBezug, terminEntwurf, type TerminZiel } from '@/lib/aenderungen';
+import type { List, NewList, NewPerson, NewTask, Note, NoteFolder, Person, Subtask, Task } from '@/data/types';
+import { type NotizBezug, notizNach, notizText, type OrdnerAenderung, schritteNach, tagsNach, type TerminBezug, terminEntwurf, type TerminZiel } from '@/lib/aenderungen';
 import { actionDueDate, type AssistantAction, resolveListId, resolveTaskHandle, subtasksFromSchritte } from '@/lib/assistant';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { normalizePersonName } from '@/data/types';
+import { ausMarkdown } from '@/lib/notizForm';
+import { darunter, findeOrdner, ordnerName } from '@/lib/ordnerLogic';
 import { abhakstand, type Abhakstand, mitNeuemDatum, mitNeuerSpanne } from '@/lib/taskLogic';
 
 /**
@@ -37,6 +39,12 @@ export type Bestand = {
   /** Papierkorb samt Aufgaben; der Rückweg holt genau diese wieder. */
   trashList: (id: string) => Promise<Zurueck>;
   updatePerson: (id: string, patch: Partial<Omit<Person, 'id'>>) => Promise<unknown>;
+  createFolder: (o: { name: string; parentId: string | null; tags?: string[] }) => Promise<{ id: string }>;
+  updateFolder: (id: string, patch: Partial<Pick<NoteFolder, 'name' | 'parentId'>>) => Promise<unknown>;
+  /** `mitInhalt`: die Notizen kommen in den Papierkorb, sonst rücken sie hinauf. */
+  deleteFolder: (id: string, mitInhalt: boolean) => Promise<Zurueck>;
+  /** Überall umbenennen, null = entfernen. */
+  tagAendern: (tag: string, neu: string | null) => Promise<Zurueck>;
   /** Nur für den Rückweg: eine eben erst angelegte Person wieder entfernen. */
   removePerson: (id: string) => Promise<unknown>;
 };
@@ -44,6 +52,8 @@ export type Bestand = {
 export type ApplyDeps = {
   bestand: Bestand;
   lists: List[];
+  /** Ordner für Notizen. */
+  ordner?: NoteFolder[];
   /** Nur zum Auflösen der Handles in „aenderungen" — darf leer sein. */
   tasks: Task[];
   /** Bekannte Personen — für „person" im Vorschlag. Darf leer sein. */
@@ -56,7 +66,7 @@ export type ApplyDeps = {
   /** Muss die angelegte Aufgabe zurückgeben — ohne id kein Rückgängig. */
   createTask: (input: NewTask) => Promise<{ id: string }>;
   /** Muss die angelegte Notiz zurückgeben — ohne id kein Rückgängig. */
-  createNote: (body: string) => Promise<{ id: string }>;
+  createNote: (n: { body: string; folderId?: string; listId?: string; personId?: string; eventId?: string }) => Promise<{ id: string }>;
   updateTask: (id: string, patch: Partial<Omit<Task, 'id'>>) => Promise<unknown>;
   completeTask: (task: Task) => Promise<unknown>;
   /** Papierkorb — NIE endgültig löschen. */
@@ -122,6 +132,7 @@ export type ApplyResult = {
   projekte: number;
   aufgaben: number;
   notizen: number;
+  ordner: number;
   termine: number;
   aenderungen: number;
   /** Was es nicht mehr gibt oder inzwischen anders lautet — je ein Satz. */
@@ -175,7 +186,7 @@ export const keinUndo = (): ApplyUndo => ({ aufgaben: [], notizen: [], listen: [
  *     erst erzeugte Aufgabe treffen.
  *  3. Neue Aufgaben und Notizen.
  *  4. Listen abschließen oder wegräumen — zuletzt, damit vorher noch etwas aus
- *     ihnen heraus verschoben werden kann.
+ *     ihnen heraus verschoben werden kann. Ordner und Tags ebenso.
  */
 export async function applyAssistantActions(a: AssistantAction, deps: ApplyDeps): Promise<ApplyResult> {
   const rueckgaengig = keinUndo();
@@ -326,6 +337,63 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
   const terminId = (z: TerminZiel): string | undefined =>
     z.terminBezug?.id ?? (z.terminNeu ? (eventIds[a.termine.findIndex((t) => t.marke === z.terminNeu)] ?? undefined) : undefined);
 
+  // 1d. Ordner: vor den Notizen, die hineinkommen.
+  const bestehende = deps.ordner ?? [];
+  const ordnerNeu = new Map<string, string>();
+  const offen = a.ordner.map((o) => ({ ...o }));
+  let ordner = 0;
+  /** Ein Ordner nach Name oder Pfad. Einen, der auf derselben Karte steht, legt
+   *  der erste an, der ihn braucht. undefined = gibt es nicht. */
+  const ordnerId = async (name: string): Promise<string | undefined> => {
+    const n = ordnerName(name);
+    const da = ordnerNeu.get(n) ?? findeOrdner(name, bestehende)?.id;
+    if (da) return da;
+    const i = offen.findIndex((o) => ordnerName(o.name) === n || (o.in && ordnerName(`${o.in}/${o.name}`) === n));
+    if (i < 0) return undefined;
+    const [o] = offen.splice(i, 1);
+    const in_ = o.in ? await ordnerId(o.in) : undefined;
+    if (o.in && !in_) uebersprungen.push(`Den Ordner „${o.in}“ gibt es nicht; „${o.name}“ liegt ganz oben.`);
+    const { id } = await bestand.createFolder({ name: o.name, parentId: in_ ?? null, tags: o.tags });
+    // Was inzwischen darin liegt, rückt beim Zurücknehmen hinauf.
+    rueckgaengig.schritte.push(async () => void (await bestand.deleteFolder(id, false)));
+    // In einen, der sammelt, lässt sich nichts legen.
+    if (!o.tags) for (const k of [o.name, ...(o.in ? [`${o.in}/${o.name}`] : [])]) ordnerNeu.set(ordnerName(k), id);
+    ordner += 1;
+    return o.tags ? undefined : id;
+  };
+  /** Für eine Notiz: nur, was wirklich Notizen enthält. */
+  const ablage = async (name: string): Promise<string | undefined> => {
+    const id = await ordnerId(name);
+    if (id && !bestehende.find((f) => f.id === id)?.smart) return id;
+    uebersprungen.push(`In einen Ordner „${name}“ ließ sich nichts legen.`);
+    return undefined;
+  };
+  const ordnerWeg: { c: OrdnerAenderung; id: string }[] = [];
+  for (const c of a.ordnerAenderungen) {
+    const f = findeOrdner(c.name, bestehende);
+    if (!f) {
+      uebersprungen.push(`Den Ordner „${c.name}“ gibt es nicht mehr.`);
+      continue;
+    }
+    if (c.papierkorb || c.aufloesen) {
+      ordnerWeg.push({ c, id: f.id });
+      continue;
+    }
+    const patch: Partial<Pick<NoteFolder, 'name' | 'parentId'>> = {};
+    if (c.neuer_name) {
+      patch.name = c.neuer_name;
+      ordnerNeu.set(ordnerName(c.neuer_name), f.id);
+    }
+    const in_ = c.in ? await ablage(c.in) : c.in;
+    if (in_ === null) patch.parentId = null;
+    else if (in_ && in_ !== f.id && !darunter(bestehende, f.id).some((x) => x.id === in_)) patch.parentId = in_;
+    if (Object.keys(patch).length === 0) continue;
+    await bestand.updateFolder(f.id, patch);
+    rueckgaengig.schritte.push(async () => void (await bestand.updateFolder(f.id, vorherVon(f, patch))));
+    aenderungen += 1;
+  }
+  while (offen.length > 0) await ordnerId(offen[0].name);
+
   // 2. Änderungen an Bestehendem.
   for (const c of a.aenderungen) {
     const t = resolveTaskHandle(c.handle, deps.tasks);
@@ -450,6 +518,10 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
       const body = notizText(n.body, c);
       if (body !== n.body) patch.body = body;
       if (c.angeheftet !== undefined) patch.pinned = c.angeheftet;
+      if (c.ordner !== undefined) {
+        const ziel = c.ordner === null ? null : await ablage(c.ordner);
+        if (ziel !== undefined && ziel !== (n.folderId ?? null)) patch.folderId = ziel;
+      }
       if (c.liste !== undefined) patch.listId = c.liste === null ? null : resolveListId(c.liste, alleListen, '') || n.listId;
       if (c.person !== undefined) patch.personId = await resolvePerson(c.person);
       if (c.termin === null) patch.eventId = null;
@@ -498,7 +570,13 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
 
   let notizen = 0;
   for (const n of a.notizen) {
-    const neu = await deps.createNote(n);
+    const neu = await deps.createNote({
+      body: ausMarkdown(n.text, true),
+      folderId: n.ordner ? await ablage(n.ordner) : undefined,
+      listId: resolveListId(n.liste, alleListen, '') || undefined,
+      personId: (await resolvePerson(n.person)) ?? undefined,
+      eventId: terminId(n),
+    });
     if (neu?.id) rueckgaengig.notizen.push(neu.id);
     notizen += 1;
   }
@@ -513,7 +591,17 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     aenderungen += 1;
   }
 
-  return { projekte, aufgaben, notizen, termine, aenderungen, uebersprungen, rueckgaengig };
+  // 5. Ordner und Tags zuletzt, aus demselben Grund.
+  for (const { c, id } of ordnerWeg) {
+    rueckgaengig.schritte.push(await bestand.deleteFolder(id, c.papierkorb === true));
+    aenderungen += 1;
+  }
+  for (const c of a.tagAenderungen) {
+    rueckgaengig.schritte.push(await bestand.tagAendern(c.tag, c.neuer_name ?? null));
+    aenderungen += 1;
+  }
+
+  return { projekte, aufgaben, notizen, ordner, termine, aenderungen, uebersprungen, rueckgaengig };
 }
 
 /** Nur die Felder, die wirklich angefasst werden, mit ihrem Stand VORHER: ein

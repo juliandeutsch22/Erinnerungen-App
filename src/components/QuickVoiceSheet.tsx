@@ -21,7 +21,7 @@ import { AppState, Linking, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
+import { ActionEditSheet, type EditTarget, editZiel } from '@/components/ActionEditSheet';
 import { BottomSheet } from '@/components/BottomSheet';
 import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { betrifftSchluessel } from '@/lib/schluessel';
@@ -30,10 +30,11 @@ import { GlassButton } from '@/components/GlassButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { useFolders } from '@/data/folderQueries';
 import { useLists } from '@/data/queries';
-import { type AssistantAction, describeExtras, describeSchritte, erfasse, terminUnter } from '@/lib/assistant';
+import { type AssistantAction, erfasse } from '@/lib/assistant';
 import { melde, rememberUndo } from '@/lib/undo';
-import { anzahlVorschlaege, nurGewaehlte } from '@/lib/vorschlagZeilen';
+import { anzahlVorschlaege, nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
 import { useUebernehmen } from '@/lib/useUebernehmen';
 import { RUN_QUICKVOICE, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { formatDueDate } from '@/lib/dates';
@@ -235,37 +236,7 @@ export function QuickVoiceView({
   }
 
   // result
-  const items: { key: string; title: string; sub?: string; kind: 'Aufgabe' | 'Termin' | 'Notiz' | 'Projekt'; editable: boolean }[] = [
-    ...(actions?.listen ?? []).map((l, i) => ({
-      key: `l${i}`,
-      title: l.name,
-      sub: [l.ziel ?? '', l.deadline ? `bis ${formatDueDate(l.deadline, today)}` : ''].filter(Boolean).join(' · ') || undefined,
-      kind: 'Projekt' as const,
-      // Ein Projekt ist das Dach, kein Einzelvorschlag — dafür gibt es keinen
-      // Schnell-Editor; abwählen genügt.
-      editable: false,
-    })),
-    ...(actions?.aufgaben ?? []).map((a, i) => ({
-      key: `a${i}`,
-      title: a.titel,
-      // Datum/Zeit und — wenn der Assistent eine Liste vorschlägt — auch das
-      // Ziel zeigen: du siehst vor dem Bestätigen, wo es landet.
-      sub:
-        [a.datum ? formatDueDate(a.datum, today) : '', a.zeit ?? '', a.liste ? `→ ${a.liste}` : '', describeSchritte(a.schritte) ?? '', describeExtras(a, undefined, actions?.termine) ?? '']
-          .filter(Boolean)
-          .join(' · ') || undefined,
-      kind: 'Aufgabe' as const,
-      editable: true,
-    })),
-    ...(actions?.termine ?? []).map((t, i) => ({
-      key: `t${i}`,
-      title: t.titel,
-      sub: terminUnter(t, (d) => formatDueDate(d, today)),
-      kind: 'Termin' as const,
-      editable: true,
-    })),
-    ...(actions?.notizen ?? []).map((n, i) => ({ key: `n${i}`, title: n.split('\n')[0], kind: 'Notiz' as const, editable: true })),
-  ];
+  const items = actions ? vorschlagZeilen(actions, [], today) : [];
 
   return (
     <View style={{ gap: Spacing.sm }}>
@@ -278,8 +249,8 @@ export function QuickVoiceView({
           const off = deselected.has(it.key);
           const zeile = (
             <>
-              <Type variant="body" numberOfLines={1}>{it.title}</Type>
-              {it.sub && <Type variant="caption" tone="text3" tabular>{it.sub}</Type>}
+              <Type variant="body" numberOfLines={1}>{it.titel}</Type>
+              {it.unter && <Type variant="caption" tone="text3" tabular>{it.unter}</Type>}
             </>
           );
           return (
@@ -288,15 +259,15 @@ export function QuickVoiceView({
               style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}
             >
               <PressableScale
-                accessibilityLabel={`${it.kind} ${it.title} ${off ? 'wieder auswählen' : 'abwählen'}`}
+                accessibilityLabel={`${it.art} ${it.titel} ${off ? 'wieder auswählen' : 'abwählen'}`}
                 onPress={() => onToggleItem?.(it.key)}
                 style={{ padding: 10, margin: -10 }}
               >
                 <Kaestchen an={!off} />
               </PressableScale>
-              {it.editable ? (
+              {it.editierbar ? (
                 <PressableScale
-                  accessibilityLabel={`${it.kind} ${it.title} ändern`}
+                  accessibilityLabel={`${it.art} ${it.titel} ändern`}
                   onPress={() => onEditItem?.(it.key)}
                   pressedScale={0.99}
                   style={{ flex: 1 }}
@@ -306,7 +277,7 @@ export function QuickVoiceView({
               ) : (
                 <View style={{ flex: 1 }}>{zeile}</View>
               )}
-              <Type variant="caption" tone="text3">{it.kind}</Type>
+              <Type variant="caption" tone="text3">{it.art}</Type>
             </View>
           );
         })}
@@ -347,6 +318,7 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
   const memory = useSettings((s) => s.assistantMemory);
   const router = useRouter();
   const { data: lists } = useLists();
+  const { data: ordner } = useFolders();
   const uebernehmen = useUebernehmen();
   const today = useToday();
 
@@ -387,6 +359,7 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
     try {
       const { actions: vorschlaege, antwort } = await erfasse(apiKey, dump, memory, {
         listen: (lists ?? []).map((l) => l.name),
+        ordner,
         signal: lauf.signal,
       });
       setDeselected(new Set());
@@ -563,10 +536,7 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
   // heikel — das Sprach-Sheet tritt so lange zurück.
   const openEdit = (key: string) => {
     hapticSelect();
-    const index = Number(key.slice(1));
-    if (key.startsWith('a')) setEdit({ kind: 'aufgabe', index });
-    else if (key.startsWith('t')) setEdit({ kind: 'termin', index });
-    else if (key.startsWith('n')) setEdit({ kind: 'notiz', index });
+    setEdit(editZiel(key));
   };
 
   return (

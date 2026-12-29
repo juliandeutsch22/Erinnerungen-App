@@ -104,7 +104,7 @@ describe('Schreibweisen der Modelle', () => {
     const zurueck = extractActions(mitAktionen('Bitte.', a));
     expect(zurueck.clean).toBe('Bitte.');
     expect(zurueck.actions?.aufgaben[0].titel).toBe('Befehl ```rm``` prüfen');
-    expect(zurueck.actions?.notizen).toEqual(['Zeile 1\nZeile 2']);
+    expect(zurueck.actions?.notizen).toEqual([{ text: 'Zeile 1\nZeile 2' }]);
   });
 });
 
@@ -153,11 +153,11 @@ describe('extractActions', () => {
   });
   it('verkraftet echte Zeilenumbrüche in JSON-Strings (Modell-Marotte)', () => {
     const { actions } = extractActions('```stoa-aktionen\n{"notizen":["Idee\nZweite Zeile"]}\n```');
-    expect(actions?.notizen).toEqual(['Idee\nZweite Zeile']);
+    expect(actions?.notizen).toEqual([{ text: 'Idee\nZweite Zeile' }]);
   });
   it('liest Notizen (Braindump) aus dem Block', () => {
     const { actions } = extractActions('```stoa-aktionen\n{"notizen":["Geschenkidee\\nBuch für Anna"]}\n```');
-    expect(actions?.notizen).toEqual(['Geschenkidee\nBuch für Anna']);
+    expect(actions?.notizen).toEqual([{ text: 'Geschenkidee\nBuch für Anna' }]);
     expect(actions?.aufgaben).toEqual([]);
   });
   it('ohne Block / bei kaputtem JSON: nur Text, keine Aktionen', () => {
@@ -722,7 +722,7 @@ describe('Erfassen-Modus (kurzer Prompt, JSON-Zwang)', () => {
     const { clean, actions } = extractActions(roh);
     expect(clean).toBe('');
     expect(actions!.aufgaben).toEqual([expect.objectContaining({ titel: 'Milch kaufen', datum: '2026-07-28' })]);
-    expect(actions!.notizen).toEqual(['Idee']);
+    expect(actions!.notizen).toEqual([{ text: 'Idee' }]);
   });
 
   it('normale Prosa bleibt Prosa — kein Fehlalarm durch den JSON-Weg', () => {
@@ -1041,20 +1041,20 @@ describe('askAssistant — eine Antwort von Anfang bis Ende', () => {
     const { clean, actions } = extractActions(await frag());
     expect(clean).toBe('Welche Aufgabe meinst du?');
     expect(actions?.aenderungen).toEqual([]);
-    expect(actions?.notizen).toEqual(['Merken']);
+    expect(actions?.notizen).toEqual([{ text: 'Merken' }]);
   });
 
   it('die Woche braucht einen Text — kommt nur die Karte, wird er nachgefordert', async () => {
     const plan = () => ({ [A]: [{ teile: [ruf('vorschlagen', { notizen: ['x'] })] }, { teile: [text('Mittwoch wird eng.')] }] });
     google(plan());
-    expect(extractActions(await frag({ textNoetig: true }))).toMatchObject({ clean: 'Mittwoch wird eng.', actions: { notizen: ['x'] } });
+    expect(extractActions(await frag({ textNoetig: true }))).toMatchObject({ clean: 'Mittwoch wird eng.', actions: { notizen: [{ text: 'x' }] } });
     google(plan());
-    expect(extractActions(await frag())).toMatchObject({ clean: '', actions: { notizen: ['x'] } });
+    expect(extractActions(await frag())).toMatchObject({ clean: '', actions: { notizen: [{ text: 'x' }] } });
   });
 
   it('scheitert die Nachbesserung, bleibt, was schon da war', async () => {
     google({ [A]: [{ teile: [text('Zwei Dinge.'), ruf('vorschlagen', { aenderungen: [{ handle: 'zzz999', erledigt: true }], notizen: ['Merken'] })] }] }, { status: 400, fehler: { status: 'FAILED_PRECONDITION' } });
-    expect(extractActions(await frag())).toMatchObject({ clean: 'Zwei Dinge.', actions: { aenderungen: [], notizen: ['Merken'] } });
+    expect(extractActions(await frag())).toMatchObject({ clean: 'Zwei Dinge.', actions: { aenderungen: [], notizen: [{ text: 'Merken' }] } });
   });
 
   it('versteht ein anderes Modell die Signaturen nicht, bekommt es das Nachgesehene als Text', async () => {
@@ -1076,7 +1076,7 @@ describe('askAssistant — eine Antwort von Anfang bis Ende', () => {
   it('eine Checkliste ohne offene Notiz wird eine Notiz statt zu verschwinden', async () => {
     const plan = () => ({ [A]: [{ teile: [ruf('vorschlagen', { checkliste: ['Zelt', 'Lampe'] })] }] });
     google(plan());
-    expect(extractActions(await frag()).actions?.notizen).toEqual(['Checkliste\n- [ ] Zelt\n- [ ] Lampe']);
+    expect(extractActions(await frag()).actions?.notizen).toEqual([{ text: 'Checkliste\n- [ ] Zelt\n- [ ] Lampe' }]);
     google(plan());
     expect(extractActions(await frag({ mitCheckliste: true })).actions?.checkliste).toEqual(['Zelt', 'Lampe']);
   });
@@ -1175,6 +1175,47 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
     google({ [A]: [{ teile: [ruf('vorschlagen', { terminAenderungen: [{ handle: `[${T}]`, datum: '2026-07-30' }] })] }] });
     const { actions } = extractActions(await frag(daten()));
     expect(actions!.terminAenderungen[0]).toMatchObject({ datum: '2026-07-30', bezug: { key: 'z1', titel: 'Zahnarzt', ganztags: false } });
+  });
+
+  const ordner = [
+    { id: 'r', name: 'Reisen', parentId: null, smart: null },
+    { id: 'i', name: 'Italien', parentId: 'r', smart: null },
+    { id: 'g', name: 'Grün', parentId: null, smart: { alle: true, tags: ['garten'] } },
+  ].map((f) => ({ ...f, sort: 0, createdAt: '' }));
+  const mitOrdnern = (): ToolData => ({ ...daten(), ordner, notes: [notiz, { ...notiz, id: 'yyyyyyrom001', body: 'Rom\n#garten', folderId: 'i' }] });
+
+  it('der Überblick nennt Ordner, wo eine Notiz liegt, und die Tags', () => {
+    const d = mitOrdnern();
+    const ctx = buildAppContext({ events: [], tasks: [], lists: [], notes: d.notes, people: [], ordner, today: heute });
+    expect(ctx).toContain('„Rom“ (Reisen / Italien)');
+    expect(ctx).toContain('Ordner für Notizen: Reisen, Reisen / Italien, Grün (sammelt #garten)');
+    expect(ctx).toContain('Tags: #garten');
+  });
+
+  it('sucht Notizen in einem Ordner samt Unterordnern und nach Tag', async () => {
+    const such = (args: Record<string, unknown>) => runAssistantTool({ name: 'notizen_suchen', args }, mitOrdnern());
+    expect(await such({ ordner: 'Reisen' })).toContain('„Rom“ (Reisen / Italien)');
+    expect(await such({ ordner: 'Grün' })).toContain('„Rom“');
+    expect(await such({ tag: '#Garten' })).not.toContain('Rezept');
+    expect(await such({ ordner: 'Weg' })).toContain('Vorhanden: Reisen, Reisen / Italien, Grün');
+    expect(await such({})).toContain('Gib Suchwörter');
+  });
+
+  it('beanstandet unbekannte und sammelnde Ordner und Tags, die es nicht gibt', () => {
+    const d = mitOrdnern();
+    const pruef = (raw: object) => pruefeVorschlag(raw, leseVorschlag(raw), { tasks: [], lists: d.lists, notes: d.notes, ordner });
+    expect(pruef({ notizen: [{ text: 'a', ordner: 'Italien' }, { text: 'b', ordner: 'Neu' }], ordner: [{ name: 'Neu', in: 'reisen/italien' }] })).toEqual([]);
+    expect(pruef({ notizen: [{ text: 'b', ordner: 'Reisen / Neu' }], ordner: [{ name: 'Neu', in: 'Reisen' }] })).toEqual([]);
+    expect(pruef({ notizen: [{ text: 'b', ordner: 'Fehlt' }] })[0]).toContain('gibt es nicht');
+    expect(pruef({ notizAenderungen: [{ handle: N, ordner: 'Grün' }] })[0]).toContain('sammelt');
+    expect(pruef({ ordnerAenderungen: [{ name: 'Reisen', in: 'Italien' }] })[0]).toContain('in sich selbst');
+    expect(pruef({ tagAenderungen: [{ tag: 'gibtsnicht', neuer_name: 'x' }] })[0]).toContain('#gibtsnicht');
+  });
+
+  it('eine Karte mit Ordnern übersteht Speichern und Lesen; Vorhandenes wird nicht noch einmal angelegt', async () => {
+    google({ [A]: [{ teile: [ruf('vorschlagen', { ordner: [{ name: 'Reisen' }, { name: 'Kochen' }], notizen: [{ text: 'Suppe\n- a', ordner: 'Kochen' }], ordnerAenderungen: [{ name: 'Italien', entfernen: ['in'] }], tagAenderungen: [{ tag: '#Garten', neuer_name: 'Grün' }] })] }] });
+    const { actions } = extractActions(await frag(mitOrdnern()));
+    expect(actions).toMatchObject({ ordner: [{ name: 'Kochen' }], notizen: [{ text: 'Suppe\n- a', ordner: 'Kochen' }], ordnerAenderungen: [{ name: 'Italien', in: null }], tagAenderungen: [{ tag: 'garten', neuer_name: 'grün' }] });
   });
 
   it('ein Bezug aus dem Modell gilt nie — nur der eigene', async () => {

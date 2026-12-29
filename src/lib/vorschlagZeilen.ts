@@ -3,9 +3,12 @@
 // Sprechen führten dieselbe Filterliste je für sich; ein neues Feld in nur
 // vieren davon hieße, dass die fünfte Abgewähltes trotzdem schreibt.
 import type { Task } from '@/data/types';
-import { describeListenAenderung, describeNotizAenderung, describePerson, describeTerminAenderung } from '@/lib/aenderungen';
+import {
+  describeListenAenderung, describeNeuerOrdner, describeNeueNotiz, describeNotizAenderung, describeOrdnerAenderung, describePerson, describeTagAenderung, describeTerminAenderung,
+} from '@/lib/aenderungen';
 import { type AssistantAction, describeAenderung, describeExtras, describeSchritte, resolveTaskHandle, terminUnter } from '@/lib/assistant';
 import { formatDueDate } from '@/lib/dates';
+import { noteTitle } from '@/lib/noteLogic';
 
 export type VorschlagZeile = {
   /** Schlüssel für die Abwahl: Buchstabe des Felds und Stelle darin. */
@@ -30,6 +33,9 @@ const BUCHSTABE: Record<keyof AssistantAction, string> = {
   termine: 't',
   notizen: 'n',
   checkliste: 'c',
+  ordner: 'o',
+  ordnerAenderungen: 'q',
+  tagAenderungen: 'h',
 };
 
 /** Der Vorschlag ohne die abgewählten Zeilen. */
@@ -56,6 +62,9 @@ export function vorschlagZeilen(a: AssistantAction, tasks: Task[], today: string
     ...zeilen('listen', a.listen, 'Projekt', (l) => ({ titel: l.name, unter: [l.ziel ?? '', l.deadline ? `bis ${tag(l.deadline)}` : ''].filter(Boolean).join(' · ') })),
     ...zeilen('listenAenderungen', a.listenAenderungen, 'Liste', (c) => ({ titel: c.name, unter: describeListenAenderung(c, tag) })),
     ...zeilen('personen', a.personen, 'Person', (p) => ({ titel: p.name, unter: describePerson(p) || 'neu anlegen' })),
+    ...zeilen('ordner', a.ordner, 'Ordner', (o) => ({ titel: o.name, unter: describeNeuerOrdner(o) })),
+    ...zeilen('ordnerAenderungen', a.ordnerAenderungen, 'Ordner ändern', (c) => ({ titel: c.name, unter: describeOrdnerAenderung(c) })),
+    ...zeilen('tagAenderungen', a.tagAenderungen, 'Tag ändern', (c) => ({ titel: `#${c.tag}`, unter: describeTagAenderung(c) })),
     ...zeilen('aenderungen', a.aenderungen, 'Aufgabe ändern', (c) => {
       const t = resolveTaskHandle(c.handle, tasks);
       // Unbekanntes ehrlich anzeigen — es wird beim Übernehmen übersprungen,
@@ -80,7 +89,7 @@ export function vorschlagZeilen(a: AssistantAction, tasks: Task[], today: string
       true,
     ),
     ...zeilen('termine', a.termine, 'Termin', (t) => ({ titel: t.titel, unter: terminUnter(t, tag) }), true),
-    ...zeilen('notizen', a.notizen, 'Notiz', (n) => ({ titel: n.split('\n')[0] }), true),
+    ...zeilen('notizen', a.notizen, 'Notiz', (n) => ({ titel: noteTitle(n.text), unter: describeNeueNotiz(n, a.termine) }), true),
     ...zeilen('checkliste', a.checkliste, 'Checkliste', (c) => ({ titel: c })),
   ];
 }

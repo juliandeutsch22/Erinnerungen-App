@@ -277,7 +277,7 @@ function NotizKarte({ note, farbe, bild, gewaehlt, onPress, onLongPress, ...stan
         {bild ? (
           <StoredImage uri={bild} style={{ width: '100%', height: '100%', borderRadius: R.sm }} />
         ) : (
-          <Type variant="caption" tone="text2" numberOfLines={6}>{text}</Type>
+          <Type variant="caption" tone="text2" numberOfLines={5}>{text}</Type>
         )}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>

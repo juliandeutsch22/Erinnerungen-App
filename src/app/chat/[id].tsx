@@ -51,6 +51,7 @@ import { Dur } from '@/theme/motion.tokens';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useSettings } from '@/theme/settings.store';
 import { useToday } from '@/lib/useToday';
+import { ausMarkdown } from '@/lib/notizForm';
 import { zurueck } from '@/lib/zurueck';
 
 const URL_RE = /(https?:\/\/[^\s)\]}"']+)/g;
@@ -385,7 +386,7 @@ function ChatInhalt() {
     let res;
     try {
       // Was hier entsteht, gehört dorthin, wo der Chat hängt.
-      res = await uebernehmen(selected, { listId: chat?.listId, personId: chat?.personId, eventId: chat?.eventId, taskId: chat?.taskId });
+      res = await uebernehmen(selected, { listId: chat?.listId, personId: chat?.personId, eventId: chat?.eventId, taskId: chat?.taskId, folderId: linkedNote?.folderId });
     } catch (e) {
       setError(`Konnte die Vorschläge nicht übernehmen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;
@@ -517,7 +518,7 @@ function ChatInhalt() {
   const saveAsNote = (m: ChatMessage) => {
     hapticSuccess();
     createNote.mutate(
-      { body: extractActions(m.content).clean, ...bezug },
+      { body: ausMarkdown(extractActions(m.content).clean), folderId: linkedNote?.folderId ?? null, ...bezug },
       { onSuccess: (n) => merkeAntwort(m.id, { notizId: n.id }) },
     );
   };

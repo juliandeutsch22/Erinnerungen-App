@@ -3,10 +3,10 @@
 // mussten, weil die Schleife dreimal kopiert war.
 import { applyAssistantActions, type ApplyDeps, type UndoDeps, undoAppliedActions } from './applyActions';
 import type { AssistantAction } from './assistant';
-import type { List, Note, Person, Task } from '@/data/types';
+import type { List, Note, NoteFolder, Person, Task } from '@/data/types';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 
-const leer: AssistantAction = { aufgaben: [], termine: [], listen: [], aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], checkliste: [], notizen: [] };
+const leer: AssistantAction = { aufgaben: [], termine: [], listen: [], aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], ordner: [], ordnerAenderungen: [], tagAenderungen: [], checkliste: [], notizen: [] };
 
 function list(id: string, name: string): List {
   return { id, name, icon: 'inbox', color: '#2B5FA6', goal: null, deadline: null, sort: 0, createdAt: '2026-07-01T08:00:00.000Z' };
@@ -43,6 +43,19 @@ function deps(over: Partial<ApplyDeps> = {}) {
       },
       updatePerson: async (id, patch) => log.push(`person-neu:${id}:${JSON.stringify(patch)}`),
       removePerson: async (id) => log.push(`person-weg:${id}`),
+      createFolder: async (o) => {
+        log.push(`ordner:${o.name}:${o.parentId}${o.tags ? `:${o.tags.join('+')}` : ''}`);
+        return { id: `o-${o.name}` };
+      },
+      updateFolder: async (id, patch) => log.push(`ordner-neu:${id}:${JSON.stringify(patch)}`),
+      deleteFolder: async (id, mit) => {
+        log.push(`ordner-weg:${id}:${mit}`);
+        return async () => void log.push(`ordner-wieder:${id}`);
+      },
+      tagAendern: async (tag, neu) => {
+        log.push(`tag:${tag}:${neu}`);
+        return async () => void log.push(`tag-wieder:${tag}`);
+      },
     },
     lists: [list('default', 'Erinnerungen')],
     tasks: [],
@@ -56,7 +69,7 @@ function deps(over: Partial<ApplyDeps> = {}) {
       createdTasks.push(input);
       return { id: `t-${input.title}` };
     },
-    createNote: async (body) => {
+    createNote: async ({ body }) => {
       log.push(`notiz:${body.slice(0, 12)}`);
       return { id: `n-${body.slice(0, 6)}` };
     },
@@ -159,7 +172,7 @@ describe('applyAssistantActions', () => {
         listen: [{ name: 'Projekt' }],
         aenderungen: [{ handle: '444444', datum: '2026-08-01' }],
         aufgaben: [{ titel: 'A' }, { titel: 'B' }],
-        notizen: ['Ein Gedanke'],
+        notizen: [{ text: 'Ein Gedanke' }],
         termine: [{ titel: 'Zahnarzt', datum: '2026-08-03' }],
       },
       d.deps,
@@ -186,7 +199,7 @@ describe('Fehler werden nicht verschluckt', () => {
 describe('Rückgängig für „Übernehmen"', () => {
   it('merkt sich neu Angelegtes — Aufgaben, Notizen, Projekte', async () => {
     const res = await applyAssistantActions(
-      { ...leer, listen: [{ name: 'Umzug' }], aufgaben: [{ titel: 'Kartons' }], notizen: ['Ein Gedanke'] },
+      { ...leer, listen: [{ name: 'Umzug' }], aufgaben: [{ titel: 'Kartons' }], notizen: [{ text: 'Ein Gedanke' }] },
       deps().deps,
     );
     expect(res.rueckgaengig.aufgaben).toEqual(['t-Kartons']);
@@ -600,7 +613,7 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
       createNote: () => Promise.reject(new Error('voll')),
       beiFehler: async (u) => void zurueckgegeben.push(...u.aufgaben),
     });
-    await expect(applyAssistantActions({ ...leer, aufgaben: [{ titel: 'A' }], notizen: ['n'] }, d.deps)).rejects.toThrow('voll');
+    await expect(applyAssistantActions({ ...leer, aufgaben: [{ titel: 'A' }], notizen: [{ text: 'n' }] }, d.deps)).rejects.toThrow('voll');
     expect(zurueckgegeben).toEqual(['t-A']);
   });
 
@@ -617,5 +630,47 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
     );
     expect(d.createdTasks.map((t) => t.eventId)).toEqual(['ev-1', 'e1', 'hier', 'hier']);
     expect(d.patches[0].patch).toEqual({ eventId: 'ev-0' });
+  });
+});
+
+describe('Ordner und Tags', () => {
+  const ordner = (id: string, name: string, parentId: string | null = null, smart: NoteFolder['smart'] = null): NoteFolder => ({ id, name, parentId, smart, sort: 0, createdAt: '' });
+
+  it('legt Ordner vor den Notizen an, in der Reihenfolge, in der sie ineinander liegen', async () => {
+    const wo: (string | undefined)[] = [];
+    const d = deps({ createNote: async (n) => (wo.push(n.folderId), { id: 'n' }) });
+    const res = await applyAssistantActions(
+      { ...leer, ordner: [{ name: 'Italien', in: 'Reisen' }, { name: 'Reisen' }, { name: 'Grün', tags: ['garten'] }], notizen: [{ text: 'Rom', ordner: 'Reisen / Italien' }, { text: 'Paris', ordner: 'reisen' }, { text: 'x', ordner: 'Grün' }] },
+      d.deps,
+    );
+    expect(d.log).toEqual(['ordner:Reisen:null', 'ordner:Italien:o-Reisen', 'ordner:Grün:null:garten']);
+    expect(wo).toEqual(['o-Italien', 'o-Reisen', undefined]);
+    expect(res).toMatchObject({ ordner: 3, notizen: 3, uebersprungen: ['In einen Ordner „Grün“ ließ sich nichts legen.'] });
+  });
+
+  it('räumt zuletzt auf und nimmt alles in umgekehrter Folge zurück', async () => {
+    const d = deps({ ordner: [ordner('a', 'Alt'), ordner('b', 'Neu'), ordner('k', 'Kind', 'a')] });
+    const res = await applyAssistantActions(
+      { ...leer, ordnerAenderungen: [{ name: 'Alt', aufloesen: true }, { name: 'Neu', neuer_name: 'Ideen' }, { name: 'Kind', in: 'Ideen' }], tagAenderungen: [{ tag: 'x', neuer_name: 'y' }], notizen: [{ text: 'n', ordner: 'Ideen' }] },
+      d.deps,
+    );
+    expect(d.log).toEqual(['ordner-neu:b:{"name":"Ideen"}', 'ordner-neu:k:{"parentId":"b"}', 'notiz:n', 'ordner-weg:a:false', 'tag:x:y']);
+    d.log.length = 0;
+    for (const s of [...res.rueckgaengig.schritte].reverse()) await s();
+    expect(d.log).toEqual(['tag-wieder:x', 'ordner-wieder:a', 'ordner-neu:k:{"parentId":"a"}', 'ordner-neu:b:{"name":"Neu"}']);
+  });
+
+  it('verschiebt eine Notiz und legt nie etwas in einen Ordner, der sammelt oder in sich selbst', async () => {
+    const n = { id: 'n1', body: 'T', deletedAt: null, updatedAt: '', folderId: null } as unknown as Note;
+    const alle = [ordner('a', 'Reisen'), ordner('i', 'Italien', 'a'), ordner('s', 'Grün', null, { alle: true, tags: ['g'] })];
+    const d = deps({ ordner: alle });
+    d.deps.bestand.getNote = async () => n;
+    const bezug = { id: 'n1', titel: 'T', stand: '' };
+    await applyAssistantActions({ ...leer, notizAenderungen: [{ handle: 'N-1', bezug, ordner: 'Reisen/Italien', tags: ['urlaub'] }] }, d.deps);
+    expect(d.log).toEqual(['notiz-neu:n1:{"body":"T\\n\\n#urlaub","folderId":"i"}']);
+    d.log.length = 0;
+    const res = await applyAssistantActions({ ...leer, notizAenderungen: [{ handle: 'N-1', bezug, ordner: 'Grün' }], ordnerAenderungen: [{ name: 'Reisen', in: 'Italien' }] }, d.deps);
+    expect(d.log).toEqual([]);
+    expect(res.uebersprungen).toHaveLength(2);
   });
 });

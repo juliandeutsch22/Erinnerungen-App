@@ -387,9 +387,22 @@ export function alsMarkdown(body: string): string {
     .join('\n');
 }
 
+/**
+ * Was der Assistent an einer bestehenden Notiz neu geschrieben hat. Zeilen, die
+ * schon so dastanden, bleiben unberührt: „- Milch“ ist in Stoa ein offener Punkt,
+ * aus fremdem Text wäre es eine Aufzählung.
+ */
+export function umgeschrieben(neu: string, alt: string): string {
+  const da = new Set(alt.split('\n'));
+  const roh = neu.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n');
+  const vorher = roh.split('\n');
+  return ausMarkdown(roh, true).split('\n').map((z, i) => (da.has(vorher[i]) ? vorher[i] : z)).join('\n');
+}
+
 /** Fremdes Markdown (Eingefügtes, Antworten des Assistenten) in Stoas Schreibweise:
- *  „- “ ist dort eine Aufzählung, hier ein offener Punkt. */
-export function ausMarkdown(text: string): string {
+ *  „- “ ist dort eine Aufzählung, hier ein offener Punkt. `eigen`: der
+ *  Text kennt Stoas Überschriften und Unterstreichungen schon. */
+export function ausMarkdown(text: string, eigen = false): string {
   let nr: number | null = null;
   return text
     .replace(/\r\n?/g, '\n')
@@ -403,7 +416,7 @@ export function ausMarkdown(text: string): string {
       const punkt = /^(\s*)[-+•◦‣⁃*]\s+(.*)$/.exec(s);
       if (punkt && !/^\s*[-*]\s*[-*]\s*[-*][-*\s]*$/.test(s)) return `${punkt[1].replace(/\t/g, '  ')}* ${punkt[2]}`;
       const kopf = /^(#{1,6})\s+(.*?)\s*#*$/.exec(s);
-      if (kopf) return `${kopf[1].length <= 2 ? '#' : '##'} ${kopf[2]}`;
+      if (kopf) return `${kopf[1].length <= (eigen ? 1 : 2) ? '#' : '##'} ${kopf[2]}`;
       if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(s)) return '---';
       // Viele schreiben „1.“ vor jede Zeile und überlassen das Zählen der Anzeige.
       const nummer = /^(\d{1,3})[.)]\s+(.*)$/.exec(s);
@@ -413,7 +426,7 @@ export function ausMarkdown(text: string): string {
         return `${nr}. ${nummer[2]}`;
       }
       if (s.trim() && !/^\s/.test(s)) nr = null;
-      return s.replace(/(^|\s)__(?=\S)(.+?)__(?=\W|$)/g, '$1**$2**').replace(/<\/?u>/g, '__');
+      return eigen ? s : s.replace(/(^|\s)__(?=\S)(.+?)__(?=\W|$)/g, '$1**$2**').replace(/<\/?u>/g, '__');
     })
     .join('\n');
 }
@@ -434,7 +447,30 @@ export function tagStellen(s: string): { von: number; bis: number; tag: string }
 export const tagsVon = (body: string): string[] => (body.includes('#') ? [...new Set(tagStellen(zeilen(body).map((x) => (x.art === 'tabelle' ? x.reihen.flat().map(nurText).join(' ') : x.art === 'linie' ? '' : nurText(x.stuecke))).join('\n')).map((t) => t.tag))] : []);
 
 /** Benennt einen Tag um; null nimmt nur das „#“ weg, das Wort bleibt im Satz. */
+const NUR_TAGS = /^[ \t]*#[\p{L}\p{N}_][\p{L}\p{N}_-]*(?:[ \t]+#[\p{L}\p{N}_][\p{L}\p{N}_-]*)*[ \t]*$/u;
+
+/** Tags kommen ans Ende: in die Zeile, die dort schon nur Tags trägt, sonst in eine neue. */
+export function tagsDazu(body: string, tags: string[]): string {
+  const da = tagsVon(body);
+  const neu = [...new Set(tags.map(normalizeTag))].filter((t) => t && !da.includes(t)).map((t) => `#${t}`).join(' ');
+  if (!neu) return body;
+  const b = body.trimEnd();
+  const letzte = b.slice(b.lastIndexOf('\n') + 1);
+  return `${b}${b.includes('\n') && NUR_TAGS.test(letzte) ? ' ' : '\n\n'}${neu}`;
+}
+
 export function tagErsetzen(body: string, alt: string, neu: string | null): string {
+  if (neu === null) {
+    // In einer Zeile, die nur Tags trägt, bliebe sonst ein Wort ohne Sinn zurück.
+    const alle = body.split('\n');
+    const rest = alle.flatMap((z) => {
+      if (!NUR_TAGS.test(z)) return [z];
+      const da = z.trim().split(/\s+/);
+      const bleibt = da.filter((t) => normalizeTag(t.slice(1).replace(/-+$/, '')) !== alt);
+      return bleibt.length === da.length ? [z] : bleibt.length > 0 ? [bleibt.join(' ')] : [];
+    });
+    body = rest.length < alle.length ? rest.join('\n').trimEnd() : rest.join('\n');
+  }
   return body.replace(TAG_RE, (ganz, vor: string, wort: string) => {
     const kern = wort.replace(/-+$/, '');
     if (normalizeTag(kern) !== alt) return ganz;

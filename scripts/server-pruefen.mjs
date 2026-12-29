@@ -116,6 +116,14 @@ await pruefe('feldweise zusammenführen, Feld entfernen, löschen, zurückholen'
   await sende(anna, { ablage: 'notes', id: 'n', neu: true, felder: { body: 'wieder da' } }, { ablage: 'notes', id: 'n', felder: { pinned: false } });
   assert.deepEqual((await lies(anna, ab)).map((x) => [x.geloescht, x.daten]), [[false, { body: 'wieder da', pinned: false }]]);
 });
+await pruefe('Ordner reisen mit, auch intelligente', async () => {
+  const vorher = (await lies(anna)).at(-1).stand;
+  const smart = { alle: true, tags: ['garten'], listId: null };
+  await sende(anna, { ablage: 'folders', id: 'o', neu: true, felder: { name: 'Garten', parentId: null, smart } }, { ablage: 'notes', id: 'n', felder: { folderId: 'o' } });
+  const z = await lies(anna, vorher);
+  assert.deepEqual(z.map((x) => x.ablage), ['folders', 'notes']);
+  assert.deepEqual([z[0].daten.smart, z[1].daten.folderId], [smart, 'o']);
+});
 await pruefe('gleichzeitiges Schreiben: kein Stand doppelt, keiner fehlt', async () => {
   const vorher = (await lies(anna)).at(-1).stand;
   await Promise.all(Array.from({ length: 12 }, (_, i) => sende(anna, { ablage: 'tasks', id: `t${i}`, neu: true, felder: { i } }, { ablage: 'tasks', id: `u${i}`, neu: true, felder: { i } })));

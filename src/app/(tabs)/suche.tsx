@@ -3,7 +3,7 @@
 // Live-Filter, Treffer öffnen den Editor. Bereichs-Chips grenzen die Suche ein;
 // ohne Eingabe zeigt die Seite die zuletzt gesuchten Begriffe.
 import { useRouter } from 'expo-router';
-import { CalendarDays, FileText, History, MoonStar, NotebookPen, Search, Sparkles, UserRound } from 'lucide-react-native';
+import { CalendarDays, FileText, Folder, FolderSearch, Hash, History, MoonStar, NotebookPen, Search, Sparkles, UserRound } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -26,6 +26,7 @@ import { Type } from '@/components/Type';
 import { useAllChatMessages, useChats } from '@/data/chatQueries';
 import { usePeople } from '@/data/personQueries';
 import { useDocuments } from '@/data/documentQueries';
+import { useFolders } from '@/data/folderQueries';
 import { useJournal } from '@/data/journalQueries';
 import { useNotes } from '@/data/noteQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
@@ -38,7 +39,9 @@ import { terminWeg } from '@/lib/verlassen';
 import { openDocument } from '@/lib/documents';
 import { feiertageSuchen } from '@/lib/feiertage';
 import { hapticSelect } from '@/lib/haptics';
-import { noteMatchLine, noteTitle } from '@/lib/noteLogic';
+import { noteMatchLine, noteTitle, notizPasst } from '@/lib/noteLogic';
+import { notizZuAnhang, ordnerPfad } from '@/lib/ordnerLogic';
+import { alleTags } from '@/lib/tags';
 import { taskMatchesQuery } from '@/lib/taskFilters';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
@@ -48,13 +51,14 @@ import { Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 /** Bereichs-Filter: „Alle" oder genau ein Bereich. */
-type Scope = 'alle' | 'aufgaben' | 'termine' | 'listen' | 'personen' | 'notizen' | 'dokumente' | 'chats' | 'abend';
+type Scope = 'alle' | 'aufgaben' | 'termine' | 'listen' | 'personen' | 'ordner' | 'notizen' | 'dokumente' | 'chats' | 'abend';
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'alle', label: 'Alle' },
   { value: 'aufgaben', label: 'Aufgaben' },
   { value: 'termine', label: 'Termine' },
   { value: 'listen', label: 'Listen' },
   { value: 'personen', label: 'Personen' },
+  { value: 'ordner', label: 'Ordner und Tags' },
   { value: 'notizen', label: 'Notizen' },
   { value: 'dokumente', label: 'Dokumente' },
   { value: 'chats', label: 'Chats' },
@@ -130,8 +134,15 @@ export default function SucheScreen() {
 
   const noteHitsAlle = useMemo(() => {
     if (!q) return [];
-    return (notes ?? []).filter((n) => n.deletedAt === null && n.body.toLowerCase().includes(q));
+    return (notes ?? []).filter((n) => n.deletedAt === null && notizPasst(n.body, q));
   }, [notes, q]);
+
+  const { data: folders } = useFolders();
+  const ordnerHitsAlle = useMemo(() => (q ? (folders ?? []).filter((f) => f.name.toLowerCase().includes(q)) : []), [folders, q]);
+  const tagHitsAlle = useMemo(() => {
+    const wort = q.replace(/^#/, '');
+    return wort ? alleTags(notes ?? [], tasks ?? []).filter((t) => t.tag.includes(wort)) : [];
+  }, [notes, tasks, q]);
 
   // Dokumente: Dateinamen durchsuchbar, Tippen öffnet die iOS-Vorschau.
   const { data: docs } = useDocuments();
@@ -170,6 +181,8 @@ export default function SucheScreen() {
   const feiertagHits = inScope('termine') ? feiertagHitsAlle : [];
   const listHits = inScope('listen') ? listHitsAlle : [];
   const personHits = inScope('personen') ? personHitsAlle : [];
+  const ordnerHits = inScope('ordner') ? ordnerHitsAlle : [];
+  const tagHits = inScope('ordner') ? tagHitsAlle.slice(0, scope === 'ordner' ? 50 : 6) : [];
   const noteHits = inScope('notizen') ? noteHitsAlle.slice(0, 30) : [];
   const docHits = inScope('dokumente') ? docHitsAlle.slice(0, 20) : [];
   const journalHits = inScope('abend') ? journalHitsAlle.slice(0, 20) : [];
@@ -182,12 +195,13 @@ export default function SucheScreen() {
     m.set('termine', terminHitsAlle.length + feiertagHitsAlle.length);
     m.set('listen', listHitsAlle.length);
     m.set('personen', personHitsAlle.length);
+    m.set('ordner', ordnerHitsAlle.length + tagHitsAlle.length);
     m.set('notizen', noteHitsAlle.length);
     m.set('dokumente', docHitsAlle.length);
     m.set('abend', journalHitsAlle.length);
     m.set('chats', chatHitsAlle.length);
     return m;
-  }, [taskHitsAlle, terminHitsAlle, feiertagHitsAlle, listHitsAlle, personHitsAlle, noteHitsAlle, docHitsAlle, journalHitsAlle, chatHitsAlle]);
+  }, [taskHitsAlle, terminHitsAlle, feiertagHitsAlle, listHitsAlle, personHitsAlle, ordnerHitsAlle, tagHitsAlle, noteHitsAlle, docHitsAlle, journalHitsAlle, chatHitsAlle]);
 
   /**
    * Nur Bereiche, in denen wirklich etwas liegt — mit Anzahl. Eine Reihe aus
@@ -205,7 +219,7 @@ export default function SucheScreen() {
   const erster = (
     [
       ['listen', listHits], ['personen', personHits], ['aufgaben', taskHits], ['termine', [...terminHits, ...feiertagHits]],
-      ['notizen', noteHits], ['dokumente', docHits], ['chats', chatHits], ['abend', journalHits],
+      ['ordner', [...ordnerHits, ...tagHits]], ['notizen', noteHits], ['dokumente', docHits], ['chats', chatHits], ['abend', journalHits],
     ] as [Scope, unknown[]][]
   ).find(([, treffer]) => treffer.length > 0)?.[0];
   const trenner = (bereich: Scope) => erster !== bereich && <Seam marginVertical={Spacing.md} />;
@@ -329,7 +343,7 @@ export default function SucheScreen() {
               <EmptyState
                 icon={<Search size={20} color={colors.teal} strokeWidth={2} />}
                 title="Alles auffindbar"
-                body="Ein Begriff genügt — durchsucht werden Aufgaben, Termine, Listen, Personen, Notizen, Dokumente, Chats und die Abendbetrachtung."
+                body="Ein Begriff genügt — durchsucht werden Aufgaben, Termine, Listen, Personen, Ordner, Tags, Notizen, Dokumente, Chats und die Abendbetrachtung."
               />
             )}
           </GlassPanel>
@@ -478,6 +492,52 @@ export default function SucheScreen() {
                     </View>
                   </>
                 )}
+                {ordnerHits.length + tagHits.length > 0 && (
+                  <>
+                    {trenner('ordner')}
+                    <Type variant="eyebrow" tone="text3">Ordner und Tags</Type>
+                    <View style={{ marginTop: Spacing.xs }}>
+                      {ordnerHits.map((f) => {
+                        const Icon = f.smart ? FolderSearch : Folder;
+                        const pfad = ordnerPfad(folders ?? [], f.parentId);
+                        return (
+                          <PressableScale
+                            key={f.id}
+                            accessibilityLabel={`Ordner ${f.name} öffnen`}
+                            onPress={() => {
+                              remember();
+                              router.push(`/ordner/${f.id}`);
+                            }}
+                            pressedScale={0.99}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
+                          >
+                            <Icon size={18} color={colors.text3} strokeWidth={2} />
+                            <View style={{ flex: 1 }}>
+                              <Type variant="body" numberOfLines={1}><Highlighted text={f.name} query={q} /></Type>
+                              {pfad !== '' && <Type variant="caption" tone="text3" numberOfLines={1}>in {pfad}</Type>}
+                            </View>
+                          </PressableScale>
+                        );
+                      })}
+                      {tagHits.map(({ tag, zahl }) => (
+                        <PressableScale
+                          key={`#${tag}`}
+                          accessibilityLabel={`Alles mit #${tag}`}
+                          onPress={() => {
+                            remember();
+                            router.push(`/tag/${encodeURIComponent(tag)}`);
+                          }}
+                          pressedScale={0.99}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
+                        >
+                          <Hash size={18} color={colors.text3} strokeWidth={2} />
+                          <Type variant="body" numberOfLines={1} style={{ flex: 1 }}><Highlighted text={tag} query={q.replace(/^#/, '')} /></Type>
+                          <Type variant="caption" tone="text3" tabular>{zahl}</Type>
+                        </PressableScale>
+                      ))}
+                    </View>
+                  </>
+                )}
                 {noteHits.length > 0 && (
                   <>
                     {trenner('notizen')}
@@ -492,7 +552,8 @@ export default function SucheScreen() {
                             accessibilityLabel={`Notiz ${noteTitle(n.body)} öffnen`}
                             onPress={() => {
                               remember();
-                              router.push(`/notiz/${n.id}`);
+                              // Steht der Treffer im Text, ist er dort auch markiert.
+                              router.push(matchLine.toLowerCase().includes(q) ? `/notiz/${n.id}?q=${encodeURIComponent(query.trim())}` : `/notiz/${n.id}`);
                             }}
                             style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
                           >
@@ -534,14 +595,15 @@ export default function SucheScreen() {
                             </Type>
                           </PressableScale>
                           <PressableScale
-                            accessibilityLabel={`Termin zu ${d.name} öffnen`}
+                            accessibilityLabel={`${notizZuAnhang(d.eventId) ? 'Notiz' : 'Termin'} zu ${d.name} öffnen`}
                             onPress={() => {
                               remember();
-                              router.push(terminWeg(d.eventId));
+                              const notiz = notizZuAnhang(d.eventId);
+                              router.push(notiz ? `/notiz/${notiz}` : terminWeg(d.eventId));
                             }}
                             style={{ padding: Spacing.sm }}
                           >
-                            <CalendarDays size={18} color={colors.teal} strokeWidth={2} />
+                            {notizZuAnhang(d.eventId) ? <NotebookPen size={18} color={colors.teal} strokeWidth={2} /> : <CalendarDays size={18} color={colors.teal} strokeWidth={2} />}
                           </PressableScale>
                         </View>
                       ))}

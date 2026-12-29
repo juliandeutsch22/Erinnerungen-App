@@ -7,12 +7,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 
 import { calendarKeys } from '@/data/calendarQueries';
-import { getEventPersonRepository, getListRepository, getNoteRepository, getPersonRepository, getTaskRepository } from '@/data/index';
+import { getDocumentRepository, getEventPersonRepository, getFolderRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from '@/data/index';
+import { foldersKey } from '@/data/folderQueries';
 import { notesKey } from '@/data/noteQueries';
 import { peopleKey } from '@/data/personQueries';
 import { queryKeys } from '@/data/queries';
 import type { SichtTermin } from '@/lib/aenderungen';
 import { buildAppContext, type ToolData, UEBERBLICK_TAGE } from '@/lib/assistant';
+import { notizZuAnhang } from '@/lib/ordnerLogic';
 import { addDays, parseDateStr, toDateStr } from '@/lib/dates';
 import { type DeviceEvent, getEventCalendars, hasCalendarPermission, listDeviceEvents } from '@/lib/deviceCalendar';
 
@@ -45,17 +47,29 @@ export function useAssistentWissen(): () => Promise<Wissen> {
     const today = toDateStr(new Date());
     const bis = addDays(today, UEBERBLICK_TAGE);
     const staleTime = 15_000;
-    const [tasks, lists, notes, people, events] = await Promise.all([
+    const [tasks, lists, notes, people, ordner, photos, docs, events] = await Promise.all([
       qc.fetchQuery({ queryKey: queryKeys.tasks, queryFn: async () => (await getTaskRepository().getAll()).filter((t) => !t.deletedAt), staleTime }),
       qc.fetchQuery({ queryKey: queryKeys.lists, queryFn: async () => (await getListRepository().getAll()).filter((l) => !l.deletedAt), staleTime }),
       qc.fetchQuery({ queryKey: notesKey, queryFn: () => getNoteRepository().getAll(), staleTime }),
       qc.fetchQuery({ queryKey: peopleKey, queryFn: () => getPersonRepository().getAll(), staleTime }),
+      qc.fetchQuery({ queryKey: foldersKey, queryFn: () => getFolderRepository().getAll(), staleTime }),
+      getPhotoRepository().getAll(),
+      getDocumentRepository().getAll(),
       // Ein klemmender Kalender darf die Frage nicht verhindern.
       qc.fetchQuery({ queryKey: [...calendarKeys.events(today, bis), 'assistent'], queryFn: () => termine(today, bis), staleTime }).catch(() => null),
     ]);
     return {
-      kontext: buildAppContext({ events: events ?? [], tasks, lists, notes, people, today, bis, calendarDenied: events === null }),
-      toolData: { tasks, lists, notes, people, today, termine: (von, b) => termine(von, b).catch(() => null), gesehen: { termine: [...(events ?? [])], notizen: new Set() } },
+      kontext: buildAppContext({ events: events ?? [], tasks, lists, notes, people, ordner, today, bis, calendarDenied: events === null }),
+      toolData: {
+        tasks,
+        lists,
+        notes,
+        people,
+        ordner,
+        mitAnhang: new Set([...photos, ...docs].flatMap((x) => notizZuAnhang(x.eventId) ?? [])),
+        today,
+        termine: (von, b) => termine(von, b).catch(() => null), gesehen: { termine: [...(events ?? [])], notizen: new Set() },
+      },
     };
   };
 }

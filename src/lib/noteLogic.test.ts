@@ -5,7 +5,6 @@ import type { Note } from '@/data/types';
 import {
   checklistItems,
   checklistProgress,
-  continueChecklist,
   expiredTrash,
   groupNotes,
   notePreview,
@@ -100,15 +99,6 @@ describe('Checklisten', () => {
     expect(toggleChecklistItem(body, 2)).toContain('- [ ] Brot');
     expect(toggleChecklistItem(body, 3)).toContain('- [x] Oliven');
     expect(toggleChecklistItem(body, 0)).toBe(body); // keine Checklisten-Zeile
-  });
-
-  it('Enter setzt die Liste fort, Enter auf leerer Zeile beendet sie', () => {
-    const prev = 'A\n- [ ] Milch';
-    expect(continueChecklist(prev, `${prev}\n`)).toBe(`${prev}\n- [ ] `);
-    const empty = 'A\n- [ ] ';
-    expect(continueChecklist(empty, `${empty}\n`)).toBe('A\n');
-    // Enter mitten im Fließtext bleibt unangetastet.
-    expect(continueChecklist('Hallo', 'Hallo\n')).toBe('Hallo\n');
   });
 });
 

@@ -92,10 +92,17 @@ function oeffnen(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(dbName(), DB_VERSION);
-      req.onupgradeneeded = () => {
-        for (const t of TABELLEN) {
-          if (!req.result.objectStoreNames.contains(t)) req.result.createObjectStore(t, { keyPath: 'id' });
-        }
+      req.onupgradeneeded = (e) => {
+        const neu = TABELLEN.filter((t) => !req.result.objectStoreNames.contains(t));
+        for (const t of neu) req.result.createObjectStore(t, { keyPath: 'id' });
+        // Was ein anderes Gerät in eine neue Ablage schrieb, hat die vorige Fassung
+        // übersprungen und ihren Stand trotzdem weitergezählt: einmal alles neu lesen.
+        if (e.oldVersion === 0 || !neu.some(istAblage)) return;
+        const meta = req.transaction!.objectStore('meta');
+        const stand = meta.get('stand');
+        stand.onsuccess = () => {
+          if (stand.result) meta.put({ ...stand.result, stand: 0 });
+        };
       };
       req.onsuccess = () => {
         const db = req.result;

@@ -54,6 +54,18 @@ export function ordnerPfad(alle: NoteFolder[], id: string | null | undefined): s
   return teile.join(' / ');
 }
 
+/** Vergleichsform eines Namens oder Pfads. */
+export const ordnerName = (s: string) => s.trim().toLowerCase().replace(/\s*\/\s*/g, '/');
+
+/** Ein Ordner nach Name oder Pfad („Reisen / Italien“). null bei unbekannt oder mehrdeutig. */
+export function findeOrdner(name: string, alle: NoteFolder[]): NoteFolder | null {
+  const n = ordnerName(name);
+  const pfad = alle.filter((f) => ordnerName(ordnerPfad(alle, f.id)) === n);
+  if (pfad.length === 1) return pfad[0];
+  const namens = alle.filter((f) => ordnerName(f.name) === n);
+  return namens.length === 1 ? namens[0] : null;
+}
+
 type Umfeld = { today: string; mitAnhang: Set<string>; tags?: (body: string) => string[] };
 
 export function passtRegeln(n: Note, r: OrdnerRegeln, u: Umfeld): boolean {

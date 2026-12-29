@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.93.0 (Build 138)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.94.0 (Build 139)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2526,6 +2526,33 @@ Segment, Kaestchen, Lot, Seitenleiste.
       gehen an den Assistenten; der Parser kennt den Kalender nicht.
     · **Grenze, mit Grund:** Braindump und Sprechen kennen nur Termine aus demselben
       Wurf. Dort geht bewusst kein Überblick über die Daten mit.
+
+99. **Notizen: Ordner, Tags und ein richtiger Editor** (v1.94.0). Wunsch des Nutzers
+    vom 29.12.2026: „noch mehr wie in iOS 27“, mit eigenen Ordnern, alles verknüpft.
+    · **Gespeichert bleibt Text** (`body`). `notizForm.ts` liest und schreibt ihn
+      verlustfrei: `# `/`## ` Überschriften, `- ` und `- [ ]` offener Punkt, `* `
+      Aufzählung, `1. `, `> `, `---`, Tabellen, `**fett**`, Links `[Titel](stoa:…)`.
+      Fremdes Markdown („- “ = Aufzählung) geht vorher durch `ausMarkdown`.
+    · **Web:** ProseMirror (`components/notiz/*.web.*`), Formatierung sichtbar, Abschnitte
+      klappen ein, Tabellen, Einfügen von Markdown/HTML/Bildern. **iPhone-App:** dieselbe
+      Notiz Zeile für Zeile (`NotizFeld.tsx`), Zeichen sichtbar, kein Einklappen —
+      ProseMirror braucht einen Browser. Beide ändern nur, was angefasst wurde.
+    · **Ordner** (`NoteFolder`, Ablage `folders`) mit Unterordnern; `Note.folderId`.
+      Intelligente Ordner sammeln nach Regeln und verschieben nichts. Löschen fragt, ob
+      der Inhalt bleibt, und ist rücknehmbar.
+    · **Verknüpft:** `>>` Notiz, `@` alles, `#` Tag; das Ziel zeigt „Erwähnt in“.
+      `/tag/[tag]` zeigt Aufgaben und Notizen gemeinsam, Umbenennen wirkt überall, auch in
+      Ordnerregeln. Ein Punkt der Notiz kann eine Aufgabe werden und bleibt mit ihr gleich.
+    · **Assistent:** legt Ordner an, benennt um, verschiebt Notizen, setzt Tags.
+    · **Neue Ablage im Browser:** kommt eine dazu, setzt `idb.ts` den Stand auf 0 und liest
+      alles neu. Sonst fehlte für immer, was die alte Fassung übersprungen hat.
+    · **Vor lokalen Browser-Proben** `(cd functions && npx tsc)`: der Emulator nimmt
+      `functions/lib`; eine alte Fassung lehnt neue Ablagen mit 400 ab.
+    · **Grenzen, mit Grund:** kein Sperren einzelner Notizen (ein vergessenes Passwort
+      wäre Datenverlust), kein Teilen mit anderen (jedes Konto steht für sich), kein
+      Zeichnen, Scannen, Aufnehmen (dafür gibt es die Geräte-Apps; Bilder lassen sich
+      anhängen). Fotos stehen am Ende der Notiz, damit der Text reiner Text bleibt.
+      Safari und echte Gemini-Antworten nicht geprüft.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

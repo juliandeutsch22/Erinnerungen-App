@@ -23,7 +23,7 @@ import { Camera, CalendarDays, Check, Clock, Image as ImageIcon, Paperclip, Plus
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 
-import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
+import { ActionEditSheet, type EditTarget, editZiel } from '@/components/ActionEditSheet';
 import { Glass } from '@/components/Glass';
 import { MicButton } from '@/components/MicButton';
 import { OmniResult } from '@/components/OmniResult';
@@ -359,10 +359,7 @@ export function QuickAdd({
   /** Schlüssel („a0") → Ziel des Schnell-Editors. */
   const oeffneEditor = (key: string) => {
     hapticSelect();
-    const index = Number(key.slice(1));
-    if (key.startsWith('a')) setEdit({ kind: 'aufgabe', index });
-    else if (key.startsWith('t')) setEdit({ kind: 'termin', index });
-    else if (key.startsWith('n')) setEdit({ kind: 'notiz', index });
+    setEdit(editZiel(key));
   };
 
   const uebernehmen = async () => {

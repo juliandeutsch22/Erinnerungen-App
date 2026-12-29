@@ -25,11 +25,12 @@ import { LoadingState } from '@/components/StateView';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useCreateNote } from '@/data/noteQueries';
+import { useFolders } from '@/data/folderQueries';
 import { useLists } from '@/data/queries';
-import { type AssistantImage, IMAGE_LIMIT, describeExtras, describeSchritte, erfasse, terminUnter } from '@/lib/assistant';
-import { ActionEditSheet, type EditTarget } from '@/components/ActionEditSheet';
+import { type AssistantImage, IMAGE_LIMIT, erfasse } from '@/lib/assistant';
+import { ActionEditSheet, type EditTarget, editZiel } from '@/components/ActionEditSheet';
 import { rememberUndo } from '@/lib/undo';
-import { anzahlVorschlaege, nurGewaehlte } from '@/lib/vorschlagZeilen';
+import { anzahlVorschlaege, nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
 import { useUebernehmen } from '@/lib/useUebernehmen';
 import { RUN_BRAINDUMP, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
@@ -50,6 +51,7 @@ export default function BraindumpScreen() {
   const memory = useSettings((s) => s.assistantMemory);
   const createNote = useCreateNote();
   const { data: lists } = useLists();
+  const { data: ordner } = useFolders();
   const uebernehmen = useUebernehmen();
   const today = useToday();
 
@@ -132,7 +134,7 @@ export default function BraindumpScreen() {
         apiKey,
         dump || 'Lies das Foto und mach daraus Aufgaben, Termine und Notizen.',
         memory,
-        { listen: (lists ?? []).map((l) => l.name), images, signal: lauf.signal },
+        { listen: (lists ?? []).map((l) => l.name), ordner, images, signal: lauf.signal },
       );
       setDeselected(new Set());
       if (vorschlaege) lauf.finish({ clean: '', actions: vorschlaege });
@@ -371,130 +373,37 @@ export default function BraindumpScreen() {
               <View style={{ marginTop: Spacing.sm, gap: 2 }}>
                 {/* Projekte stehen oben — sie sind das Dach, unter dem die
                     Aufgaben darunter einsortiert werden. */}
-                {actions.listen.map((l, i) => {
-                  const off = deselected.has(`l${i}`);
-                  return (
-                    <PressableScale
-                      key={`l${i}`}
-                      accessibilityLabel={`Projekt ${l.name} ${off ? 'wieder auswählen' : 'abwählen'}`}
-                      onPress={() => toggle(`l${i}`)}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}
-                    >
-                      <Kaestchen an={!off} />
-                      <View style={{ flex: 1 }}>
-                        <Type variant="body" numberOfLines={1}>{l.name}</Type>
-                        {(l.ziel || l.deadline) && (
-                          <Type variant="caption" tone="text3" numberOfLines={1}>
-                            {[l.ziel ?? '', l.deadline ? `bis ${formatDueDate(l.deadline, today)}` : ''].filter(Boolean).join(' · ')}
-                          </Type>
-                        )}
-                      </View>
-                      <Type variant="caption" tone="text3">Projekt</Type>
-                    </PressableScale>
+                {vorschlagZeilen(actions, [], today).map((z) => {
+                  const off = deselected.has(z.key);
+                  const text = (
+                    <>
+                      <Type variant="body" numberOfLines={1}>{z.titel}</Type>
+                      {/* Auch Schritte und Ziel: du siehst vor dem Übernehmen, was entsteht. */}
+                      {z.unter && <Type variant="caption" tone="text3" tabular numberOfLines={3}>{z.unter}</Type>}
+                    </>
                   );
-                })}
-                {actions.aufgaben.map((a, i) => {
-                  const off = deselected.has(`a${i}`);
                   return (
-                    <View
-                      key={`a${i}`}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}
-                    >
+                    <View key={z.key} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}>
                       <PressableScale
-                        accessibilityLabel={`Aufgabe ${a.titel} ${off ? 'wieder auswählen' : 'abwählen'}`}
-                        onPress={() => toggle(`a${i}`)}
+                        accessibilityLabel={`${z.art} ${z.titel} ${off ? 'wieder auswählen' : 'abwählen'}`}
+                        onPress={() => toggle(z.key)}
                         style={{ padding: 10, margin: -10 }}
                       >
                         <Kaestchen an={!off} />
                       </PressableScale>
                       <PressableScale
-                        accessibilityLabel={`Aufgabe ${a.titel} ändern`}
+                        accessibilityLabel={z.editierbar ? `${z.art} ${z.titel} ändern` : `${z.art} ${z.titel} ${off ? 'wieder auswählen' : 'abwählen'}`}
                         onPress={() => {
+                          if (!z.editierbar) return toggle(z.key);
                           hapticSelect();
-                          setEdit({ kind: 'aufgabe', index: i });
+                          setEdit(editZiel(z.key));
                         }}
                         pressedScale={0.99}
                         style={{ flex: 1 }}
                       >
-                        <Type variant="body" numberOfLines={1}>{a.titel}</Type>
-                        {(a.datum || a.zeit || a.liste) && (
-                          <Type variant="caption" tone="text3" tabular>
-                            {[a.datum ? formatDueDate(a.datum, today) : '', a.zeit ?? '', a.liste ? `→ ${a.liste}` : '']
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </Type>
-                        )}
-                        {/* Die Checkliste sichtbar machen: du sollst vor dem
-                            Übernehmen sehen, dass EINE Aufgabe entsteht. */}
-                        {describeSchritte(a.schritte) && (
-                          <Type variant="caption" tone="text3" numberOfLines={2}>{describeSchritte(a.schritte)}</Type>
-                        )}
-                        {describeExtras(a, undefined, actions.termine) && (
-                          <Type variant="caption" tone="text3" numberOfLines={2}>{describeExtras(a, undefined, actions.termine)}</Type>
-                        )}
+                        {text}
                       </PressableScale>
-                      <Type variant="caption" tone="text3">Aufgabe</Type>
-                    </View>
-                  );
-                })}
-                {actions.termine.map((t, i) => {
-                  const off = deselected.has(`t${i}`);
-                  return (
-                    <View
-                      key={`t${i}`}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}
-                    >
-                      <PressableScale
-                        accessibilityLabel={`Termin ${t.titel} ${off ? 'wieder auswählen' : 'abwählen'}`}
-                        onPress={() => toggle(`t${i}`)}
-                        style={{ padding: 10, margin: -10 }}>
-                        <Kaestchen an={!off} />
-                      </PressableScale>
-                      <PressableScale
-                        accessibilityLabel={`Termin ${t.titel} ändern`}
-                        onPress={() => {
-                          hapticSelect();
-                          setEdit({ kind: 'termin', index: i });
-                        }}
-                        pressedScale={0.99}
-                        style={{ flex: 1 }}
-                      >
-                        <Type variant="body" numberOfLines={1}>{t.titel}</Type>
-                        <Type variant="caption" tone="text3" tabular>
-                          {terminUnter(t, (d) => formatDueDate(d, today))}
-                        </Type>
-                      </PressableScale>
-                      <Type variant="caption" tone="text3">Termin</Type>
-                    </View>
-                  );
-                })}
-                {actions.notizen.map((n, i) => {
-                  const off = deselected.has(`n${i}`);
-                  return (
-                    <View
-                      key={`n${i}`}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 1, opacity: off ? 0.4 : 1 }}
-                    >
-                      <PressableScale
-                        accessibilityLabel={`Notiz ${n.split('\n')[0]} ${off ? 'wieder auswählen' : 'abwählen'}`}
-                        onPress={() => toggle(`n${i}`)}
-                        style={{ padding: 10, margin: -10 }}
-                      >
-                        <Kaestchen an={!off} />
-                      </PressableScale>
-                      <PressableScale
-                        accessibilityLabel={`Notiz ${n.split('\n')[0]} ändern`}
-                        onPress={() => {
-                          hapticSelect();
-                          setEdit({ kind: 'notiz', index: i });
-                        }}
-                        pressedScale={0.99}
-                        style={{ flex: 1 }}
-                      >
-                        <Type variant="body" numberOfLines={1}>{n.split('\n')[0]}</Type>
-                        {n.includes('\n') && <Type variant="caption" tone="text3" numberOfLines={1}>{n.split('\n').slice(1).join(' · ')}</Type>}
-                      </PressableScale>
-                      <Type variant="caption" tone="text3">Notiz</Type>
+                      <Type variant="caption" tone="text3">{z.art}</Type>
                     </View>
                   );
                 })}

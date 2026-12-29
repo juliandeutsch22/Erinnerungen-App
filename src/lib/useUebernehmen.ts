@@ -1,13 +1,17 @@
 // useUebernehmen.ts — Vorschläge des Assistenten in den Bestand übernehmen, mit
 // Weg zurück. Fünf Bildschirme (Zeile, Braindump, Woche, Sprechen, Chat) hatten
 // dieselbe Verdrahtung je für sich, und nur einer davon konnte zurücknehmen.
+import { useQueryClient } from '@tanstack/react-query';
+
 import { LIST_COLORS } from '@/components/listMeta';
 import { terminEntfernen, useCreateAssistantEvents, useTermineAuffrischen } from '@/data/calendarQueries';
 import { useToggleEventPerson } from '@/data/eventPersonQueries';
-import { getEventPersonRepository, getNoteRepository } from '@/data/index';
+import { ordnerLoeschen, useCreateFolder, useUpdateFolder } from '@/data/folderQueries';
+import { getEventPersonRepository, getFolderRepository, getNoteRepository } from '@/data/index';
 import { useCreateNote, useUpdateNote } from '@/data/noteQueries';
 import { useCreatePerson, useDeletePerson, usePeople, useUpdatePerson } from '@/data/personQueries';
 import { useCompleteTask, useCreateList, useCreateTask, useDeleteList, useDeleteTask, useLists, useRestoreTask, useTasks, useUpdateList, useUpdateTask } from '@/data/queries';
+import { tagAendern } from '@/data/tagQueries';
 import { applyAssistantActions, type ApplyResult, type ApplyUndo, undoAppliedActions } from '@/lib/applyActions';
 import type { AssistantAction } from '@/lib/assistant';
 import { terminZumBezug, updateDeviceEvent } from '@/lib/deviceCalendar';
@@ -34,6 +38,7 @@ export function uebernommenText(r: Omit<ApplyResult, 'rueckgaengig' | 'ueberspru
     ...zahl(r.aufgaben, 'Aufgabe', 'Aufgaben'),
     ...zahl(r.termine, 'Termin', 'Termine'),
     ...zahl(r.notizen, 'Notiz', 'Notizen'),
+    ...zahl(r.ordner, 'Ordner', 'Ordner'),
   ].join(', ');
 }
 
@@ -58,6 +63,17 @@ export function useUebernehmen() {
   const updatePerson = useUpdatePerson();
   const deletePerson = useDeletePerson();
   const auffrischen = useTermineAuffrischen();
+  const createFolder = useCreateFolder();
+  const updateFolder = useUpdateFolder();
+  const qc = useQueryClient();
+  /** Direkt am Bestand geändert: danach zeigen alle Ansichten den neuen Stand. */
+  const mitAuffrischen = (zurueck: () => Promise<void>) => {
+    void qc.invalidateQueries();
+    return async () => {
+      await zurueck();
+      void qc.invalidateQueries();
+    };
+  };
 
   const zuruecknehmen = (u: ApplyUndo) =>
     undoAppliedActions(u, {
@@ -73,14 +89,22 @@ export function useUebernehmen() {
     const listId = (lists ?? []).some((l) => l.id === her.listId) ? her.listId : null;
     const res = await applyAssistantActions(a, {
       lists: lists ?? [],
+      ordner: await getFolderRepository().getAll(),
       tasks: tasks ?? [],
       today,
       people: people ?? [],
       createList: (input) => createList.mutateAsync(input),
       createPerson: (input) => createPerson.mutateAsync(input),
       createTask: (input) => createTask.mutateAsync({ ...input, personId: input.personId ?? her.personId ?? null }),
-      createNote: (body) =>
-        createNote.mutateAsync({ body, listId, personId: her.personId, eventId: her.eventId, taskId: her.taskId, folderId: her.folderId }),
+      createNote: (n) =>
+        createNote.mutateAsync({
+          body: n.body,
+          listId: n.listId ?? listId,
+          personId: n.personId ?? her.personId,
+          eventId: n.eventId ?? her.eventId,
+          taskId: her.taskId,
+          folderId: n.folderId ?? her.folderId,
+        }),
       updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
       completeTask: (t) => completeTask.mutateAsync(t),
       trashTask: (id) => deleteTask.mutateAsync(id),
@@ -112,6 +136,10 @@ export function useUebernehmen() {
         trashList: (id) => deleteList.mutateAsync(id),
         updatePerson: (id, patch) => updatePerson.mutateAsync({ id, patch }),
         removePerson: (id) => deletePerson.mutateAsync(id),
+        createFolder: ({ name, parentId, tags }) => createFolder.mutateAsync({ name, parentId, smart: tags ? { alle: true, tags } : null }),
+        updateFolder: (id, patch) => updateFolder.mutateAsync({ id, patch }),
+        deleteFolder: async (id, mitInhalt) => mitAuffrischen(await ordnerLoeschen(id, mitInhalt)),
+        tagAendern: async (tag, neu) => mitAuffrischen(await tagAendern(tag, neu)),
       },
     });
     // Abhaken und Papierkorb merken sich je ihr eigenes Rückgängig — das stünde

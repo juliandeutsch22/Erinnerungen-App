@@ -1,5 +1,5 @@
 import {
-  abschnitte, alsMarkdown, alsVerweis, aufgabeVon, ausMarkdown, erwaehnt, klartext, klarzeile, nurText, mitAufgabenStand, schreibe, stuecke, tagErsetzen,
+  abschnitte, alsMarkdown, alsVerweis, aufgabeVon, ausMarkdown, erwaehnt, klartext, klarzeile, nurText, mitAufgabenStand, schreibe, stuecke, tagErsetzen, tagsDazu, umgeschrieben,
   tagsVon, tagStellen, verweisUmhaengen, zeilen, type Stil, type Stueck, type Zeile, zielText, zielVon, gleicheStuecke,
 } from './notizForm';
 
@@ -124,4 +124,17 @@ it('Erwähnungen, Umzug, Abschnitte und Aufgaben als Punkte', () => {
   const mit = `T\n- [ ] ${alsVerweis({ art: 'aufgabe', id: 'a' }, 'Mehl')}\n- [ ] dazu ${alsVerweis({ art: 'aufgabe', id: 'a' }, 'Mehl')}`;
   expect(aufgabeVon(stuecke(alsVerweis({ art: 'aufgabe', id: 'a' }, 'Mehl')))).toBe('a');
   expect(mitAufgabenStand(mit, () => true).split('\n').map((z) => z.slice(0, 5))).toEqual(['T', '- [x]', '- [ ]']);
+});
+
+it('Tags kommen ans Ende und verschwinden aus reinen Tag-Zeilen ganz', () => {
+  expect(tagsDazu('Titel', ['Garten'])).toBe('Titel\n\n#garten');
+  expect(tagsDazu('Titel\n\n#garten', ['garten', 'haus'])).toBe('Titel\n\n#garten #haus');
+  expect(tagsDazu('#garten', ['haus'])).toBe('#garten\n\n#haus');
+  expect(tagErsetzen('Titel\n\n#garten #haus', 'garten', null)).toBe('Titel\n\n#haus');
+  expect(tagErsetzen('Titel\n\n#garten', 'garten', null)).toBe('Titel');
+  expect(tagErsetzen('Titel\n#haus  #x\n', 'garten', null)).toBe('Titel\n#haus  #x\n');
+});
+
+it('was der Assistent stehen ließ, behält seine Schreibweise', () => {
+  expect(umgeschrieben('Titel\n- Milch\n- Brot\n__unter__', 'Titel\n- Milch\n__unter__')).toBe('Titel\n- Milch\n* Brot\n__unter__');
 });

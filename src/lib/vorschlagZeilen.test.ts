@@ -11,6 +11,9 @@ const a = leseVorschlag({
   listenAenderungen: [{ name: 'G', papierkorb: true }],
   personen: [{ name: 'P' }],
   notizen: ['N'],
+  ordner: [{ name: 'O' }],
+  ordnerAenderungen: [{ name: 'Q', aufloesen: true }],
+  tagAenderungen: [{ tag: 'h', entfernen: true }],
   checkliste: ['C'],
 })!;
 

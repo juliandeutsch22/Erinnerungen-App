@@ -43,7 +43,7 @@ Tagesfassung des Verwalters wäre der nächste kleine Schritt.
 **Aus vergleichbaren Apps übernommen (v1.42/1.43)** — ~~Startdatum + Verfallsdatum~~
 (OmniFocus/Things „defer", plus eine eigene Idee: Aufgaben mit Verfall) und
 ~~„Abends" als zweite Tageshälfte~~ (Things). Offen aus derselben Ecke:
-**verknüpfte Notizen** (`[[Notiz]]` + Rückverweise, Bear/Obsidian) — wartet
+**verknüpfte Notizen** (`>>` + „Erwähnt in“) — umgesetzt in v1.94.0; wartete
 bewusst auf „Tags über alles", sonst entstehen zwei halbe Netze. Und der
 **Tagesplan als echte Zeitblöcke** (Sorted³) — erst, wenn sich der Verwalter
 bewährt hat.
@@ -119,7 +119,7 @@ dem Kalender. Speist auch „Das Maß des Tages" (§4).
 Die Features sind gut, aber sie wissen zu wenig voneinander. Hier liegt am
 meisten Wirkung pro Zeile Code. Alle **NEU**, sofern nicht anders vermerkt.
 
-- **Tags über alles** `[JS · mittel]` — *Tags gibt es nur an Aufgaben.* Auch an
+- ~~**Tags über alles**~~ — für Aufgaben und Notizen umgesetzt in v1.94.0 (`/tag/…`) `[JS · mittel]` — *Tags gibt es nur an Aufgaben.* Auch an
   Notizen (und implizit an Chats/Terminen über Verknüpfungen) → eine
   Kontext-Ansicht: `#umzug` zeigt Aufgaben, Notizen, Termine und Chats an einem
   Ort. Macht aus Tags ein Rückgrat statt einer Aufgaben-Randnotiz.
@@ -132,7 +132,7 @@ meisten Wirkung pro Zeile Code. Alle **NEU**, sofern nicht anders vermerkt.
 - ~~**Notizen und Chats gehören zu einem Projekt**~~ — umgesetzt in v1.72.0
   (UEBERGABE §8.72). `Note.listId`/`Chat.listId`, zwei Wege hinein (neu anlegen
   und Vorhandenes anheften), Punkt in der Listenfarbe im Notizen-Tab. Das ist
-  Stoas Antwort auf „Ordner für Notizen" — Begründung siehe §7.
+  das Projekt einer Notiz; eigene Ordner kamen in v1.94.0 dazu (§7).
 - **Fotos & Dokumente auch an Notizen/Aufgaben** `[JS · mittel]` — *hängen nur
   an Terminen.* Beleg an die Aufgabe, Whiteboard-Foto an die Notiz. Die
   Infrastruktur (Speicher, Viewer, Backup) steht komplett. (War als „Fotos in
@@ -322,15 +322,9 @@ Damit die Linie klar bleibt — diese Dinge wurden erwogen und verworfen:
 - **Cloud-Sync, Konten, Teilen mit anderen** — widerspricht „alles lokal".
 - **Streaks, Punkte, Schuld-Zähler, Engagement-Tricks** — widerspricht
   „kein Druck". Auch bei Routinen (§4).
-- **Ordner für Notizen** — erwogen (v1.72.0), verworfen und ERSETZT. Ein Ordner
-  verlangt die Entscheidung VOR dem Gedanken, erzeugt zwangsläufig ein
-  „Unsortiert" mit schlechtem Gewissen (verletzt „kein Druck") und kennt genau
-  EINE Zugehörigkeit. Stattdessen: die Notiz gehört optional zu einer LISTE —
-  dem Ort, den es schon gibt (v1.72.0). Ein Zuhause (Projekt), viele Kontexte
-  (Tags, §3). Ordner UND Tags nebeneinander wären zwei halbe Netze; genau
-  deshalb warten auch die verknüpften Notizen (`[[Notiz]]`, §2) auf „Tags über
-  alles". Frei verschachtelbare Ordner mit eigenem Bildschirm bleiben draußen —
-  das wäre ein zweiter Listen-Tab, nur für Notizen.
+- ~~**Ordner für Notizen**~~ — in v1.72.0 verworfen, auf Wunsch des Nutzers vom
+  29.12.2026 in v1.94.0 gebaut (UEBERGABE §8.99). Der Einwand bleibt beachtet: kein
+  Ordner ist Pflicht, es gibt kein „Unsortiert“, und die Liste bleibt das Projekt.
 - **Ein drittes Akzent-Hex, Alarm-Rot** — Design-Leitplanke (AGENTS.md).
 
 ## 8. Empfohlene Reihenfolge

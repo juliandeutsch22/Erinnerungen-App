@@ -3,8 +3,8 @@
 // Eingefügter Text wird zu EINER Notiz (erste Zeile = Titel); das Sheet
 // bleibt offen, damit mehrere Notizen zügig nacheinander wandern können.
 import { ClipboardPaste } from 'lucide-react-native';
-import React, { useState } from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { GlassButton } from '@/components/GlassButton';
@@ -13,6 +13,8 @@ import { Type } from '@/components/Type';
 import { useCreateNote } from '@/data/noteQueries';
 import { hapticSuccess } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
+import { ausMarkdown, schreibe } from '@/lib/notizForm';
+import { ausHtml, traegtForm } from '@/lib/notizHtml';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
@@ -24,8 +26,26 @@ export function PasteNoteSheet({ onClose }: { onClose: () => void }) {
   const [savedCount, setSavedCount] = useState(0);
   const [lastTitle, setLastTitle] = useState<string | null>(null);
 
+  // Im Browser kommt die Form mit (Überschriften, Checklisten, Tabellen); aus reinem
+  // Text wird sie gelesen.
+  const feld = useRef<React.ElementRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const el = feld.current as unknown as HTMLTextAreaElement | null;
+    const einfuegen = (e: ClipboardEvent) => {
+      const html = e.clipboardData?.getData('text/html') ?? '';
+      const roh = e.clipboardData?.getData('text/plain') ?? '';
+      const neu = html && traegtForm(html) ? schreibe(ausHtml(html)) : ausMarkdown(roh);
+      if (!el || !neu) return;
+      e.preventDefault();
+      setText(el.value.slice(0, el.selectionStart) + neu + el.value.slice(el.selectionEnd));
+    };
+    el?.addEventListener('paste', einfuegen);
+    return () => el?.removeEventListener('paste', einfuegen);
+  }, []);
+
   const save = () => {
-    const body = text.trim();
+    const body = (Platform.OS === 'web' ? text : ausMarkdown(text)).trim();
     if (!body) return;
     createNote.mutate(
       { body },
@@ -58,6 +78,7 @@ export function PasteNoteSheet({ onClose }: { onClose: () => void }) {
         offen für die nächste Notiz.
       </Type>
       <TextInput
+        ref={feld}
         value={text}
         onChangeText={setText}
         placeholder="Hier einfügen…"

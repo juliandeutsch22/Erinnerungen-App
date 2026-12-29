@@ -6,6 +6,7 @@ import { normalizeTag, type Note, type Task } from '@/data/types';
 import { addDays, parseDateStr, toDateStr } from '@/lib/dates';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { checklistItems, noteTitle, toggleChecklistItem } from '@/lib/noteLogic';
+import { ausMarkdown, klartext, tagErsetzen, tagsDazu, umgeschrieben } from '@/lib/notizForm';
 import { endeAb } from '@/lib/terminZeit';
 
 // ——— Formen ———
@@ -55,10 +56,32 @@ export type NotizAenderung = {
   punkte?: string[];
   punkte_abhaken?: string[];
   angeheftet?: boolean;
+  /** Name oder Pfad; null = aus dem Ordner nehmen. */
+  ordner?: string | null;
+  tags?: string[];
+  tags_weg?: string[];
   liste?: string | null;
   person?: string | null;
   papierkorb?: true;
 } & TerminZiel;
+
+/** Eine neue Notiz auf der Karte. */
+export type NeueNotiz = { text: string; ordner?: string; liste?: string; person?: string } & TerminZiel<undefined>;
+
+/** Mit Tags ist es ein intelligenter Ordner: er sammelt, statt zu enthalten. */
+export type NeuerOrdner = { name: string; in?: string; tags?: string[] };
+export type OrdnerAenderung = {
+  name: string;
+  neuer_name?: string;
+  /** In diesen Ordner legen; null = ganz nach oben. */
+  in?: string | null;
+  /** Der Ordner geht, sein Inhalt rückt eine Stufe hinauf. */
+  aufloesen?: true;
+  /** Der Ordner geht SAMT Inhalt, die Notizen in den Papierkorb. */
+  papierkorb?: true;
+};
+/** Gilt überall: Notizen, Aufgaben, intelligente Ordner. */
+export type TagAenderung = { tag: string; neuer_name?: string; entfernen?: true };
 
 export type ListenAenderung = {
   name: string;
@@ -241,6 +264,26 @@ export function describeTerminAenderung(c: TerminAenderung, fmt: (d: string) => 
 
 // ——— Notizen ———
 
+/** Wohin eine neue Notiz kommt und was in ihr steht, ohne den Titel. */
+export function describeNeueNotiz(n: NeueNotiz, neue: NeuerTermin[] = []): string {
+  const termin = terminTitel(n, neue);
+  const rest = klartext(n.text).split('\n').filter((z) => z.trim()).slice(1).join('\n');
+  return [n.ordner && `→ ${n.ordner}`, n.liste && `Liste „${n.liste}“`, n.person && `Person: ${n.person}`, termin && `zum Termin „${termin}“`, rest && gekuerzt(rest)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export const describeNeuerOrdner = (o: NeuerOrdner): string =>
+  [o.tags && `sammelt ${o.tags.map((t) => `#${t}`).join(' und ')}`, o.in && `in „${o.in}“`].filter(Boolean).join(' · ');
+
+export function describeOrdnerAenderung(c: OrdnerAenderung): string {
+  if (c.papierkorb) return 'löschen, samt Notizen in den Papierkorb';
+  if (c.aufloesen) return 'auflösen, die Notizen bleiben';
+  return [c.neuer_name && `umbenennen in „${c.neuer_name}“`, c.in === null && 'ganz nach oben', c.in && `in „${c.in}“ legen`].filter(Boolean).join(' · ');
+}
+
+export const describeTagAenderung = (c: TagAenderung): string => (c.neuer_name ? `überall umbenennen in #${c.neuer_name}` : 'überall entfernen');
+
 const kleinerText = (s: string) => s.trim().toLowerCase();
 
 /** Wie oft eine Stelle vorkommt. Nur eine eindeutige lässt sich ersetzen. */
@@ -260,7 +303,7 @@ function ersetze(body: string, alt: string, neu: string): string {
 
 /** Der Text der Notiz NACH der Änderung. */
 export function notizText(body: string, c: NotizAenderung): string {
-  let b = c.text ?? body;
+  let b = c.text ? umgeschrieben(c.text, body) : body;
   for (const { alt, neu } of c.ersetzen ?? []) b = ersetze(b, alt, neu);
   for (const p of c.punkte_abhaken ?? []) {
     const punkt = checklistItems(b).find((x) => !x.done && kleinerText(x.text) === kleinerText(p));
@@ -272,8 +315,10 @@ export function notizText(body: string, c: NotizAenderung): string {
     zeilen[Math.max(0, i)] = c.titel;
     b = zeilen.join('\n');
   }
-  if (c.anhaengen) b = angehaengt(b, c.anhaengen);
+  if (c.anhaengen) b = angehaengt(b, ausMarkdown(c.anhaengen, true));
   if (c.punkte) b = angehaengt(b, c.punkte.map((p) => `- [ ] ${p}`).join('\n'));
+  for (const t of c.tags_weg ?? []) b = tagErsetzen(b, normalizeTag(t), null);
+  if (c.tags) b = tagsDazu(b, c.tags);
   return b;
 }
 
@@ -287,6 +332,10 @@ export function describeNotizAenderung(c: NotizAenderung, neue: NeuerTermin[] = 
   if (c.punkte) teile.push(`${c.punkte.length === 1 ? 'Punkt' : 'Punkte'} dazu: ${gekuerzt(c.punkte.join(', '))}`);
   if (c.punkte_abhaken) teile.push(`abhaken: ${gekuerzt(c.punkte_abhaken.join(', '))}`);
   if (c.angeheftet !== undefined) teile.push(c.angeheftet ? 'anheften' : 'nicht mehr anheften');
+  if (c.ordner === null) teile.push('aus dem Ordner nehmen');
+  else if (c.ordner) teile.push(`in den Ordner „${c.ordner}“`);
+  if (c.tags) teile.push(c.tags.map((t) => `#${t}`).join(' ') + ' dazu');
+  if (c.tags_weg) teile.push(c.tags_weg.map((t) => `#${t}`).join(' ') + ' weg');
   if (c.liste === null) teile.push('von der Liste lösen');
   else if (c.liste) teile.push(`zur Liste „${c.liste}“`);
   if (c.person === null) teile.push('Person lösen');

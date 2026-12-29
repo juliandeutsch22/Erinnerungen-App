@@ -23,11 +23,13 @@ import { PressableScale } from '@/components/PressableScale';
 import { TimeField } from '@/components/TimeField';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { useFolders } from '@/data/folderQueries';
 import type { List } from '@/data/types';
 import type { AssistantAction } from '@/lib/assistant';
 import { terminTitel } from '@/lib/aenderungen';
 import { formatDueDate, todayStr } from '@/lib/dates';
 import { hapticSelect } from '@/lib/haptics';
+import { findeOrdner, moeglicheOrte, ordnerPfad } from '@/lib/ordnerLogic';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
@@ -37,6 +39,12 @@ export type EditTarget =
   | { kind: 'aufgabe'; index: number }
   | { kind: 'termin'; index: number }
   | { kind: 'notiz'; index: number };
+
+/** Zeilenschlüssel („a0“, „n2“) → was bearbeitet wird. */
+export const editZiel = (key: string): EditTarget => ({
+  kind: key.startsWith('a') ? 'aufgabe' : key.startsWith('t') ? 'termin' : 'notiz',
+  index: Number(key.slice(1)),
+});
 
 export function ActionEditSheet({
   target,
@@ -57,13 +65,20 @@ export function ActionEditSheet({
   const termin = target.kind === 'termin' ? actions.termine[target.index] : null;
   const notiz = target.kind === 'notiz' ? actions.notizen[target.index] : null;
 
-  const [titel, setTitel] = useState(aufgabe?.titel ?? termin?.titel ?? notiz ?? '');
+  const [titel, setTitel] = useState(aufgabe?.titel ?? termin?.titel ?? notiz?.text ?? '');
   const [datum, setDatum] = useState<string | null>(aufgabe?.datum ?? termin?.datum ?? null);
   const [zeit, setZeit] = useState<string | null>(aufgabe?.zeit ?? termin?.start ?? null);
   const [liste, setListe] = useState<string | undefined>(aufgabe?.liste);
   // Hängt sie an einem Termin, lässt sich das hier lösen.
-  const zumTermin = aufgabe ? terminTitel(aufgabe, actions.termine) : undefined;
+  const zumTermin = terminTitel(aufgabe ?? notiz ?? {}, actions.termine);
   const [amTermin, setAmTermin] = useState(true);
+  const { data: ordner = [] } = useFolders();
+  const [ablage, setAblage] = useState<string | undefined>(() => {
+    const da = notiz?.ordner ? findeOrdner(notiz.ordner, ordner) : null;
+    return da ? ordnerPfad(ordner, da.id) : notiz?.ordner;
+  });
+  // Auch einer, der erst mit diesem Vorschlag entsteht, steht zur Wahl.
+  const ablagen = [...new Set([...moeglicheOrte(ordner, null).map((x) => ordnerPfad(ordner, x.ordner.id)), ...actions.ordner.filter((o) => !o.tags).map((o) => o.name), ...(ablage ? [ablage] : [])])];
   // Nur Termine haben einen Ort — Aufgaben und Notizen kennen ihn nicht.
   const [ort, setOrt] = useState(termin?.ort ?? '');
   const [zeigeDatum, setZeigeDatum] = useState(false);
@@ -106,7 +121,8 @@ export function ActionEditSheet({
       onSave({ ...actions, termine: next });
     } else {
       const next = [...actions.notizen];
-      next[target.index] = text;
+      next[target.index] = { ...next[target.index], text, ordner: ablage };
+      if (!amTermin) Object.assign(next[target.index], { termin: undefined, terminBezug: undefined, terminNeu: undefined });
       onSave({ ...actions, notizen: next });
     }
     onClose();
@@ -214,6 +230,18 @@ export function ActionEditSheet({
             <Type variant="body" style={{ flex: 1 }}>Zum Termin „{zumTermin}“</Type>
             <SchalterBild an={amTermin} />
           </PressableScale>
+        )}
+
+        {target.kind === 'notiz' && ablagen.length > 0 && (
+          <View style={{ gap: Spacing.xs }}>
+            <Type variant="label" tone="text2">Ordner</Type>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
+              <Chip label="Ohne Ordner" active={!ablage} onPress={() => setAblage(undefined)} />
+              {ablagen.map((o) => (
+                <Chip key={o} label={o} active={ablage === o} onPress={() => setAblage(o)} />
+              ))}
+            </View>
+          </View>
         )}
 
         {target.kind === 'aufgabe' && lists.length > 0 && (
