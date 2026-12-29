@@ -32,8 +32,10 @@ export type Schritt =
   | { art: 'ganz'; ics: string };
 
 const TAG_MS = 86_400_000;
-/** So weit wird eine Serie mindestens ausgerechnet, damit Blättern nichts kostet. */
-const VORRAT_MS = 400 * TAG_MS;
+/** So weit über das Gefragte hinaus wird eine Serie ausgerechnet, damit Blättern
+ *  nichts kostet. */
+const VORRAT_MS = 200 * TAG_MS;
+const RUECKRAND_MS = 60 * TAG_MS;
 const HOECHSTENS = 20_000;
 
 const datum = (t: ICAL.Time): Date => (t.isDate ? new Date(t.year, t.month - 1, t.day) : t.toJSDate());
@@ -125,6 +127,26 @@ const serieAus = (haupt: ICAL.Component, ausnahmen: ICAL.Component[]) => {
   return new ICAL.Event(haupt, { exceptions: ausnahmen.filter((v) => zeitVon(v, 'dtstart')) });
 };
 
+/** Eine Woche für Woche laufende Serie von 2010 hat bis heute Hunderte Male, die
+ *  niemand sehen will; sie alle auszurechnen dauerte bei vielen Serien Sekunden.
+ *  Tägliche und wöchentliche Regeln lassen sich in ganzen Schritten vorrücken, ohne
+ *  dass sich ein Mal verschiebt. Liefert den Beginn, oder null: von vorne rechnen. */
+function vorgerueckt(event: ICAL.Event, ausnahmen: ICAL.Component[], ab: number): ICAL.Time | null {
+  const v = event.component;
+  const regeln = v.getAllProperties('rrule');
+  const regel = regeln[0]?.getFirstValue() as ICAL.Recur | undefined;
+  if (regeln.length !== 1 || !regel || regel.count || regel.parts?.BYSETPOS || v.hasProperty('rdate')) return null;
+  if (ausnahmen.some((a) => a.getFirstProperty('recurrence-id')?.getParameter('range'))) return null;
+  const takt = (regel.freq === 'DAILY' ? 1 : regel.freq === 'WEEKLY' ? 7 : 0) * (regel.interval || 1);
+  const dauer = datum(event.endDate).getTime() - datum(event.startDate).getTime();
+  // Ein Tag Rand für die Sommerzeit.
+  const tage = Math.floor((ab - Math.max(0, dauer) - TAG_MS - datum(event.startDate).getTime()) / TAG_MS);
+  if (takt === 0 || tage < 2 * takt) return null;
+  const start = event.startDate.clone();
+  start.adjust(Math.floor(tage / takt) * takt, 0, 0, 0);
+  return start;
+}
+
 const text = (v: ICAL.Component, name: string): string | null => {
   const w = v.getFirstPropertyValue(name);
   return typeof w === 'string' && w.trim() ? w : null;
@@ -160,8 +182,9 @@ function alsVorkommen(v: ICAL.Component, start: ICAL.Time, ende: ICAL.Time, rid:
 }
 
 export type Gelesen = {
-  /** Alles, was bis `bis` beginnt; Serien werden bei Bedarf weitergerechnet. */
-  bis: (bis: Date) => Vorkommen[];
+  /** Alles, was bis `bis` beginnt; Serien werden bei Bedarf weitergerechnet. Mit
+   *  `ab` darf fehlen, was davor schon vorbei ist. */
+  bis: (bis: Date, ab?: Date) => Vorkommen[];
 };
 
 /** Liest eine Datei. Wirft bei Unlesbarem — der Aufrufer lässt sie dann aus. */
@@ -184,15 +207,23 @@ export function lesen(ics: string, ich = ''): Gelesen {
     const da = einzeln(haupt);
     return { bis: () => da };
   }
-  let fertigBis = 0;
+  let fertigBis = -Infinity;
+  let fertigAb = Infinity;
   let da: Vorkommen[] = [];
   return {
-    bis(ende) {
-      if (ende.getTime() < fertigBis) return da;
-      fertigBis = Math.max(ende.getTime(), Date.now()) + VORRAT_MS;
+    bis(ende, ab) {
+      const von = ab?.getTime() ?? -Infinity;
+      if (ende.getTime() < fertigBis && von >= fertigAb) return da;
+      fertigBis = Math.max(fertigBis, ende.getTime() + VORRAT_MS);
+      fertigAb = Math.min(fertigAb, von - RUECKRAND_MS);
       da = [];
       try {
-        const lauf = event.iterator();
+        const start = vorgerueckt(event, ausnahmen, fertigAb);
+        if (start) {
+          // Übersprungene Male, die jemand verschoben hat — vielleicht hierher.
+          for (const v of ausnahmen) if (ridVon(zeitVon(v, 'recurrence-id') ?? start) < ridVon(start)) da.push(...einzeln(v));
+        } else fertigAb = -Infinity;
+        const lauf = event.iterator(start ?? undefined);
         for (let i = 0; i < HOECHSTENS; i += 1) {
           const t = lauf.next();
           if (!t) {
@@ -207,6 +238,7 @@ export function lesen(ics: string, ich = ''): Gelesen {
         // Eine Regel, die niemand ausrechnen kann. Was fest dasteht, zeigen wir —
         // nur zum Lesen, denn „dieses eine Mal“ gibt es hier nicht.
         fertigBis = Infinity;
+        fertigAb = -Infinity;
         if (da.length === 0) da = [haupt, ...ausnahmen].flatMap(einzeln).map((v) => ({ ...v, unklar: true }));
       }
       return da;

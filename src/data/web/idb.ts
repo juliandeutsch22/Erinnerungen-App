@@ -14,7 +14,7 @@ import { gleich } from './zusammenfuehren';
 
 /** Bis v1.80 lag der Bestand unter diesem Namen und nur im Browser. */
 export const ALTBESTAND = 'stoa';
-const DB_VERSION = 4; // 2: `backups`, 3: Abgleich mit dem Konto, 4: `icloud`
+const DB_VERSION = 5; // 2: `backups`, 3: Abgleich mit dem Konto, 4: `icloud`, 5: `google`
 
 /** Was abgeglichen wird. Die Namen stehen auch in der Migration `bestand`. */
 export const ABLAGEN = [
@@ -22,10 +22,10 @@ export const ABLAGEN = [
   'people', 'eventPeople', 'photos', 'events', 'einstellungen', 'schlummer',
 ] as const;
 export type Ablage = (typeof ABLAGEN)[number];
-/** `dateien` sind Blobs und gehen einen eigenen Weg. `icloud` ist die Kopie des
- *  iPhone-Kalenders (icloud.web.ts); der Rest bleibt hier. */
-export type Tabelle = Ablage | 'dateien' | 'backups' | 'ausgang' | 'meta' | 'icloud';
-const TABELLEN: Tabelle[] = [...ABLAGEN, 'dateien', 'backups', 'ausgang', 'meta', 'icloud'];
+/** `dateien` sind Blobs und gehen einen eigenen Weg. `icloud` und `google`
+ *  sind Kopien fremder Kalender (icloud.web.ts, google.web.ts); der Rest bleibt hier. */
+export type Tabelle = Ablage | 'dateien' | 'backups' | 'ausgang' | 'meta' | 'icloud' | 'google';
+const TABELLEN: Tabelle[] = [...ABLAGEN, 'dateien', 'backups', 'ausgang', 'meta', 'icloud', 'google'];
 
 const istAblage = (t: Tabelle): t is Ablage => (ABLAGEN as readonly string[]).includes(t);
 

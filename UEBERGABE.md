@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.90.0 (Build 135)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.91.0 (Build 136)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2456,6 +2456,28 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · **Feiertage:** die dreizehn gesetzlichen, gerechnet (`feiertage.ts`), keine
       Termine: Kalender, „Heute“, Suche, Überblick des Assistenten. Schalter in den
       Einstellungen. Karfreitag, 24. und 31. Dezember sind keine gesetzlichen.
+96. **Google-Kalender zum Lesen** (v1.91.0). Die fehlenden Termine aus 95 lagen
+    unter „Gmail“, nicht bei iCloud.
+    · **Weg:** `GoogleKarte.web` → `google.web.ts` (Takt, Formen wie EventKit) →
+      `googleAbos.ts` (Kopie) → Function `google` → die „Privatadresse im
+      iCal-Format“. `googleFeed.ts` zerlegt die eine große Datei in Termine und
+      rechnet nur aus, was im Zeitraum liegen kann.
+    · ⚠️ **DTSTAMP ist bei Google die Uhrzeit des Abrufs.** Die Marke rechnet ihn
+      heraus, sonst wäre alle fünf Minuten alles neu.
+    · **Adresse** ist ein Schlüssel: nur in `google/{uid}`, für die App gesperrt.
+      Abgefragt wird nur `calendar.google.com` und nur genau diese Pfadform.
+    · **Kennung** kommt aus dem Kalender, nicht aus der Adresse: wird sie bei Google
+      zurückgesetzt, bleibt es derselbe Kalender.
+    · **Lange Serien** rechnete `ical.ts` immer ab dem ersten Mal aus. Bei 4 MB mit
+      200 Serien dauerte die erste Ansicht 10 s, jetzt 1 s: tägliche und wöchentliche
+      Regeln rücken in ganzen Schritten bis kurz vor den Zeitraum vor
+      (`vorgerueckt`). Gilt auch für den iPhone-Kalender; der Test vergleicht jede
+      Regel mit dem vollen Durchlauf.
+    · **Nach dem Verbinden** lag die Karte oberhalb des Bildschirms, weil die Maske
+      zuklappt. `insBild.web.ts` holt sie zurück, auch beim iPhone-Kalender.
+    · **Grenze, mit Grund:** nur lesen. Googles CalDAV und API verlangen OAuth, das
+      heißt einen eigenen Client in der Google-Cloud-Konsole samt Zustimmungsseite;
+      den muss der Nutzer anlegen. App-Passwörter weist Google dort ab.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

@@ -7,6 +7,8 @@ import { create } from 'zustand';
 
 import { rundeAllein, kopieVollstaendig, useAbgleich } from '@/data/web/abgleich';
 import { altbestandUebernehmen } from '@/data/web/altbestand';
+import { googleStarten, googleTakt } from '@/data/web/google.web';
+import { googleLaden } from '@/data/web/googleAbos';
 import { icloudStarten, icloudTakt } from '@/data/web/icloud.web';
 import { icloudLaden } from '@/data/web/icloudAbgleich';
 import { useIcloud } from '@/data/web/icloudTyp';
@@ -78,8 +80,9 @@ function einmal(): Promise<void> {
       if (!server) return;
       await rundeAllein(server);
       await planSenden();
-      // Eigener Weg, eigene Fehler: Apple darf den Abgleich nicht aufhalten.
+      // Eigener Weg, eigene Fehler: Apple und Google dürfen den Abgleich nicht aufhalten.
       void icloudTakt();
+      void googleTakt();
       fehlversuche = 0;
     } catch (e) {
       if (e instanceof ServerFehler && e.art === 'anmeldung') void auth?.currentUser?.getIdToken(true).catch(() => {});
@@ -149,6 +152,7 @@ async function oeffnen(konto: Konto): Promise<void> {
     n = await altbestandUebernehmen().catch(() => 0);
     await einstellungenVerbinden();
     await icloudLaden();
+    await googleLaden();
   } catch (e) {
     // Alles, was nicht vom Server kommt, ist die Ablage dieses Browsers: voll
     // oder (in manchen privaten Fenstern) gar nicht da.
@@ -161,6 +165,7 @@ async function oeffnen(konto: Konto): Promise<void> {
   abgleichStarten(konto.id);
   gleichAb();
   icloudStarten();
+  googleStarten();
   void pushEinrichten();
 }
 

@@ -3,9 +3,10 @@
 // eingerichteten Accounts (iCloud, Google, Outlook, …) erscheinen hier
 // automatisch — kein eigener Sync, kein Backend. Web: ein eigener Kalender
 // (data/web/termine.ts) und, wenn verbunden, der iPhone-Kalender über iCloud
-// (data/web/icloud.web.ts), hinter denselben Funktionen.
+// (data/web/icloud.web.ts) und Google (data/web/google.web.ts), hinter denselben Funktionen.
 import { Platform } from 'react-native';
 
+import { googleKalender, googleListe } from '@/data/web/google';
 import { icloudKalender, icloudListe, icloudNeu, icloudWeg, neuesKommtIn } from '@/data/web/icloud';
 import {
   anhaengeLoesen,
@@ -96,7 +97,7 @@ export async function ensureCalendarPermission(): Promise<boolean> {
 export async function getEventCalendars(): Promise<DeviceCalendar[]> {
   if (!deviceCalendarAvailable) return [];
   if (web) {
-    const da = [{ id: WEB_KALENDER_ID, title: 'Stoa', color: '#2B5FA6', allowsModifications: true, sourceName: '' }, ...(await icloudKalender())];
+    const da = [{ id: WEB_KALENDER_ID, title: 'Stoa', color: '#2B5FA6', allowsModifications: true, sourceName: '' }, ...(await icloudKalender()), ...googleKalender()];
     // Zuerst der, in den Neues kommt: so schlägt ihn auch der Editor vor.
     const zuerst = (await neuesKommtIn()) ?? WEB_KALENDER_ID;
     return da.sort((a, b) => Number(b.id === zuerst) - Number(a.id === zuerst));
@@ -154,8 +155,8 @@ function vonWebTermin(t: WebTermin): DeviceEvent {
 export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEvent[]> {
   if (!deviceCalendarAvailable) return [];
   if (web) {
-    const [eigene, iphone] = await Promise.all([termineImFenster(from, to), icloudListe(from, to)]);
-    return [...eigene.map(vonWebTermin), ...iphone].sort((a, b) => a.start.getTime() - b.start.getTime());
+    const [eigene, iphone, google] = await Promise.all([termineImFenster(from, to), icloudListe(from, to), googleListe(from, to)]);
+    return [...eigene.map(vonWebTermin), ...iphone, ...google].sort((a, b) => a.start.getTime() - b.start.getTime());
   }
   const Calendar = mod();
   const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
@@ -378,6 +379,7 @@ export async function updateDeviceEvent(ev: DeviceEvent, draft: EventDraft): Pro
  * der Aufrufer hängt Verknüpftes dann um.
  */
 export async function deleteDeviceEvent(ev: DeviceEvent): Promise<() => Promise<string | null>> {
+  if (web && googleKalender().some((k) => k.id === ev.calendarId)) throw new Fehlersatz('Google-Termine lassen sich in Stoa nur lesen.');
   if (web && ev.calendarId !== WEB_KALENDER_ID) {
     const zurueck = await icloudWeg(ev);
     if (!zurueck) throw new Fehlersatz('Diesen Termin gibt es im iPhone-Kalender nicht mehr.');

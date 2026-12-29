@@ -6,6 +6,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { aufraeumen } from './aufraeumen.js';
 import { aendern as bestandAendern, Unzulaessig } from './bestand.js';
+import { google as googleRufen } from './google.js';
 import { icloud as kalenderRufen } from './icloud.js';
 import { geraetAbmelden, geraetAnmelden, planSetzen, schluessel, verschicken } from './mitteilungen.js';
 
@@ -38,6 +39,7 @@ export const push = onCall((a) =>
 );
 
 export const icloud = onCall((a) => fuer(a, (uid) => kalenderRufen(uid, a.data)));
+export const google = onCall((a) => fuer(a, (uid) => googleRufen(uid, a.data)));
 
 export const mitteilungen = onSchedule('* * * * *', async () => void (await verschicken()));
 export const nachtputz = onSchedule({ schedule: '17 3 * * *', timeZone: 'Europe/Vienna', timeoutSeconds: 540 }, async () => {

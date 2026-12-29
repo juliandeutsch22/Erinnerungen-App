@@ -1,7 +1,7 @@
 // KalenderKarte.web.tsx — den iPhone-Kalender verbinden und einstellen. Der Weg
 // führt über iCloud und ein Passwort, das man bei Apple nur für Stoa anlegt.
 import { useQuery } from '@tanstack/react-query';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { Chip } from '@/components/Chip';
@@ -17,6 +17,7 @@ import { alleInsIphone, icloudTakt, kalenderZeigen, neuesNach, trennen, verbinde
 import { icloudZahlen, nurInStoa } from '@/data/web/icloudAbgleich';
 import { type IcloudStand, useIcloud, vorgabe } from '@/data/web/icloudTyp';
 import { hapticSuccess } from '@/lib/haptics';
+import { insBild } from '@/lib/insBild.web';
 import { melde, rememberUndo } from '@/lib/undo';
 import { useNow } from '@/lib/useToday';
 import { useSettings } from '@/theme/settings.store';
@@ -64,6 +65,7 @@ function Maske({ benutzer, onFertig, onAbbrechen }: { benutzer: string; onFertig
     setLaeuft(false);
     if (f) return setFehler(f);
     hapticSuccess();
+    melde('Dein iPhone-Kalender ist verbunden.');
     onFertig();
   };
 
@@ -100,7 +102,7 @@ function Maske({ benutzer, onFertig, onAbbrechen }: { benutzer: string; onFertig
   );
 }
 
-function Verbunden({ stand }: { stand: IcloudStand }) {
+function Verbunden({ stand, nachVorn }: { stand: IcloudStand; nachVorn: () => void }) {
   const jetzt = useNow();
   const ton = useListenTon();
   const aus = useSettings((s) => s.icloudAus);
@@ -132,7 +134,7 @@ function Verbunden({ stand }: { stand: IcloudStand }) {
           <Type variant="caption" tone="text2" style={{ marginTop: Spacing.xs, lineHeight: T.xs * 1.5 }}>
             Das geschieht, wenn du es widerrufst oder das Passwort deines Apple-Accounts änderst. Mit einem neuen geht es weiter, wo es aufgehört hat.
           </Type>
-          <Maske benutzer={stand.benutzer ?? ''} onFertig={() => {}} />
+          <Maske benutzer={stand.benutzer ?? ''} onFertig={nachVorn} />
         </>
       )}
 
@@ -155,7 +157,7 @@ function Verbunden({ stand }: { stand: IcloudStand }) {
       ))}
 
       <Type variant="caption" tone="text3" style={{ marginTop: Spacing.sm, lineHeight: T.xs * 1.5 }}>
-        Fehlt hier etwas? Tippe in der Kalender-App am iPhone unten auf „Kalender“. Was dort unter „iCloud“ steht, kommt hierher. Was unter Gmail, Outlook, „Auf meinem iPhone“ oder „Abonniert“ steht, liegt nicht bei iCloud.
+        Fehlt hier etwas? Tippe in der Kalender-App am iPhone unten auf „Kalender“. Was dort unter „iCloud“ steht, kommt hierher. Was unter „Gmail“ steht, verbindest du gleich darunter bei „Google-Kalender“. Outlook, „Auf meinem iPhone“ und „Abonniert“ erreicht Stoa nicht.
       </Type>
 
       <Type variant="label" style={{ marginTop: Spacing.md }}>Neue Termine kommen in</Type>
@@ -200,15 +202,21 @@ function Verbunden({ stand }: { stand: IcloudStand }) {
 export function KalenderKarte() {
   const stand = useIcloud();
   const [offen, setOffen] = useState(false);
+  const karte = useRef<View>(null);
+  const zu = () => {
+    setOffen(false);
+    insBild(karte);
+  };
   return (
     <GlassPanel>
+      <View ref={karte} />
       <Type variant="heading" style={{ fontSize: T.lg + 2, lineHeight: (T.lg + 2) * 1.25 }}>iPhone-Kalender</Type>
       {stand.benutzer !== null ? (
-        <Verbunden stand={stand} />
+        <Verbunden stand={stand} nachVorn={() => insBild(karte)} />
       ) : (
         <>
           <Type variant="caption" tone="text2" style={{ marginTop: 2, lineHeight: T.xs * 1.5 }}>
-            Zeigt die Termine deines iPhones hier und bringt deine Änderungen dorthin. Das läuft über iCloud: Am iPhone muss unter Einstellungen → dein Name → iCloud der Kalender eingeschaltet sein. Kalender von Google oder Outlook liegen nicht bei iCloud und erscheinen nicht.
+            Zeigt die Termine deines iPhones hier und bringt deine Änderungen dorthin. Das läuft über iCloud: Am iPhone muss unter Einstellungen → dein Name → iCloud der Kalender eingeschaltet sein. Kalender von Google verbindest du gleich darunter; Outlook erreicht Stoa nicht.
           </Type>
           <Klapp offen={!offen}>
             <GlassButton size="sm" variant="secondary" accessibilityLabel="iPhone-Kalender verbinden" onPress={() => setOffen(true)} style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}>
@@ -216,7 +224,7 @@ export function KalenderKarte() {
             </GlassButton>
           </Klapp>
           <Klapp offen={offen}>
-            <Maske benutzer="" onFertig={() => setOffen(false)} onAbbrechen={() => setOffen(false)} />
+            <Maske benutzer="" onFertig={zu} onAbbrechen={zu} />
           </Klapp>
         </>
       )}

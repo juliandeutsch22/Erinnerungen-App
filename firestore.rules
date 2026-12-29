@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{db}/documents {
     // Lesen: jeder nur das Eigene. Geschrieben wird ausschließlich über die
     // Functions (functions/src/bestand.ts) — für sie gelten diese Regeln nicht.
-    // `plaene`, `geraete`, `icloud` und `intern` kommen hier nicht vor: gesperrt.
+    // `plaene`, `geraete`, `icloud`, `google` und `intern` kommen hier nicht vor: gesperrt.
     match /konten/{uid} {
       allow get: if request.auth.uid == uid;
       match /zeilen/{zeile} {

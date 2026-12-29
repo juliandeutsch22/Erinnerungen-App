@@ -76,6 +76,13 @@ das Firebase-Projekt verwaltet, könnte es dort lesen. „Trennen“ löscht es 
 aus den täglichen Sicherungen ist es nach sieben Tagen weg. Endgültig macht es
 der Widerruf bei Apple.
 
+## Google-Kalender
+
+Ebenso unter *Einstellungen → Google-Kalender*, mit der „Privatadresse im
+iCal-Format“ des Kalenders. Nur zum Lesen: Ändern lässt Google bloß über eine
+eigene OAuth-Anmeldung zu. Die Adresse liegt unter `google/{uid}`, gesperrt wie
+oben; endgültig entwertet sie „Zurücksetzen“ bei Google.
+
 ## Gut zu wissen
 
 - **Kosten:** Gratis sind unter anderem 1 GB Datenbank, täglich 50.000 Lese- und

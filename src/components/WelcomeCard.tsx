@@ -14,6 +14,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Reveal } from '@/components/Reveal';
 import { Seam } from '@/components/Seam';
 import { Type } from '@/components/Type';
+import { useGoogle } from '@/data/web/googleTyp';
 import { useIcloud } from '@/data/web/icloudTyp';
 import { deviceCalendarAvailable, ensureCalendarPermission, hasCalendarPermission } from '@/lib/deviceCalendar';
 import { hapticSuccess } from '@/lib/haptics';
@@ -29,6 +30,7 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
 
   const router = useRouter();
   const iphoneKalender = useIcloud((s) => s.benutzer !== null);
+  const googleKalender = useGoogle((s) => s.kalender.length > 0);
   const [calGranted, setCalGranted] = useState(true);
   useEffect(() => {
     if (deviceCalendarAvailable) void hasCalendarPermission().then(setCalGranted);
@@ -67,15 +69,15 @@ export function WelcomeCard({ onCalendarGranted }: { onCalendarGranted?: () => v
           </Type>
         </View>
 
-        {Platform.OS === 'web' && !iphoneKalender && (
+        {Platform.OS === 'web' && !iphoneKalender && !googleKalender && (
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, marginTop: Spacing.sm }}>
             <CalendarDays size={16} color={colors.teal} strokeWidth={2.2} style={{ marginTop: 2 }} />
             <View style={{ flex: 1, gap: Spacing.xs }}>
               <Type variant="caption" tone="text2" style={{ lineHeight: T.xs * 1.5 }}>
-                Den Kalender deines iPhones kann Stoa hier zeigen und ändern, wenn du ihn einmal verbindest.
+                Den Kalender deines iPhones kann Stoa hier zeigen und ändern, den von Google zeigen, wenn du sie einmal verbindest.
               </Type>
-              <PressableScale accessibilityLabel="iPhone-Kalender verbinden" onPress={() => router.push('/einstellungen')} style={{ alignSelf: 'flex-start' }}>
-                <Type variant="label" tone="teal">iPhone-Kalender verbinden</Type>
+              <PressableScale accessibilityLabel="Kalender verbinden" onPress={() => router.push('/einstellungen')} style={{ alignSelf: 'flex-start' }}>
+                <Type variant="label" tone="teal">Kalender verbinden</Type>
               </PressableScale>
             </View>
           </View>

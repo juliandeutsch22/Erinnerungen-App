@@ -7,5 +7,5 @@ export const server: Server | null = null;
 export const auth = null;
 export const sitzungDa = (): boolean => false;
 export const beiNeuemStand = (_uid: string, _tun: () => void): void => {};
-export const rufen = <T = unknown>(_name: 'aendern' | 'plan' | 'push' | 'icloud', _daten: object): Promise<T> =>
+export const rufen = <T = unknown>(_name: 'aendern' | 'plan' | 'push' | 'icloud' | 'google', _daten: object): Promise<T> =>
   Promise.reject(new ServerFehler('netz', 'kein Server'));

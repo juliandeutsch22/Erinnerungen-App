@@ -89,14 +89,14 @@ await pruefe('App und Server kennen dieselben Ablagen', () => {
 await pruefe('ohne Anmeldung: nichts lesen, nichts schreiben', async () => {
   assert.equal(await code(() => fs.getDocsFromServer(zeilen(fremd, anna.ich))), 'permission-denied');
   assert.equal(await code(() => fs.getDocFromServer(fs.doc(fremd.db, 'konten', anna.ich))), 'permission-denied');
-  for (const f of ['aendern', 'plan', 'push', 'icloud']) assert.equal(await code(() => fremd.rufe(f)), 'functions/unauthenticated', f);
+  for (const f of ['aendern', 'plan', 'push', 'icloud', 'google']) assert.equal(await code(() => fremd.rufe(f)), 'functions/unauthenticated', f);
 });
 await pruefe('angemeldet: nur über aendern schreiben, Internes bleibt zu', async () => {
   assert.equal(await code(() => fs.setDoc(fs.doc(zeilen(anna), 'x'), { stand: 1 })), 'permission-denied');
   assert.equal(await code(() => fs.setDoc(fs.doc(anna.db, 'konten', anna.ich), { stand: 99 })), 'permission-denied');
   assert.equal(await code(() => fs.getDocsFromServer(fs.collection(anna.db, 'konten'))), 'permission-denied');
   assert.equal(await code(() => fs.getDocsFromServer(fs.collectionGroup(anna.db, 'zeilen'))), 'permission-denied');
-  for (const p of [`plaene/${anna.ich}`, `icloud/${anna.ich}`, 'intern/versand', 'geraete/x']) assert.equal(await code(() => fs.getDocFromServer(fs.doc(anna.db, p))), 'permission-denied', p);
+  for (const p of [`plaene/${anna.ich}`, `icloud/${anna.ich}`, `google/${anna.ich}`, 'intern/versand', 'geraete/x']) assert.equal(await code(() => fs.getDocFromServer(fs.doc(anna.db, p))), 'permission-denied', p);
 });
 await pruefe('zwei Konten, dieselbe Kennung: jeder sieht nur seins', async () => {
   await sende(anna, { ablage: 'notes', id: 'n', neu: true, felder: { body: 'Annas Notiz', tags: ['a', ['b']] } });
@@ -353,6 +353,57 @@ await pruefe('icloud: widerrufenes Passwort, dann trennen', async () => {
   assert.equal((await D.doc(`icloud/${bert.ich}`).get()).exists, false);
   assert.equal((await D.doc(`icloud/${anna.ich}`).get()).exists, true);
 });
+
+// ─── Google-Kalender ────────────────────────────────────────────────────────
+
+const PRIVAT = '/calendar/ical/ich%40gmail.example/private-0123456789abcdef/basic.ics';
+const googleDatei = (titel) => `BEGIN:VCALENDAR\r\nX-WR-CALNAME:Privat\\, Übriges\r\nBEGIN:VEVENT\r\nDTSTART:20270112T090000Z\r\nDTSTAMP:@ABRUF@\r\nUID:g1\r\nSUMMARY:${titel}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+const gruf = (c, was, d = {}) => c.rufe('google', { was, ...d });
+await pruefe('google: nur echte Kalenderadressen, sonst fragt der Server nirgends an', async () => {
+  const { adresse } = await import('../functions/lib/google.js');
+  const gut = `https://calendar.google.com${PRIVAT}`;
+  assert.deepEqual(adresse(` ${gut}\n`), { pfad: PRIVAT, von: 'ich@gmail.example' });
+  assert.deepEqual(adresse(gut.replace('https', 'webcal')), adresse(gut));
+  for (const x of ['', null, 'ich@gmail.com', gut.replace('https', 'http'), gut.replace('google.com', 'google.com.boese.example'), gut.replace('google.com', 'google.com:8443'), gut.replace('google.com/', 'google.com@169.254.169.254/'), 'https://calendar.google.com/calendar/u/0/r', 'https://calendar.google.com/calendar/ical/../../x/public/basic.ics', 'http://127.0.0.1:8099/x']) assert.equal(adresse(x), null, String(x));
+  const vorher = welt.protokoll.length;
+  assert.deepEqual(await gruf(anna, 'dazu', { adresse: 'http://127.0.0.1:8099/calendar/ical/a@b/public/basic.ics' }), { fehler: 'form' });
+  assert.equal(welt.protokoll.length, vorher);
+});
+await pruefe('google: verbinden, holen, nur Neues — die Adresse kommt nie zurück', async () => {
+  const adr = `https://calendar.google.com${PRIVAT}`;
+  assert.deepEqual(await gruf(anna, 'dazu', { adresse: adr }), { fehler: 'adresse' });
+  welt.google.set(PRIVAT, googleDatei('eins'));
+  const r = await gruf(anna, 'dazu', { adresse: adr });
+  assert.deepEqual(r.kalender, [{ id: r.neu, von: 'ich@gmail.example', name: 'Privat, Übriges' }]);
+  const eins = await gruf(anna, 'holen', { id: r.neu, marke: null });
+  assert.match(eins.ics, /SUMMARY:eins/);
+  assert.deepEqual(await gruf(anna, 'holen', { id: r.neu, marke: eins.marke }), { gleich: true });
+  welt.google.set(PRIVAT, googleDatei('zwei'));
+  const zwei = await gruf(anna, 'holen', { id: r.neu, marke: eins.marke });
+  assert.match(zwei.ics, /SUMMARY:zwei/);
+  assert.ok(!JSON.stringify([r, eins, zwei, await gruf(anna, 'liste')]).includes('0123456789abcdef'));
+  // Bei Google zurückgesetzt, neue Adresse: derselbe Kalender.
+  welt.google.clear();
+  assert.deepEqual(await gruf(anna, 'holen', { id: r.neu, marke: null }), { fehler: 'adresse' });
+  const neu = PRIVAT.replace('0123', 'ffff');
+  welt.google.set(neu, googleDatei('drei'));
+  const r2 = await gruf(anna, 'dazu', { adresse: `https://calendar.google.com${neu}` });
+  assert.equal(r2.kalender.length, 1);
+  assert.equal(r2.neu, r.neu);
+  welt.stoerung = 503;
+  assert.deepEqual(await gruf(anna, 'holen', { id: r.neu, marke: null }), { fehler: 'netz' });
+  welt.stoerung = null;
+});
+await pruefe('google: jeder nur seine, entfernen, mit dem Konto weg', async () => {
+  const [{ id }] = (await gruf(anna, 'liste')).kalender;
+  assert.deepEqual(await gruf(bert, 'liste'), { kalender: [] });
+  assert.equal(await code(() => gruf(bert, 'holen', { id })), 'functions/invalid-argument');
+  await gruf(bert, 'weg', { id });
+  assert.equal((await gruf(anna, 'liste')).kalender.length, 1);
+  assert.deepEqual(await gruf(anna, 'weg', { id }), { kalender: [] });
+  assert.equal((await D.doc(`google/${anna.ich}`).get()).exists, false);
+  await gruf(anna, 'dazu', { adresse: `https://calendar.google.com${PRIVAT.replace('0123', 'ffff')}` });
+});
 await apple.stoppen();
 
 await pruefe('Konto gelöscht: alles mit ihm, und nur mit ihm', async () => {
@@ -362,7 +413,7 @@ await pruefe('Konto gelöscht: alles mit ihm, und nur mit ihm', async () => {
   await nutzer.deleteUser(anna.ich);
   assert.deepEqual(await aufraeumen(), [anna.ich]);
   assert.equal((await D.collection(`konten/${anna.ich}/zeilen`).get()).size, 0);
-  for (const wo of ['plaene', 'icloud']) assert.equal((await D.doc(`${wo}/${anna.ich}`).get()).exists, false);
+  for (const wo of ['plaene', 'icloud', 'google']) assert.equal((await D.doc(`${wo}/${anna.ich}`).get()).exists, false);
   assert.equal(await geraete(anna), 0);
   assert.equal((await eimerD.getFiles({ prefix: `konten/${anna.ich}/` }))[0].length, 0);
   assert.equal((await lies(bert)).length, vorher);

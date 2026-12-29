@@ -116,7 +116,7 @@ export async function icloudTermine(from: Date, to: Date, ohne: readonly string[
   const belegt = new Set<string>();
   for (const z of b.zeilen) {
     if (ohne.includes(z.kalender)) continue;
-    for (const v of b.gelesen.get(z.id)?.termine?.bis(to) ?? []) {
+    for (const v of b.gelesen.get(z.id)?.termine?.bis(to, from) ?? []) {
       if (+v.start > +to || !(+v.end > +from || +v.start >= +from)) continue;
       const id = v.uid || z.id;
       let key = v.rid === null ? id : `${id}:${v.rid}`;

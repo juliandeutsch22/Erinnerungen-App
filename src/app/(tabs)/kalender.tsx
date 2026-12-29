@@ -14,7 +14,7 @@ import { WeekStrip } from '@/components/WeekStrip';
 import { EventRow } from '@/components/EventRow';
 import { Segment } from '@/components/Segment';
 import { GlassPanel } from '@/components/GlassPanel';
-import { IphoneKalenderHinweis } from '@/components/IphoneKalenderHinweis';
+import { KalenderHinweis } from '@/components/KalenderHinweis';
 import { NeuKnopf } from '@/components/NeuKnopf';
 import { useZeileDraft } from '@/lib/zeileDraft';
 import { PressableScale } from '@/components/PressableScale';
@@ -415,7 +415,7 @@ export default function KalenderScreen() {
       {granted && (
         <Reveal delay={200}>
           {Platform.OS === 'web' ? (
-            <IphoneKalenderHinweis />
+            <KalenderHinweis />
           ) : (
             <Type variant="caption" tone="text3" style={{ textAlign: 'center' }}>
               Google-, Outlook- oder andere Kalender? In den iOS-Einstellungen unter Apps → Kalender → Accounts hinzufügen — sie erscheinen hier automatisch.

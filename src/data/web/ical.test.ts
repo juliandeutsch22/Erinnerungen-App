@@ -175,3 +175,39 @@ describe('Ungewöhnliches', () => {
     expect(utc(alle(ohne))).toEqual(['2027-01-04T10:00']);
   });
 });
+
+// Lange Serien werden bis kurz vor den Zeitraum vorgerückt. Das darf nichts ändern.
+describe('Vorrücken', () => {
+  const REGELN = [
+    'FREQ=WEEKLY', 'FREQ=WEEKLY;INTERVAL=3', 'FREQ=WEEKLY;BYDAY=MO,WE,FR', 'FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,TU', 'FREQ=WEEKLY;UNTIL=20260930T220000Z',
+    'FREQ=DAILY', 'FREQ=DAILY;INTERVAL=5', 'FREQ=DAILY;BYMONTH=3,10', 'FREQ=WEEKLY;COUNT=900', 'FREQ=MONTHLY;BYDAY=2TU', 'FREQ=YEARLY',
+  ];
+  const ZEITEN = ['DTSTART;TZID=Europe/Vienna:20110105T233000\r\nDTEND;TZID=Europe/Vienna:20110106T013000', 'DTSTART;VALUE=DATE:20110105\r\nDTEND;VALUE=DATE:20110108', 'DTSTART:20110105T003000Z\r\nDTEND:20110105T010000Z'];
+  const FENSTER = [['2027-01-01', '2027-02-10'], ['2026-03-20', '2026-04-05'], ['2026-10-20', '2026-11-02'], ['2012-06-01', '2012-06-20'], ['2010-01-01', '2011-02-01']];
+  const datei = (zeit: string, regel: string, mehr = '') => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\n${zeit}\r\nRRULE:${regel}\r\n${mehr}SUMMARY:S\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  const im = (da: ReturnType<ReturnType<typeof lesen>['bis']>, von: Date, bis: Date) => da.filter((v) => +v.start <= +bis && +v.end > +von).map((v) => `${v.start.toISOString()} ${v.end.toISOString()} ${v.rid}`).sort();
+
+  it.each(REGELN)('%s', (regel) => {
+    for (const zeit of ZEITEN) {
+      const ics = datei(zeit, regel);
+      const stueckweise = lesen(ics); // ein Leser für alle Fenster, wie in der App
+      for (const [a, b] of FENSTER) {
+        const [von, bis] = [new Date(a), new Date(b)];
+        const soll = im(lesen(ics).bis(bis), von, bis);
+        expect(im(lesen(ics).bis(bis, von), von, bis)).toEqual(soll);
+        expect(im(stueckweise.bis(bis, von), von, bis)).toEqual(soll);
+      }
+    }
+  });
+  it('gestrichene und verschobene Male', () => {
+    const ics = datei('DTSTART;TZID=Europe/Vienna:20110105T100000\r\nDTEND;TZID=Europe/Vienna:20110105T110000', 'FREQ=WEEKLY', 'EXDATE;TZID=Europe/Vienna:20110112T100000\r\nEXDATE;TZID=Europe/Vienna:20270113T100000\r\n')
+      .replace('END:VCALENDAR', [['20150107', '20270115'], ['20270120', '20150109']].map(([alt, neu]) => `BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID;TZID=Europe/Vienna:${alt}T100000\r\nDTSTART;TZID=Europe/Vienna:${neu}T100000\r\nDTEND;TZID=Europe/Vienna:${neu}T110000\r\nSUMMARY:Verlegt\r\nEND:VEVENT\r\n`).join('') + 'END:VCALENDAR');
+    const [von, bis] = [new Date('2027-01-01'), new Date('2027-01-31')];
+    const da = lesen(ics).bis(bis, von).filter((v) => +v.start <= +bis && +v.end > +von).sort((a, b) => +a.start - +b.start);
+    expect(da.map((v) => `${v.start.toISOString().slice(0, 10)} ${v.title}`)).toEqual(['2027-01-06 S', '2027-01-15 Verlegt', '2027-01-27 S']);
+    expect(da.every((v) => v.rid !== null)).toBe(true);
+  });
+  it('rechnet nicht alles seit dem Anfang aus', () => {
+    expect(lesen(datei(ZEITEN[0], 'FREQ=DAILY')).bis(new Date('2027-02-01'), new Date('2027-01-01')).length).toBeLessThan(400);
+  });
+});

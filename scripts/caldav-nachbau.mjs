@@ -25,6 +25,8 @@ export function nachbau({ benutzer = 'ich@icloud.example', kennwort = 'abcdefghi
      *  ohne Inhalt. Beides darf die App nicht für „leer“ halten. */
     sucheLeer: false,
     paketLeer: false,
+    /** Google-Kalender, Pfad → Datei. Wie dort trägt jeder Abruf eine neue Uhrzeit. */
+    google: new Map(),
     nr: 0,
     setze(pfad, ics) {
       welt.nr += 1;
@@ -57,6 +59,12 @@ export function nachbau({ benutzer = 'ich@icloud.example', kennwort = 'abcdefghi
     welt.protokoll.push(`${req.method} ${pfad}`);
     const antworte = (status, text = '', kopf = {}) => res.writeHead(status, { 'Content-Type': 'text/xml; charset=UTF-8', ...kopf }).end(text);
     if (welt.stoerung) return antworte(welt.stoerung);
+    if (pfad.startsWith('/calendar/ical/')) {
+      const ics = welt.google.get(pfad);
+      if (!ics) return antworte(404, '<html lang="en"><title>Error 404 (Not Found)!!1</title>', { 'Content-Type': 'text/html' });
+      welt.abruf = (welt.abruf ?? 0) + 1;
+      return antworte(200, ics.replaceAll('@ABRUF@', `20261229T${String(welt.abruf).padStart(6, '0')}Z`), { 'Content-Type': 'text/calendar; charset=UTF-8' });
+    }
     if (req.headers.authorization !== `Basic ${Buffer.from(`${welt.benutzer}:${welt.kennwort}`).toString('base64')}`) return antworte(401, '', { 'WWW-Authenticate': 'Basic realm="MMCalDav"' });
     const da = welt.dateien.get(pfad);
 
