@@ -264,7 +264,7 @@ describe('Rückgängig für „Übernehmen"', () => {
       'aufgabe-weg:t1',
       'notiz-weg:n1',
       // Beide Felder zurueck — nicht nur completedAt.
-      'update:h1:{"completedAt":null,"dueDate":"2026-07-27","subtasks":[],"waiting":false,"waitingFor":null}',
+      'update:h1:{"completedAt":null,"dueDate":"2026-07-27","serienTag":null,"subtasks":[],"waiting":false,"waitingFor":null}',
       'zurück:e1',
       'update:a1:{}',
       'liste-weg:l1',
