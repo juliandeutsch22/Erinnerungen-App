@@ -9,6 +9,7 @@
 // damit die Wiederholungs-Logik und die Notification-Neuplanung).
 import type { List, NewList, NewPerson, NewTask, Note, NoteFolder, Person, Subtask, Task } from '@/data/types';
 import { type NotizBezug, notizNach, notizText, type OrdnerAenderung, schritteNach, tagsNach, type TerminBezug, terminEntwurf, type TerminZiel } from '@/lib/aenderungen';
+import { ausMinuten, type Vorlauf } from '@/lib/terminErinnerung';
 import { actionDueDate, type AssistantAction, resolveListId, resolveTaskHandle, subtasksFromSchritte } from '@/lib/assistant';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { normalizePersonName } from '@/data/types';
@@ -32,6 +33,8 @@ export type Bestand = {
   /** Wer gerade dabei ist (Personen-IDs). */
   dabei: (eventId: string) => Promise<string[]>;
   unlinkEventPerson: (eventId: string, personId: string) => Promise<unknown>;
+  /** Eigene Erinnerungszeit setzen (`undefined` = Vorgabe); gibt die bisherige zurück. */
+  erinnern: (eventId: string, wert: Vorlauf | undefined) => Vorlauf | undefined;
   /** Auch aus dem Papierkorb — ob sie noch gilt, entscheidet das Anwenden. */
   getNote: (id: string) => Promise<Note | null>;
   updateNote: (id: string, patch: Partial<Omit<Note, 'id'>>) => Promise<unknown>;
@@ -495,6 +498,10 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
       if (!p || !dabei.has(p)) continue;
       await bestand.unlinkEventPerson(ev.id, p);
       rueckgaengig.schritte.push(async () => void (await deps.linkEventPerson?.(ev.id, p)));
+    }
+    if (c.erinnerung !== undefined) {
+      const vorher = bestand.erinnern(ev.id, ausMinuten(c.erinnerung, neu.allDay));
+      rueckgaengig.schritte.push(async () => void bestand.erinnern(ev.id, vorher));
     }
     aenderungen += 1;
   }

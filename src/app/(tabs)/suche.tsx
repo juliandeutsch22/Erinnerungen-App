@@ -36,7 +36,7 @@ import { useDeviceEvents } from '@/data/calendarQueries';
 import { naechsteVorkommen } from '@/lib/calendarLogic';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
-import { terminWeg } from '@/lib/verlassen';
+import { terminWeg } from '@/lib/terminWeg';
 import { openDocument } from '@/lib/documents';
 import { feiertageSuchen } from '@/lib/feiertage';
 import { hapticSelect } from '@/lib/haptics';

@@ -6,7 +6,7 @@ import { rufen } from './server.web';
 
 const rufe: Rufen = (daten) => rufen('icloud', daten);
 
-export const icloud = davKalender({ abgleich: icloudAbgleich, stand: useIcloud, rufe, schloss: 'stoa-icloud', name: 'iPhone-Kalender', herkunft: 'iCloud' });
+export const icloud = davKalender({ abgleich: icloudAbgleich, stand: useIcloud, rufe, schloss: 'stoa-icloud', name: 'iPhone-Kalender', herkunft: 'iCloud', klingelt: true });
 
 export async function verbinden(benutzer: string, kennwort: string): Promise<string | null> {
   const fehler = await icloudVerbinden(rufe, benutzer, kennwort);

@@ -10,6 +10,8 @@
 import { Fehlersatz } from '@/lib/fehlersatz';
 import { verweisUmhaengen } from '@/lib/notizForm';
 
+import { useSettings } from '@/theme/settings.store';
+
 import type { EventPerson } from '../EventPersonRepository';
 import { newId, type Note } from '../types';
 import { aendere, alle, hole, meldeFremdes, schreibe, transaktion } from './idb';
@@ -84,6 +86,13 @@ async function umhaengen(auf: Map<string, string>): Promise<void> {
     const doppelt = betroffen.filter((l) => hat.has(`${l.eventId} ${l.personId}`));
     return { loeschen: doppelt.map((l) => l.id), schreiben: betroffen.filter((l) => !doppelt.includes(l)) };
   });
+  // Und die eigene Erinnerungszeit — außer der andere hat schon eine.
+  const { terminErinnerungen, setTerminErinnerung } = useSettings.getState();
+  for (const [alt, neu] of auf) {
+    if (terminErinnerungen[alt] === undefined) continue;
+    if (terminErinnerungen[neu] === undefined) setTerminErinnerung(neu, terminErinnerungen[alt]);
+    setTerminErinnerung(alt, undefined);
+  }
 }
 
 /** Was noch nur in Stoa steht. Abgeschriebene Serien bleiben, wo sie sind: aus

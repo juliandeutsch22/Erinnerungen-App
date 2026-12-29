@@ -1,7 +1,8 @@
 import type { Task } from '@/data/types';
-import { faelligeMitteilungen, type Mitteilungswahl } from './webMitteilungen';
+import { ERINNERUNG_VORGABE } from './terminErinnerung';
+import { faelligeMitteilungen, type Mitteilungswahl, planBauen } from './webMitteilungen';
 
-const aus: Mitteilungswahl = { summaryEnabled: false, summaryTime: '08:00', journalReminderEnabled: false, journalReminderTime: '21:00' };
+const aus: Mitteilungswahl = { ...ERINNERUNG_VORGABE, summaryEnabled: false, summaryTime: '08:00', journalReminderEnabled: false, journalReminderTime: '21:00' };
 const task = (o: Partial<Task>): Task => ({
   id: 'a', listId: 'default', title: 'Milch', note: null, dueDate: '2026-07-03', dueTime: '12:00', rrule: null,
   flagged: false, eventId: null, completedAt: null, notificationId: null, tags: [], subtasks: [],
@@ -34,4 +35,12 @@ describe('faelligeMitteilungen', () => {
     expect(faelligeMitteilungen([], [], an, um(20, 59), um(21)).map((m) => m.title)).toEqual(['Abendbetrachtung']);
     expect(faelligeMitteilungen([ohneZeit], [], aus, um(7), um(22))).toEqual([]);
   });
+});
+
+it('Termine stehen im selben Plan wie Aufgaben', () => {
+  const termin = { id: 't', key: 't', calendarId: 'k', title: 'Zahnarzt', location: null, allDay: false, start: um(12, 30), end: um(13) };
+  const plan = planBauen([task({})], [], aus, um(8), [termin]);
+  expect(plan.map((m) => m.title)).toEqual(expect.arrayContaining(['Milch', 'Zahnarzt']));
+  expect(plan.find((m) => m.title === 'Zahnarzt')!.at).toBe(+um(12));
+  expect(faelligeMitteilungen([], [], aus, um(11, 59), um(12), [termin])).toHaveLength(1);
 });

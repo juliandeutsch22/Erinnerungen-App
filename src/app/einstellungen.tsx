@@ -28,6 +28,7 @@ import { SchluesselWeg } from '@/components/SchluesselWeg';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
 import { TextInput } from '@/components/TextInput';
+import { TerminMeldungen } from '@/components/TerminMeldungen';
 import { Type } from '@/components/Type';
 import { Klapp } from '@/components/Zeile';
 import { type BackupBundle, describeSummary, exportToJsonString, importBackup, shareBackup, summarizeBundle } from '@/data/backup';
@@ -215,6 +216,7 @@ export default function EinstellungenScreen() {
         setSavedFilters,
         setDayIntentions,
         setAssistantMemory,
+        setTerminErinnerungen: (terminErinnerungen) => useSettings.setState({ terminErinnerungen }),
         writePhotoFromBase64: (ext, daten) => merken(writePhotoFromBase64(ext, daten)),
         writeDocumentFromBase64: (ext, daten) => merken(writeDocumentFromBase64(ext, daten)),
       });
@@ -413,6 +415,14 @@ export default function EinstellungenScreen() {
               <Seam />
             </>
           )}
+          <Type variant="heading" style={sectionStyle}>Erinnerung an Termine</Type>
+          <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
+            Gilt für alle Termine — an jedem einzelnen lässt sich etwas anderes wählen. Hat ein Termin im iPhone-Kalender schon einen Hinweis, meldet sich nur das iPhone.
+          </Type>
+          <TerminMeldungen />
+
+          <Seam />
+
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
             <View style={{ flex: 1 }}><Type variant="heading" style={sectionStyle}>Sammel-Erinnerung</Type></View>
             <Schalter an={summaryEnabled} accessibilityLabel="Sammel-Erinnerung" onWechsel={() => {

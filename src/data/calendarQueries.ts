@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { eventPeopleKey } from '@/data/eventPersonQueries';
 import { getChatRepository, getDocumentRepository, getEventPersonRepository, getNoteRepository, getPhotoRepository, getTaskRepository } from '@/data/index';
-import { queryKeys } from '@/data/queries';
+import { neuPlanen, queryKeys } from '@/data/queries';
 
 import {
   type AssistantEventInput,
@@ -20,7 +20,9 @@ import {
   updateDeviceEvent,
 } from '@/lib/deviceCalendar';
 import { verweisUmhaengen } from '@/lib/notizForm';
+import { ausMinuten, type Vorlauf } from '@/lib/terminErinnerung';
 import { rememberUndo } from '@/lib/undo';
+import { useSettings } from '@/theme/settings.store';
 
 export const calendarKeys = {
   calendars: ['deviceCalendars'] as const,
@@ -68,6 +70,7 @@ function useInvalidateEvents() {
   return () => {
     void qc.invalidateQueries({ queryKey: ['deviceEvents'] });
     void qc.invalidateQueries({ queryKey: calendarKeys.calendars });
+    neuPlanen();
   };
 }
 
@@ -90,15 +93,19 @@ export function useCreateEvent() {
       calendarId,
       draft,
       personIds,
+      erinnerung,
     }: {
       calendarId: string;
       draft: EventDraft;
       /** Wer ist dabei — nur beim ANLEGEN nötig, danach hat der Termin eine ID. */
       personIds?: string[];
+      /** Fehlt sie, gilt die Vorgabe. */
+      erinnerung?: Vorlauf;
     }) => {
       const eventId = await createDeviceEvent(calendarId, draft);
       // Ohne ID gibt es nichts zum Anhängen (Web, oder Kalender verweigert).
       if (eventId) for (const personId of personIds ?? []) await getEventPersonRepository().link(eventId, personId);
+      if (eventId && erinnerung !== undefined) useSettings.getState().setTerminErinnerung(eventId, erinnerung);
       return eventId;
     },
     onSuccess: () => {
@@ -117,7 +124,11 @@ export function useCreateAssistantEvents() {
   // dem richtigen Termin zuordnen kann.
   return async (termine: AssistantEventInput[]): Promise<(string | null)[]> => {
     const ids: (string | null)[] = [];
-    for (const t of termine) ids.push(await createAssistantEvent(t));
+    for (const t of termine) {
+      const id = await createAssistantEvent(t);
+      if (id && t.erinnerung !== undefined) useSettings.getState().setTerminErinnerung(id, ausMinuten(t.erinnerung, !t.start));
+      ids.push(id);
+    }
     if (ids.some(Boolean)) invalidate();
     return ids;
   };
@@ -138,10 +149,12 @@ export function useUpdateEvent() {
  */
 export async function terminEntfernen(event: DeviceEvent): Promise<() => Promise<void>> {
   const personen = (await getEventPersonRepository().getAll()).filter((l) => l.eventId === event.id);
+  const erinnerung = useSettings.getState().terminErinnerungen[event.id];
   const wieder = await deleteDeviceEvent(event);
   const rest = await findeTermin(event.id);
   const geloest: ((id: string) => Promise<void>)[] = [];
   if (!rest) {
+    useSettings.getState().setTerminErinnerung(event.id, undefined);
     for (const repo of [getTaskRepository(), getNoteRepository(), getChatRepository()]) {
       for (const x of await repo.getAll()) {
         if (x.eventId !== event.id) continue;
@@ -154,6 +167,7 @@ export async function terminEntfernen(event: DeviceEvent): Promise<() => Promise
     const id = await wieder();
     if (!id) return;
     for (const f of geloest) await f(id);
+    if (erinnerung !== undefined) useSettings.getState().setTerminErinnerung(id, erinnerung);
     if (id === event.id) return;
     // Neue Kennung (iPhone): Personen, Dokumente und Fotos ziehen mit um. Läuft
     // die Serie weiter, behält sie ihre — das Vorkommen bekommt die Personen dazu.

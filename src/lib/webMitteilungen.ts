@@ -7,13 +7,14 @@ import type { Task } from '@/data/types';
 import { todayStr } from '@/lib/dates';
 import { countUntimedDue, selectNotificationWindow } from '@/lib/scheduling';
 import { isExpired } from '@/lib/taskLogic';
+import { type ErinnerungsWahl, type TerminFuerMitteilung, terminMitteilungen } from '@/lib/terminErinnerung';
 import { aendere, alle } from '@/data/web/idb';
 
 export type Mitteilung = { tag: string; title: string; body?: string; url: string; taskId?: string };
 /** „+1 Std“ — je Aufgabe einer (id = Aufgabe), auf allen Geräten derselbe. */
 export type Schlummer = { id: string; at: number };
 
-export type Mitteilungswahl = {
+export type Mitteilungswahl = ErinnerungsWahl & {
   summaryEnabled: boolean;
   summaryTime: string;
   journalReminderEnabled: boolean;
@@ -23,12 +24,12 @@ export type Mitteilungswahl = {
 export type Geplant = Mitteilung & { at: number };
 
 /** So weit reicht der Plan voraus. Jedes Öffnen der App verlängert ihn. */
-const PLAN_TAGE = 60;
+export const PLAN_TAGE = 60;
 
 /** Alles, was ab `von` (exklusiv) ansteht — zeitlich geordnet. */
-export function planBauen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilungswahl, von: Date, tage = PLAN_TAGE): Geplant[] {
+export function planBauen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilungswahl, von: Date, termine: readonly TerminFuerMitteilung[], tage = PLAN_TAGE): Geplant[] {
   const aktive = tasks.filter((t) => !t.deletedAt);
-  const out: Geplant[] = [];
+  const out: Geplant[] = terminMitteilungen(termine, wahl, von);
   const ausAufgabe = (t: Task, at: number) =>
     out.push({ at, tag: `aufgabe-${t.id}-${at}`, title: t.title, body: t.note ?? undefined, url: `/aufgabe/${t.id}`, taskId: t.id });
 
@@ -63,8 +64,8 @@ export function planBauen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilun
 }
 
 /** Was zwischen `von` (exklusiv) und `bis` (einschließlich) fällig wurde. */
-export function faelligeMitteilungen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilungswahl, von: Date, bis: Date): Mitteilung[] {
-  return planBauen(tasks, schlummer, wahl, von, 1)
+export function faelligeMitteilungen(tasks: Task[], schlummer: Schlummer[], wahl: Mitteilungswahl, von: Date, bis: Date, termine: readonly TerminFuerMitteilung[] = []): Mitteilung[] {
+  return planBauen(tasks, schlummer, wahl, von, termine, 1)
     .filter((m) => m.at <= bis.getTime())
     .map(({ at: _at, ...m }) => m);
 }
@@ -119,7 +120,7 @@ async function zeigen(m: Mitteilung): Promise<void> {
 }
 
 /** Sieht regelmäßig auf die Uhr. `lesen` liefert den aktuellen Stand. */
-export function mitteilungenStarten(lesen: () => Promise<{ tasks: Task[]; wahl: Mitteilungswahl }>): () => void {
+export function mitteilungenStarten(lesen: (von: Date) => Promise<{ tasks: Task[]; termine: TerminFuerMitteilung[]; wahl: Mitteilungswahl }>): () => void {
   let frueheste = Date.now() - RUECKGRIFF_MS;
   const runde = async () => {
     const bis = Date.now();
@@ -136,10 +137,10 @@ export function mitteilungenStarten(lesen: () => Promise<{ tasks: Task[]; wahl: 
       frueheste = bis;
       return;
     }
-    const { tasks, wahl } = await lesen();
+    const { tasks, termine, wahl } = await lesen(new Date(von));
     localStorage.setItem(STAND_KEY, String(bis));
     frueheste = bis;
-    for (const m of faelligeMitteilungen(tasks, await alle<Schlummer>('schlummer'), wahl, new Date(von), new Date(bis))) await zeigen(m);
+    for (const m of faelligeMitteilungen(tasks, await alle<Schlummer>('schlummer'), wahl, new Date(von), new Date(bis), termine)) await zeigen(m);
   };
   const sicher = () =>
     void (navigator.locks ? navigator.locks.request('stoa-mitteilungen', runde) : runde()).catch(() => {});

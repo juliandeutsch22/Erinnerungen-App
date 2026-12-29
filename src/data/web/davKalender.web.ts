@@ -32,9 +32,11 @@ type Anbindung = {
   name: string;
   /** Steht am Kalender als Herkunft. */
   herkunft: string;
+  /** Klingelt das iPhone bei einem Termin mit eigenem Hinweis von selbst? */
+  klingelt?: boolean;
 };
 
-export function davKalender({ abgleich, stand, rufe, schloss, name, herkunft }: Anbindung) {
+export function davKalender({ abgleich, stand, rufe, schloss, name, herkunft, klingelt }: Anbindung) {
   let zuletzt = 0;
   let laeuft: Promise<void> | null = null;
   let nochmal = false;
@@ -91,6 +93,7 @@ export function davKalender({ abgleich, stand, rufe, schloss, name, herkunft }: 
       recurring: t.rid !== null,
       ...(t.gaeste ? { gaeste: true } : {}),
       ...(t.unklar ? { unklar: true } : {}),
+      ...(klingelt && t.wecker ? { klingeltSelbst: true } : {}),
       native: {
         dav: { pfad: t.pfad, rid: t.rid },
         update: async (p: Parameters<DeviceEvent['native']['update']>[0]) => {

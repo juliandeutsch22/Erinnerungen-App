@@ -17,10 +17,12 @@ import { kvStorage } from '@/data/kvStorage';
 import { queryKeys } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { todayStr } from '@/lib/dates';
-import { countUntimedDue, selectNotificationWindow } from '@/lib/scheduling';
+import { countUntimedDue, NOTIFICATION_WINDOW, selectNotificationWindow } from '@/lib/scheduling';
 import { planVormerken } from '@/lib/pushPlan';
 import { resolveCompletion } from '@/lib/taskLogic';
-import { mitteilungenStarten, mitteilungsAntworten, mitteilungsStand, schlummern } from '@/lib/webMitteilungen';
+import { terminMitteilungen } from '@/lib/terminErinnerung';
+import { termineZumErinnern } from '@/lib/terminePlan';
+import { mitteilungenStarten, mitteilungsAntworten, mitteilungsStand, PLAN_TAGE, schlummern } from '@/lib/webMitteilungen';
 import { useSettings } from '@/theme/settings.store';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
@@ -32,6 +34,8 @@ export const ACTION_SNOOZE = 'snooze';
 
 const SUMMARY_ID_KEY = 'stille.notif.summary';
 const JOURNAL_ID_KEY = 'stille.notif.journal';
+/** Termine haben bei uns keine Zeile, an der ihre Mitteilung hängen könnte. */
+const TERMIN_IDS_KEY = 'stille.notif.termine';
 /** Schlummernde Mitteilungen: {Aufgabe: {id, at}}. Eine eigene Ablage — an der
  *  `notificationId` der Aufgabe hinge sie im Weg des nächsten Neuplanens, und
  *  „+1 Std" wäre nach der nächsten Änderung still verschwunden. */
@@ -120,7 +124,12 @@ export async function rescheduleAll(): Promise<void> {
   const tasks = (await repo.getAll()).filter((t) => !t.deletedAt);
 
   // Kandidaten: offen, mit Datum + Uhrzeit, in der Zukunft — chronologisch, Fenster.
-  const windowed = selectNotificationWindow(tasks, new Date());
+  // Termine teilen sich das Fenster mit ihnen: was zuerst kommt, zählt.
+  const jetzt = new Date();
+  const termine = terminMitteilungen(await termineZumErinnern(jetzt, PLAN_TAGE), useSettings.getState(), jetzt);
+  const aufgaben = selectNotificationWindow(tasks, jetzt);
+  const grenze = [...termine.map((t) => t.at), ...aufgaben.map((a) => a.fire.getTime())].sort((a, b) => a - b)[NOTIFICATION_WINDOW - 1] ?? Infinity;
+  const windowed = aufgaben.filter((a) => a.fire.getTime() <= grenze);
   const windowIds = new Set(windowed.map((x) => x.task.id));
 
   // 1. Alte pro-Aufgabe-Notifications außerhalb des Fensters aufräumen.
@@ -156,7 +165,10 @@ export async function rescheduleAll(): Promise<void> {
     await repo.update(t.id, { notificationId: id });
   }
 
-  // 3. Schlummerndes absagen, dessen Aufgabe inzwischen erledigt oder weg ist.
+  // 3. Termine: alle alten absagen, die nächsten planen.
+  await rescheduleTermine(termine.filter((t) => t.at <= grenze).slice(0, NOTIFICATION_WINDOW - windowed.length));
+
+  // 4. Schlummerndes absagen, dessen Aufgabe inzwischen erledigt oder weg ist.
   const schlummer = await schlummerLesen();
   const bleibt: Schlummer = {};
   for (const [taskId, s] of Object.entries(schlummer)) {
@@ -166,8 +178,28 @@ export async function rescheduleAll(): Promise<void> {
   }
   if (Object.keys(bleibt).length !== Object.keys(schlummer).length) await kvStorage.setItem(SCHLUMMER_KEY, JSON.stringify(bleibt));
 
-  // 4. Sammel-Notification für heutige Aufgaben ohne Uhrzeit (Fahrplan §5).
+  // 5. Sammel-Notification für heutige Aufgaben ohne Uhrzeit (Fahrplan §5).
   await rescheduleSummary(tasks);
+}
+
+async function rescheduleTermine(termine: ReturnType<typeof terminMitteilungen>): Promise<void> {
+  let alte: string[] = [];
+  try {
+    alte = JSON.parse((await kvStorage.getItem(TERMIN_IDS_KEY)) ?? '[]') as string[];
+  } catch {
+    /* unlesbar: dann gibt es nichts abzusagen */
+  }
+  for (const id of alte) await absagen(id);
+  const neue: string[] = [];
+  for (const t of termine) {
+    neue.push(
+      await Notifications.scheduleNotificationAsync({
+        content: { title: t.title, body: t.body, data: { url: t.url } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(t.at) },
+      }),
+    );
+  }
+  await kvStorage.setItem(TERMIN_IDS_KEY, JSON.stringify(neue));
 }
 
 async function rescheduleSummary(tasks: Task[]): Promise<void> {
@@ -310,7 +342,11 @@ export function useNotificationResponses(): void {
 
     if (web) {
       const antworten = mitteilungsAntworten((a) => ausfuehren(a.action, a));
-      const uhr = mitteilungenStarten(async () => ({ tasks: await getTaskRepository().getAll(), wahl: useSettings.getState() }));
+      const uhr = mitteilungenStarten(async (von) => ({
+        tasks: await getTaskRepository().getAll(),
+        termine: await termineZumErinnern(von, 1),
+        wahl: useSettings.getState(),
+      }));
       return () => {
         antworten();
         uhr();

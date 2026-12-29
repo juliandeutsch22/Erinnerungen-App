@@ -6,6 +6,7 @@
 // laufenden Kosten, kein Mittelsmann.
 import { type ChatMessage, type List, type Note, type NoteFolder, newId, normalizePersonName, normalizeTag, type Person, type Rrule, type Subtask, type Task } from '@/data/types';
 import { addDays, anchorWeekdayRrule, isRrule, parseDateStr, rruleLabel, toDateStr } from '@/lib/dates';
+import { erinnerungText } from '@/lib/terminErinnerung';
 import { feiertagAm, naechsteFeiertage } from '@/lib/feiertage';
 import { checklistItems, noteTitle } from '@/lib/noteLogic';
 import { darunter, findeOrdner, notizenIn, ordnerBaum, ordnerName, ordnerPfad, regelnText } from '@/lib/ordnerLogic';
@@ -20,6 +21,7 @@ import {
   describePerson,
   describeTagAenderung,
   describeTerminAenderung,
+  nurErinnerung,
   fehlendeSchritte,
   findeNotizKuerzel,
   findeTerminKuerzel,
@@ -89,6 +91,7 @@ const P_SORTIEREN =
   'gib ihr eine passende Frist DAVOR: Einkauf und Vorbereitung am Tag davor (nicht an Sonn- und Feiertagen, da haben ' +
   'Geschäfte zu), Geschenk oder Buchung einige Tage vorher; was am Tag selbst zu tun ist, mit Uhrzeit vor dem Beginn. Wäre ' +
   'die Frist schon vorbei, nimm heute.\n' +
+  '- „Erinnere mich eine Stunde vor dem Zahnarzt“ meint die „erinnerung“ an diesem Termin, keine neue Aufgabe.\n' +
   '- Gedanken, Ideen und Fakten ohne Handlung sind Notizen. „ordner“ nur, wenn einer genannt ist oder klar passt.\n' +
   '- BÜNDELN: Was zu EINEM Gang oder EINER Handlung gehört, ist EINE Aufgabe mit „schritte“. Eine Einkaufsliste ' +
   '(„Milch, Brot, Butter“) ist EINE Aufgabe „Einkaufen“ — man geht einmal los, nicht dreimal. Ebenso Packlisten, Zutaten, ' +
@@ -131,7 +134,7 @@ const P_VORSCHLAGEN =
   '„sammelt“ füllt sich von selbst, in ihn lässt sich nichts legen. „Neuer Ordner“ meint „ordner“, nicht „listen“.\n' +
   '- Aufgaben, Notizen und Listen legst du höchstens in den Papierkorb. Ein abgesagter Termin verschwindet ganz aus dem ' +
   'Kalender: schlag das nur vor, wenn der Nutzer es will.\n' +
-  '- Termine mit dem Zusatz „nur lesbar“ kannst du nicht ändern; sag das.\n' +
+  '- Termine mit dem Zusatz „nur lesbar“ kannst du nicht ändern, nur ihre „erinnerung“; sag das.\n' +
   '- Ist etwas mehrdeutig und wäre das Falsche ärgerlich (zwei passende Aufgaben), frag kurz nach. Sonst nimm das ' +
   'Naheliegende und nenne deine Annahme.\n';
 
@@ -210,6 +213,10 @@ const S_AUFGABEN = reihe(
   },
   ['titel'],
 );
+const F_ERINNERUNG = {
+  type: 'integer',
+  description: 'Wann erinnert wird, in Minuten vor dem Beginn (60 = eine Stunde, 1440 = ein Tag vorher), −1 = gar nicht. Nur wenn der Nutzer etwas dazu sagt — sonst gilt seine Vorgabe.',
+};
 const S_TERMINE = reihe(
   {
     titel: wort('Kurz, ohne Datum und Uhrzeit.'),
@@ -220,6 +227,7 @@ const S_TERMINE = reihe(
     ort: wort('Nur ein genannter Ort (Adresse, Lokal, Raum, „Zoom“, „bei Oma“) — nie raten.'),
     notiz: wort('Zusatz zum Termin.'),
     personen: worte('Namen derer, die dabei sind.'),
+    erinnerung: F_ERINNERUNG,
   },
   ['titel', 'datum'],
 );
@@ -302,6 +310,7 @@ const S_TERMIN_AENDERUNGEN = reihe(
     notiz_neu: wort('Ersetzt die Notiz des Termins ganz.'),
     personen: worte('Namen, die dazukommen.'),
     personen_weg: worte('Namen, die nicht mehr dabei sind.'),
+    erinnerung: F_ERINNERUNG,
     entfernen: weg(['ort', 'notiz']),
   },
   ['handle'],
@@ -455,6 +464,8 @@ export type AssistantAction = {
     /** Wer dabei ist — als NAMEN. Werden beim Übernehmen auf vorhandene
      *  Personen aufgelöst oder angelegt. Mehrere sind normal. */
     personen?: string[];
+    /** Minuten vor dem Beginn, −1 = keine; fehlt sie, gilt die Vorgabe. */
+    erinnerung?: number;
     /** Woran eine Aufgabe derselben Karte ihn erkennt — hält auch, wenn man
      *  den Titel noch ändert oder eine andere Zeile abwählt. */
     marke?: string;
@@ -760,6 +771,10 @@ const leseWiederholung = (v: unknown): Rrule | undefined => (isRrule(v) ? v : un
 
 const ja = (v: unknown): true | undefined => (v === true ? true : undefined);
 const jaNein = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+const leseMinuten = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.max(-1, Math.round(n)) : undefined;
+};
 const mitInhalt = <T,>(l: T[]): T[] | undefined => (l.length > 0 ? l : undefined);
 /** Text mit seinen Zeilenumbrüchen und Einrückungen, nur ohne Leeres drumherum. */
 const absatz = (v: unknown): string | undefined => (typeof v === 'string' && v.trim().length > 0 ? v.replace(/^\s*\n|\s+$/g, '') : undefined);
@@ -814,6 +829,7 @@ function leseTerminAenderung(x: Record<string, unknown>): TerminAenderung[] {
     notiz_neu: absatz(x.notiz_neu) ?? (x.notiz_neu === null || inhalte(x.entfernen).includes('notiz') ? null : undefined),
     personen: parsePersonen(x.personen),
     personen_weg: parsePersonen(x.personen_weg),
+    erinnerung: leseMinuten(x.erinnerung),
     absagen: ja(x.absagen),
   };
   return aendertEtwas(c) ? [c] : [];
@@ -961,6 +977,7 @@ export function leseVorschlag(wert: unknown): AssistantAction | null {
         ort: inhalt(x.ort),
         notiz: inhalt(x.notiz),
         personen: parsePersonen(x.personen),
+        erinnerung: leseMinuten(x.erinnerung),
         marke: inhalt(x.marke),
       };
     }),
@@ -1075,7 +1092,7 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
   for (const c of a.terminAenderungen) {
     const t = findeTerminKuerzel(c.handle, termine);
     if (!t) unbekannt(c.handle, 'den Termin mit termine_suchen');
-    else if (t.nurLesen) maengel.push(`„${t.title}“ liegt in einem Kalender, der sich nur lesen lässt. Lass die Änderung weg und sag es dem Nutzer.`);
+    else if (t.nurLesen && !nurErinnerung(c)) maengel.push(`„${t.title}“ liegt in einem Kalender, der sich nur lesen lässt; nur die Erinnerung ginge. Lass die Änderung weg und sag es dem Nutzer.`);
   }
   for (const c of a.notizAenderungen) {
     const n = findeNotizKuerzel(c.handle, wissen.notes ?? []);
@@ -1175,7 +1192,7 @@ export function mitBezug(a: AssistantAction, wissen: Bekannt): AssistantAction |
     aenderungen: a.aenderungen.filter((c) => resolveTaskHandle(c.handle, wissen.tasks)).map((c) => ({ ...c, ...terminBezug(c.termin) })).filter(aendertEtwas),
     terminAenderungen: a.terminAenderungen.flatMap((c) => {
       const t = findeTerminKuerzel(c.handle, wissen.termine ?? []);
-      return t && !t.nurLesen ? [{ ...c, bezug: bezugZum(t) }] : [];
+      return t && (!t.nurLesen || nurErinnerung(c)) ? [{ ...c, bezug: bezugZum(t) }] : [];
     }),
     notizAenderungen: a.notizAenderungen.flatMap((c) => {
       const n = findeNotizKuerzel(c.handle, wissen.notes ?? []);
@@ -1591,7 +1608,7 @@ const trifft = (heuhaufen: (string | null | undefined)[], suche: string): boolea
 };
 
 /** Ohne `key` (kein echter Kalendereintrag) gibt es kein Kürzel und nichts zu ändern. */
-export type TerminZeile = Pick<DeviceEvent, 'title' | 'start' | 'end' | 'allDay' | 'location'> & Partial<Pick<SichtTermin, 'key' | 'id' | 'recurring' | 'nurLesen' | 'personen'>>;
+export type TerminZeile = Pick<DeviceEvent, 'title' | 'start' | 'end' | 'allDay' | 'location'> & Partial<Pick<SichtTermin, 'key' | 'id' | 'recurring' | 'nurLesen' | 'personen' | 'erinnerung'>>;
 
 /** Eine Zeile je Termin — im Überblick und in der Suche dieselbe. */
 function terminZeile(e: TerminZeile, mitJahr = false): string {
@@ -1611,6 +1628,7 @@ function terminZeile(e: TerminZeile, mitJahr = false): string {
     e.personen?.length ? `mit ${e.personen.join(', ')}` : '',
     e.recurring ? 'Serie' : '',
     e.nurLesen ? 'nur lesbar' : '',
+    e.erinnerung ? `Erinnerung: ${e.erinnerung}` : '',
   ].filter(Boolean);
   return `- ${e.key ? `[${terminKuerzel(e.key)}] ` : ''}${wann}: ${e.title}${zusatz.length ? ` (${zusatz.join(' · ')})` : ''}`;
 }
@@ -1763,14 +1781,15 @@ export function ortZusatz(t: { ort?: string }): string {
  * das ist Kontext des Bildschirms, nicht des Termins.
  */
 export function terminUnter(
-  t: { datum: string; enddatum?: string; start?: string; ende?: string; ort?: string; personen?: string[] },
+  t: { datum: string; enddatum?: string; start?: string; ende?: string; ort?: string; personen?: string[]; erinnerung?: number },
   fmt: (d: string) => string,
 ): string {
   const zeit = t.start ? `${t.start}${t.ende ? `–${t.ende}` : ''}` : 'ganztägig';
   // Die Personen müssen VOR dem Übernehmen dastehen: sie werden womöglich
   // angelegt, und angelegt wird in dieser App nichts unsichtbar.
   const mit = (t.personen ?? []).length > 0 ? ` · mit ${(t.personen ?? []).join(', ')}` : '';
-  return `${terminDatum(t, fmt)} · ${zeit}${ortZusatz(t)}${mit}`;
+  const erinnerung = t.erinnerung === undefined ? '' : ` · ${erinnerungText(t.erinnerung, !t.start)}`;
+  return `${terminDatum(t, fmt)} · ${zeit}${ortZusatz(t)}${mit}${erinnerung}`;
 }
 
 // ——— Fragen ———

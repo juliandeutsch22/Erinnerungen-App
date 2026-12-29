@@ -22,6 +22,8 @@ export type Vorkommen = Zeit & {
   /** Stoa versteht nicht alles darin. Zeigen ja, zurückschreiben nein: das nähme dem
    *  iPhone weg, was hier niemand lesen konnte. */
   unklar?: boolean;
+  /** Trägt einen eigenen Hinweis: das iPhone klingelt von selbst. */
+  wecker?: boolean;
 };
 export type Felder = { title?: string; notes?: string | null; location?: string | null; zeit?: Zeit };
 /** Was hier geändert wurde. Als Schritt gemerkt, nicht als fertige Datei: hat das
@@ -165,6 +167,10 @@ function verborgen(v: ICAL.Component, ich: string): boolean {
   });
 }
 
+/** Apple schreibt „kein Hinweis“ als Wecker mit ACTION:NONE hinein. */
+const hatWecker = (v: ICAL.Component): boolean =>
+  v.getAllSubcomponents('valarm').some((a) => String(a.getFirstPropertyValue('action') ?? '').toUpperCase() !== 'NONE');
+
 function alsVorkommen(v: ICAL.Component, start: ICAL.Time, ende: ICAL.Time, rid: number | null): Vorkommen {
   const von = datum(start);
   const bis = datum(ende);
@@ -178,6 +184,7 @@ function alsVorkommen(v: ICAL.Component, start: ICAL.Time, ende: ICAL.Time, rid:
     end: bis > von || !start.isDate ? bis : new Date(von.getFullYear(), von.getMonth(), von.getDate() + 1),
     rid,
     gaeste: v.hasProperty('attendee'),
+    ...(hatWecker(v) ? { wecker: true } : {}),
   };
 }
 

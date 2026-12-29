@@ -6,7 +6,8 @@ import { useMemo } from 'react';
 
 import type { PersonLast } from '@/lib/personen';
 import { findePerson, personNachtrag } from '@/lib/personen';
-import { isOpen, isWaiting } from '@/lib/taskLogic';
+import { isExpired, isOpen, isWaiting } from '@/lib/taskLogic';
+import { useToday } from '@/lib/useToday';
 
 import { eventPeopleKey } from './eventPersonQueries';
 import { getChatRepository, getEventPersonRepository, getNoteRepository, getPersonRepository, getTaskRepository } from './index';
@@ -123,6 +124,7 @@ export function useDeletePerson() {
  */
 export function usePersonenLast(): Map<string, PersonLast> {
   const { data: tasks } = useTasks();
+  const today = useToday();
   return useMemo(() => {
     const map = new Map<string, PersonLast>();
     const hol = (id: string) => {
@@ -131,11 +133,11 @@ export function usePersonenLast(): Map<string, PersonLast> {
       return vorhanden;
     };
     for (const t of tasks ?? []) {
-      if (!t.personId || !isOpen(t)) continue;
+      if (!t.personId || !isOpen(t) || isExpired(t, today)) continue;
       const l = hol(t.personId);
       if (isWaiting(t)) l.wartend += 1;
       else l.offen += 1;
     }
     return map;
-  }, [tasks]);
+  }, [tasks, today]);
 }

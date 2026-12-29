@@ -19,7 +19,7 @@ import { notizZuAnhang } from '@/lib/ordnerLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { MAX_CONTENT_WIDTH, useBreit, useInhaltsbreite } from '@/theme/layout';
 import { R, Spacing } from '@/theme/theme.tokens';
-import { terminWeg } from '@/lib/verlassen';
+import { terminWeg } from '@/lib/terminWeg';
 import { zurueck } from '@/lib/zurueck';
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];

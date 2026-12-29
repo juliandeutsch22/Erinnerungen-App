@@ -16,7 +16,7 @@ import { useLists, useTasks } from '@/data/queries';
 import { hapticSelect } from '@/lib/haptics';
 import { noteTitle } from '@/lib/noteLogic';
 import { rememberUndo } from '@/lib/undo';
-import { terminWeg } from '@/lib/verlassen';
+import { terminWeg } from '@/lib/terminWeg';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
 import { useListenTon } from '@/theme/useListenTon';

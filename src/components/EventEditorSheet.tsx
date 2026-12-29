@@ -11,6 +11,7 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { Chip } from '@/components/Chip';
 import { GlassButton } from '@/components/GlassButton';
+import { ErinnerungsZeile } from '@/components/ErinnerungsZeile';
 import { EventPersonen } from '@/components/EventPersonen';
 import { LinkedNotes } from '@/components/LinkedNotes';
 import { MiniCalendar } from '@/components/MiniCalendar';
@@ -37,6 +38,7 @@ import { useEntwurf } from '@/lib/verlassen';
 import { addDays, formatDueDate, parseDateStr, toDateStr } from '@/lib/dates';
 import type { DeviceCalendar, DeviceEvent } from '@/lib/deviceCalendar';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { passtZu, type Vorlauf, vorgabeFuer, zeitpunkt } from '@/lib/terminErinnerung';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
@@ -53,6 +55,9 @@ function timeToDate(day: string, time: string): Date {
   d.setHours(h, m, 0, 0);
   return d;
 }
+
+/** Beginn, wie er gesichert würde. */
+const beginnVon = (tag: string, zeit: string, ganztags: boolean) => timeToDate(tag, ganztags ? '00:00' : VALID_TIME.test(zeit) ? zeit : '09:00');
 
 const VALID_TIME = /^\d{2}:\d{2}$/;
 type WhenRow = 'start' | 'end';
@@ -78,6 +83,7 @@ export function EventEditorSheet({
   const colors = useColors();
   const ton = useListenTon();
   const today = useToday();
+  const [jetzt] = useState(() => Date.now());
   const createEvent = useCreateEvent();
   const updateEvent = useUpdateEvent();
   const deleteEvent = useDeleteEvent();
@@ -114,7 +120,7 @@ export function EventEditorSheet({
   const [aufgabe, setAufgabe] = useState('');
   const createTask = useCreateTask();
   const router = useRouter();
-  const [section, setSection] = useState<'calendar' | WhenRow | null>(isEdit ? null : 'start');
+  const [section, setSection] = useState<'calendar' | 'erinnerung' | WhenRow | null>(isEdit ? null : 'start');
 
   const currentCalendar = calendars.find((c) => c.id === calendarId);
   // Feiertage, abonnierte Kalender: iOS lässt dort nichts ändern.
@@ -123,7 +129,27 @@ export function EventEditorSheet({
   const canSave = title.trim().length > 0 && calendarId.length > 0 && !nurLesen;
   const multiDay = endDay !== startDay;
 
-  const toggleSection = (s: 'calendar' | WhenRow) => {
+  // `undefined` = es gilt die Vorgabe, auch wenn sie sich später ändert.
+  const meldewahl = useSettings();
+  const [erinnerung, setErinnerung] = useState<Vorlauf | undefined>(() => (event ? meldewahl.terminErinnerungen[event.id] : undefined));
+  const erinnerbar = { id: event?.id ?? '', calendarId, allDay, klingeltSelbst: event?.klingeltSelbst };
+  const vorgabe = vorgabeFuer(erinnerbar, meldewahl);
+  const eigene = erinnerung !== undefined && passtZu(erinnerung, allDay) ? erinnerung : undefined;
+  const gilt = eigene === undefined ? vorgabe : eigene;
+  const waehleErinnerung = (v: Vorlauf) => {
+    const neu = v === vorgabe ? undefined : v;
+    setErinnerung(neu);
+    // Wo es nichts zu sichern gibt, gilt der Tipp sofort.
+    if (nurLesen) meldewahl.setTerminErinnerung(event.id, neu);
+  };
+  const klingeltUm = zeitpunkt({ allDay, start: beginnVon(startDay, startTime, allDay) }, gilt);
+  const erinnerungHinweis = [
+    klingeltUm && klingeltUm.getTime() <= jetzt && (allDay ? endDay >= today : beginnVon(startDay, startTime, false).getTime() > jetzt) ? 'Dieser Zeitpunkt ist schon vorbei — Stoa meldet sich hier nicht mehr.' : null,
+    event?.klingeltSelbst ? 'Im iPhone-Kalender hat dieser Termin schon einen Hinweis. Wählst du hier etwas, meldet sich Stoa zusätzlich.' : null,
+    event?.recurring ? 'Gilt für jedes Mal dieser Serie.' : null,
+  ].filter(Boolean).join(' ');
+
+  const toggleSection = (s: 'calendar' | 'erinnerung' | WhenRow) => {
     hapticSelect();
     setSection((cur) => (cur === s ? null : s));
   };
@@ -135,7 +161,7 @@ export function EventEditorSheet({
     ? formatDueDate(endDay, today)
     : `${formatDueDate(endDay, today)}, ${endTime}`;
 
-  const entwurf = useEntwurf([title.trim(), ort.trim(), notes.trim(), spanne, allDay, neuePersonen, aufgabe.trim()]);
+  const entwurf = useEntwurf([title.trim(), ort.trim(), notes.trim(), spanne, allDay, neuePersonen, aufgabe.trim(), nurLesen ? null : (eigene === undefined ? 'vorgabe' : eigene)]);
 
   const sichern = () => {
     if (!canSave) return;
@@ -163,7 +189,10 @@ export function EventEditorSheet({
       start,
       end,
     };
-    if (isEdit) updateEvent.mutate({ event, draft });
+    if (isEdit) {
+      meldewahl.setTerminErinnerung(event.id, eigene);
+      updateEvent.mutate({ event, draft });
+    }
     else {
       hapticSuccess();
       // Die gewählten Personen gehen MIT in die Mutation. Bis v1.78.1 hingen
@@ -171,7 +200,7 @@ export function EventEditorSheet({
       // nicht mehr, sobald sich dieses Sheet geschlossen hat, was direkt
       // darunter passiert. Die Auswahl war damit still verloren. Siehe
       // `useCreateEvent`.
-      createEvent.mutate({ calendarId, draft, personIds: neuePersonen });
+      createEvent.mutate({ calendarId, draft, personIds: neuePersonen, erinnerung: eigene });
     }
     if (isEdit && aufgabe.trim()) createTask.mutate({ listId: DEFAULT_LIST_ID, title: aufgabe.trim(), eventId: event.id, dueDate: startDay });
     onSaved?.();
@@ -373,6 +402,8 @@ export function EventEditorSheet({
           today={today}
           minDay={startDay}
         />
+        <RowDivider />
+        <ErinnerungsZeile wert={gilt} ganztags={allDay} onWahl={waehleErinnerung} offen={section === 'erinnerung'} onOeffnen={() => toggleSection('erinnerung')} hinweis={erinnerungHinweis} statt={event?.klingeltSelbst ? 'Vom iPhone' : undefined} />
       </Group>
 
       {multiDay && (

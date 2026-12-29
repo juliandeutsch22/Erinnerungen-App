@@ -7,6 +7,7 @@ import { addDays, parseDateStr, toDateStr } from '@/lib/dates';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { checklistItems, noteTitle, toggleChecklistItem } from '@/lib/noteLogic';
 import { ausMarkdown, klartext, tagErsetzen, tagsDazu, umgeschrieben } from '@/lib/notizForm';
+import { erinnerungText } from '@/lib/terminErinnerung';
 import { endeAb } from '@/lib/terminZeit';
 
 // ——— Formen ———
@@ -42,8 +43,14 @@ export type TerminAenderung = {
   notiz_neu?: string | null;
   personen?: string[];
   personen_weg?: string[];
+  /** Minuten vor dem Beginn, −1 = keine. Gilt bei einer Serie für jedes Mal. */
+  erinnerung?: number;
   absagen?: true;
 };
+
+/** Die Erinnerung gehört Stoa — sie geht auch, wo sich der Termin nur lesen lässt. */
+export const nurErinnerung = (c: TerminAenderung): boolean =>
+  c.erinnerung !== undefined && Object.entries(c).every(([k, v]) => v === undefined || ['handle', 'bezug', 'erinnerung'].includes(k));
 
 export type NotizAenderung = {
   handle: string;
@@ -100,6 +107,8 @@ export type SichtTermin = Pick<DeviceEvent, 'key' | 'id' | 'title' | 'notes' | '
   /** Abonnierte und geteilte Kalender lassen sich nur lesen. */
   nurLesen?: boolean;
   personen?: string[];
+  /** Wann er sich meldet, als Text. */
+  erinnerung?: string;
 };
 
 // ——— Kürzel ———
@@ -257,8 +266,9 @@ export function describeTerminAenderung(c: TerminAenderung, fmt: (d: string) => 
     if (c.personen) teile.push(`mit ${c.personen.join(', ')}`);
     if (c.personen_weg) teile.push(`ohne ${c.personen_weg.join(', ')}`);
     teile.push(...notizZeile(c));
+    if (c.erinnerung !== undefined) teile.push(erinnerungText(c.erinnerung, alt ? terminEntwurf(alt, c).allDay : false));
   }
-  if (b?.serie) teile.push('nur dieses eine Mal');
+  if (b?.serie && !nurErinnerung(c)) teile.push('nur dieses eine Mal');
   return teile.join(' · ');
 }
 

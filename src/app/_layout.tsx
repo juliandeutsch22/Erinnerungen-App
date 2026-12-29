@@ -43,6 +43,12 @@ import { Schrift } from '@/theme/schrift';
 import { darkColors, lightColors, R } from '@/theme/theme.tokens';
 import { ThemeProvider, useColors, useScheme } from '@/theme/ThemeProvider';
 
+/** Was davon abhängt, wann sich etwas meldet: ändert es sich, gilt der Plan neu. */
+const MELDEWAHL = [
+  'terminVorgabe', 'terminVorgabeGanztags', 'terminStill', 'terminErinnerungen', 'icloudAus',
+  'summaryEnabled', 'summaryTime', 'journalReminderEnabled', 'journalReminderTime',
+] as const;
+
 function RootStack() {
   const colors = useColors();
   const scheme = useScheme();
@@ -55,13 +61,19 @@ function RootStack() {
   const qc = useQueryClient();
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void qc.invalidateQueries();
+      if (s !== 'active') return;
+      void qc.invalidateQueries();
+      // In der Kalender-App kann sich ein Termin verschoben haben.
+      requestReschedule();
     });
     return () => sub.remove();
   }, [qc]);
 
   // Web: ein anderer Tab oder ein anderes Gerät hat etwas gespeichert.
-  useFremdeAenderung(() => void qc.invalidateQueries());
+  useFremdeAenderung(() => {
+    void qc.invalidateQueries();
+    requestReschedule();
+  });
   useEffect(() => einstellungenAbgleichen(), []);
 
   // Erinnerungs-Engine: bei App-Start + nach jeder Datenänderung wird das
@@ -104,7 +116,14 @@ function RootStack() {
       await runOrphanDocumentSweep();
     })();
     setOnTasksChanged(requestReschedule);
-    return () => setOnTasksChanged(null);
+    // Auch was ein anderes Gerät umgestellt hat, kommt hier an.
+    const ende = useSettings.subscribe((s, vorher) => {
+      if (MELDEWAHL.some((k) => s[k] !== vorher[k])) requestReschedule();
+    });
+    return () => {
+      ende();
+      setOnTasksChanged(null);
+    };
   }, [hydrated]);
 
   // Erst nachtragen, was beim letzten Schließen offen blieb — sonst läse ein

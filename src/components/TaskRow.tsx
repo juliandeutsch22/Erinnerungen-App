@@ -18,7 +18,7 @@ import type { List, Task } from '@/data/types';
 import { formatDueDate } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { subtaskProgress } from '@/lib/taskFilters';
-import { isOverdue, isWaiting, waitingLabel } from '@/lib/taskLogic';
+import { isExpired, isOverdue, isWaiting, waitingLabel } from '@/lib/taskLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
 
@@ -109,6 +109,8 @@ export const TaskRow = memo(function TaskRow({
       tone: done ? 'text3' : overdue ? 'danger' : task.dueDate === today ? 'teal' : 'text3',
     });
   }
+  // Offen und doch nicht dran: ohne den Satz sähe sie vergessen aus.
+  if (isExpired(task, today)) metaParts.push({ text: `Galt bis ${formatDueDate(task.expiresOn!, today).replace('Gestern', 'gestern')}`, tone: 'text3' });
   if (list) metaParts.push({ text: list.name, tone: 'text3' });
   // Wartend: „Wartet auf …" steht VORN. Das Datum bleibt stehen, verliert aber
   // von selbst seine Farbe — `isOverdue` gibt für Wartendes false zurück, also

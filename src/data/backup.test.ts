@@ -46,7 +46,7 @@ function task(overrides: Partial<Task>): Task {
   };
 }
 
-const noPhotos = { savedFilters: [] as SavedFilter[], dayIntentions: {}, assistantMemory: '' };
+const noPhotos = { savedFilters: [] as SavedFilter[], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '' };
 
 describe('Backup', () => {
   beforeEach(() => {
@@ -170,7 +170,7 @@ describe('Backup', () => {
     const bytes: Record<string, string> = { 'file:///old/a.png': 'AAAA', 'file:///old/b.jpg': 'BBBB' };
     const written: { ext: string; data: string }[] = [];
     const json = await exportToJsonString(
-      { savedFilters: [filter], dayIntentions: {}, assistantMemory: '', readPhotoBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
+      { savedFilters: [filter], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '', readPhotoBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
       new Date('2026-07-03T12:00:00.000Z'),
     );
 
@@ -212,7 +212,7 @@ describe('Backup', () => {
     // Fake-IO: das große Dokument liefert null (Limit) → nur Verknüpfung im Export.
     const bytes: Record<string, string | null> = { 'file:///old/t.pdf': 'PDFDATA', 'file:///old/big.zip': null };
     const json = await exportToJsonString(
-      { savedFilters: [], dayIntentions: {}, assistantMemory: '', readDocumentBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
+      { savedFilters: [], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '', readDocumentBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
       new Date('2026-07-03T12:00:00.000Z'),
     );
 
@@ -242,7 +242,7 @@ describe('Backup', () => {
     await getPhotoRepository().restore([
       { id: 'p1', eventId: 'ev-9', uri: 'file:///old/a.png', addedAt: '2026-07-02T10:00:00.000Z' },
     ]);
-    const json = await exportToJsonString({ savedFilters: [], dayIntentions: {}, assistantMemory: '', readPhotoBase64: async () => 'AAAA' });
+    const json = await exportToJsonString({ savedFilters: [], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '', readPhotoBase64: async () => 'AAAA' });
 
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     const result = await importBackup(json); // keine Senken
@@ -494,7 +494,7 @@ describe('Papierkorb im Backup', () => {
   it('Roundtrip: die Tages-Sätze des Bogens werden gesichert und zurückgespielt', async () => {
     const json = await exportToJsonString({
       savedFilters: [],
-      dayIntentions: { '2026-07-27': { text: 'Ruhig bleiben', done: true }, '2026-07-26': { text: 'Zuhören', done: false } },
+      dayIntentions: { '2026-07-27': { text: 'Ruhig bleiben', done: true }, '2026-07-26': { text: 'Zuhören', done: false } }, terminErinnerungen: {},
       assistantMemory: '',
     });
     expect(JSON.parse(json).dayIntentions['2026-07-27'].text).toBe('Ruhig bleiben');
@@ -505,6 +505,16 @@ describe('Papierkorb im Backup', () => {
       '2026-07-26': { text: 'Zuhören', done: false },
       '2026-07-27': { text: 'Ruhig bleiben', done: true },
     });
+  });
+
+  it('eigene Erinnerungen an Terminen kommen wieder, Unsinn nicht', async () => {
+    const json = await exportToJsonString({ savedFilters: [], dayIntentions: {}, assistantMemory: '', terminErinnerungen: { a: 60, b: null, c: '1@18:00' } });
+    let da: unknown = null;
+    const lesen = (j: string) => importBackup(j, { setTerminErinnerungen: (v) => { da = v; } });
+    await lesen(json);
+    expect(da).toEqual({ a: 60, b: null, c: '1@18:00' });
+    await lesen(JSON.stringify({ ...JSON.parse(json), terminErinnerungen: { a: 'bald', b: 5, c: -3 } }));
+    expect(da).toEqual({ b: 5 });
   });
 
   it('Backups ohne Tages-Sätze (vor v1.33.0) liefern ein leeres Objekt, keinen Fehler', async () => {
@@ -519,7 +529,7 @@ describe('Papierkorb im Backup', () => {
   it('Roundtrip: der Merkzettel des Assistenten wird gesichert', async () => {
     const json = await exportToJsonString({
       savedFilters: [],
-      dayIntentions: {},
+      dayIntentions: {}, terminErinnerungen: {},
       assistantMemory: 'Besorgungen kommen in die Liste Erledigungen.',
     });
     let restored: string | null = null;
@@ -558,7 +568,7 @@ describe('summarizeBundle / describeSummary — ehrlicher Bericht', () => {
     await getDocumentRepository().add({ id: 'd1', eventId: 'e1', name: 'Vertrag.pdf', uri: 'file:///x.pdf', addedAt: '2026-07-01T08:00:00.000Z' });
     const json = await exportToJsonString({
       savedFilters: [],
-      dayIntentions: {},
+      dayIntentions: {}, terminErinnerungen: {},
       assistantMemory: '',
       // Reader vorhanden, liefert aber null → „zu groß/nicht lesbar".
       readDocumentBase64: async () => null,

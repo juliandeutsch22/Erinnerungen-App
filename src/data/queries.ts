@@ -22,6 +22,8 @@ let onTasksChanged: (() => void) | null = null;
 export function setOnTasksChanged(fn: (() => void) | null) {
   onTasksChanged = fn;
 }
+/** Auch Termine klingeln: calendarQueries.ts meldet ihre Änderungen hier. */
+export const neuPlanen = (): void => onTasksChanged?.();
 
 // Die Standard-Hooks liefern nur AKTIVE Einträge — der Papierkorb hat eigene
 // Hooks. So bleibt jeder bestehende Konsument (Heute, Suche, Assistent, …)

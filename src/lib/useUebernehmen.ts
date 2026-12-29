@@ -17,6 +17,7 @@ import type { AssistantAction } from '@/lib/assistant';
 import { terminZumBezug, updateDeviceEvent } from '@/lib/deviceCalendar';
 import { useUndo } from '@/lib/undo';
 import { useToday } from '@/lib/useToday';
+import { useSettings } from '@/theme/settings.store';
 
 /** Woran Neues gehängt wird — der Ort, an dem man steht, ist der Kontext. */
 export type Herkunft = {
@@ -130,6 +131,11 @@ export function useUebernehmen() {
         },
         dabei: async (eventId) => (await getEventPersonRepository().getAll()).filter((l) => l.eventId === eventId).map((l) => l.personId),
         unlinkEventPerson: (eventId, personId) => linkEventPerson.mutateAsync({ eventId, personId, dran: true }),
+        erinnern: (eventId, wert) => {
+          const { terminErinnerungen, setTerminErinnerung } = useSettings.getState();
+          setTerminErinnerung(eventId, wert);
+          return terminErinnerungen[eventId];
+        },
         getNote: async (id) => (await getNoteRepository().getAll()).find((n) => n.id === id) ?? null,
         updateNote: (id, patch) => updateNote.mutateAsync({ id, patch }),
         updateList: (id, patch) => updateList.mutateAsync({ id, patch }),

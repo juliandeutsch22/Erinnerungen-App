@@ -211,3 +211,9 @@ describe('Vorrücken', () => {
     expect(lesen(datei(ZEITEN[0], 'FREQ=DAILY')).bis(new Date('2027-02-01'), new Date('2027-01-01')).length).toBeLessThan(400);
   });
 });
+
+it('ein eigener Hinweis ist zu sehen — „kein Hinweis“ von Apple zählt nicht', () => {
+  expect(alle(EINZELN)[0].wecker).toBe(true);
+  expect(alle(EINZELN.replace('ACTION:DISPLAY', 'ACTION:NONE'))[0].wecker).toBeUndefined();
+  expect(alle(SERIE)[0].wecker).toBeUndefined();
+});

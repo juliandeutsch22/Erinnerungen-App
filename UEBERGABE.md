@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.96.0 (Build 141)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.97.0 (Build 142)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2588,6 +2588,34 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · **Langes Drücken** öffnete ein Fenster, und das Loslassen schloss es gleich wieder:
       der Browser wertet es als Tipp auf das, was jetzt unter dem Finger liegt.
       `PressableScale.web.tsx` verschluckt diesen einen Klick (`schluckeLoslassen`).
+
+102. **Termine erinnern, Personen haben einen Verlauf** (v1.97.0). Wunsch des Nutzers vom
+    29.12.2026: Termine sollen sich melden (einstellbar, Standard 30 Minuten vorher), und
+    Vergangenes soll bei Personen ein eigenes Fach haben.
+    - **Logik in `lib/terminErinnerung.ts`**, rein und getestet. Die Vorgaben stehen in den
+      Einstellungen (mit Uhrzeit: Minuten, ganztägig: `Tage@HH:MM`, stille Kalender), die
+      Ausnahme je Termin in `terminErinnerungen[id]`. Der Termin selbst wird nie angefasst,
+      deshalb geht es auch bei nur lesbaren.
+    - Die Ausnahmen reisen als eigene Felder (`erinnerung:<id>`) mit dem Konto, stehen im
+      Backup, wandern in `davAbgleich.umhaengen` mit und kommen bei „Rückgängig“ wieder.
+    - **Kein Doppeln:** trägt ein iCloud-Termin schon einen Hinweis (VALARM), schweigt Stoa, bis
+      man am Termin etwas wählt. Google-Termine klingeln immer, ihre Hinweise kommen hier
+      nicht an. Dieselbe Einladung in zwei Kalendern meldet sich einmal.
+    - **Der Plan** (`pushPlan.ts`) enthält jetzt Termine und stößt den Abgleich selbst an
+      (`beiNeuemPlan`): ein Termin aus einem fremden Kalender ändert am Konto nichts. Gleicht er
+      dem zuletzt gesendeten, geht er fünf Minuten lang nicht noch einmal hinaus.
+    - **iPhone-App:** Aufgaben und Termine teilen sich das Fenster von 50 Mitteilungen,
+      was zuerst kommt, zählt. Seit diesem Build noch nicht am Gerät geprüft.
+    - **Assistent:** `erinnerung` in Minuten an neuen und bestehenden Terminen (−1 = keine).
+    - **Grenze:** Den Plan baut die App. Was am iPhone oder bei Google neu entsteht, kennt Stoa
+      erst nach dem nächsten Öffnen; im Hintergrund an fremde Kalender zu gehen, bräuchte je
+      Nutzer einen laufenden Dienst mit dessen Zugang.
+    - **Person:** `Segment` „Anstehend | Vergangen“ (`lib/vergangenes.ts`). Von einer Serie
+      steht das nächste bzw. letzte Mal da, Termine reichen drei Jahre zurück (das iPhone
+      gibt höchstens vier Jahre auf einmal her). Offenes, dessen Anlass vorbei ist, steht
+      unter „Vergangen“ mit „Galt bis …“.
+    - **Nebenbei behoben:** Eine ältere App-Fassung löschte beim Abgleich Einstellungen, die sie
+      nicht kannte (`einstellungenKonto.kenne`). Das gilt ab dieser Fassung.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

@@ -18,7 +18,7 @@ import { beiVermerk, kontoVergessen, setzeKonto } from '@/data/web/idb';
 import { auth, beiNeuemStand, server, sitzungDa } from '@/data/web/server.web';
 import { ServerFehler } from '@/data/web/serverTyp';
 import { einstellungenVerbinden } from '@/lib/einstellungenKonto';
-import { planSenden } from '@/lib/pushPlan';
+import { beiNeuemPlan, planSenden } from '@/lib/pushPlan';
 import { pushAbmelden, pushEinrichten } from '@/lib/push';
 import { melde } from '@/lib/undo';
 
@@ -112,6 +112,7 @@ function abgleichStarten(id: string): void {
   if (aktiv) return;
   aktiv = true;
   beiVermerk(() => gleichAb(RUHE_MS));
+  beiNeuemPlan(() => gleichAb(RUHE_MS));
   const wach = () => {
     if (document.visibilityState === 'visible') gleichAb();
   };

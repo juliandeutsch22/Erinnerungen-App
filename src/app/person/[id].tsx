@@ -13,11 +13,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { GlassButton } from '@/components/GlassButton';
 import { GlassPanel } from '@/components/GlassPanel';
 import { LinkedChats } from '@/components/LinkedChats';
 import { LinkedNotes } from '@/components/LinkedNotes';
+import { Nachschub } from '@/components/Nachschub';
 import { NichtGefunden, useFehlt } from '@/components/NichtGefunden';
 import { PersonEditorSheet } from '@/components/PersonEditorSheet';
 import { PressableScale } from '@/components/PressableScale';
@@ -25,29 +25,40 @@ import { RescheduleSheet } from '@/components/RescheduleSheet';
 import { Reveal } from '@/components/Reveal';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
-import { EmptyState } from '@/components/StateView';
+import { Segment } from '@/components/Segment';
+import { EmptyState, LoadingState } from '@/components/StateView';
 import { TaskEditorSheet } from '@/components/TaskEditorSheet';
 import { TaskQuickSheet } from '@/components/TaskQuickSheet';
 import { TaskRow } from '@/components/TaskRow';
 import { Type } from '@/components/Type';
-import { Klapp, Zeile } from '@/components/Zeile';
+import { Zeile } from '@/components/Zeile';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useEventPeople } from '@/data/eventPersonQueries';
 import { usePeople } from '@/data/personQueries';
 import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queries';
 import type { Task } from '@/data/types';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
-import { hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
+import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
-import { isOpen, isWaiting, kuerzeErledigte, recentlyCompleted } from '@/lib/taskLogic';
+import { isExpired, isOpen, isWaiting } from '@/lib/taskLogic';
 import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 import { oeffneMail } from '@/lib/mail';
-import { naechsteVorkommen } from '@/lib/calendarLogic';
-import { terminWeg } from '@/lib/verlassen';
+import { useNachschub } from '@/lib/nachschub';
+import { terminWeg } from '@/lib/terminWeg';
+import { kommendeTermine, nachMonat, vergangenes } from '@/lib/vergangenes';
 import { zurueck } from '@/lib/zurueck';
+
+const FAECHER = [
+  { value: 'anstehend', label: 'Anstehend' },
+  { value: 'vergangen', label: 'Vergangen' },
+] as const;
+/** So viele kommende Termine stehen gleich da. */
+const ZUERST = 5;
+/** Das iPhone gibt Termine nur in Fenstern bis zu vier Jahren her. */
+const ZURUECK_TAGE = 3 * 365;
 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -74,23 +85,27 @@ export default function PersonScreen() {
   const listById = useMemo(() => new Map((lists ?? []).map((l) => [l.id, l])), [lists]);
 
   const meine = useMemo(() => (tasks ?? []).filter((t) => t.personId === id), [tasks, id]);
-  const wartend = useMemo(() => meine.filter((t) => isWaiting(t)), [meine]);
-  const offen = useMemo(() => meine.filter((t) => isOpen(t) && !isWaiting(t)), [meine]);
-  const erledigt = useMemo(() => recentlyCompleted(meine, today), [meine, today]);
-  const [gezeigteErledigte, restErledigte] = useMemo(() => kuerzeErledigte(erledigt), [erledigt]);
-  const [zeigeErledigt, setZeigeErledigt] = useState(false);
+  // Verfallenes ist vorbei, auch ohne Haken.
+  const aktuell = useMemo(() => meine.filter((t) => isOpen(t) && !isExpired(t, today)), [meine, today]);
+  const wartend = useMemo(() => aktuell.filter((t) => isWaiting(t)), [aktuell]);
+  const offen = useMemo(() => aktuell.filter((t) => !isWaiting(t)), [aktuell]);
+  const [fach, setFach] = useState<(typeof FAECHER)[number]['value']>('anstehend');
+  const [alleTermine, setAlleTermine] = useState(false);
   // Termine: die Verknüpfung gehört uns, der Termin dem Gerätekalender.
-  // Ein Monat zurück, ein Jahr voraus: der Zahnarzt in drei Monaten gehört hierher.
+  // Ein Jahr voraus: der Zahnarzt in drei Monaten gehört hierher.
   const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
-  const { data: events } = useDeviceEvents(addDays(today, -30), addDays(today, 365), calGranted);
+  const { data: events } = useDeviceEvents(today, addDays(today, 365), calGranted);
+  // Was war, wird erst geholt, wenn jemand danach fragt.
+  const frueher = useDeviceEvents(addDays(today, -ZURUECK_TAGE), addDays(today, -1), calGranted && fach === 'vergangen');
   const { data: eventLinks } = useEventPeople();
-  const meineTermine = useMemo(() => {
-    const ids = new Set((eventLinks ?? []).filter((l) => l.personId === id).map((l) => l.eventId));
-    return naechsteVorkommen((events ?? []).filter((e) => ids.has(e.id)), today);
-  }, [events, eventLinks, id, today]);
+  const termine = useMemo(() => new Set((eventLinks ?? []).filter((l) => l.personId === id).map((l) => l.eventId)), [eventLinks, id]);
+  const kommend = useMemo(() => kommendeTermine((events ?? []).filter((e) => termine.has(e.id)), today), [events, termine, today]);
+  const verlauf = useMemo(() => vergangenes((frueher.data ?? []).filter((e) => termine.has(e.id)), meine, today), [frueher.data, termine, meine, today]);
+
+  const { zahl: zeige, mehr } = useNachschub(verlauf.length, fach);
 
   const toggle = (task: Task) => (next: boolean) => {
     if (next) complete.mutate(task);
@@ -119,11 +134,31 @@ export default function PersonScreen() {
     />
   );
 
-  const leer =
-    wartend.length === 0 &&
-    offen.length === 0 &&
-    erledigt.length === 0 &&
-    meineTermine.length === 0;
+  const terminZeile = (e: DeviceEvent) => (
+    <PressableScale
+      key={e.key}
+      accessibilityLabel={`Termin „${e.title}" öffnen`}
+      onPress={() => router.push(terminWeg(e.id, toDateStr(e.start)))}
+      pressedScale={0.99}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
+    >
+      {/* So breit wie das Kästchen einer Aufgabe: beide stehen in einer Liste. */}
+      <View style={{ width: 24, alignItems: 'center' }}>
+        <CalendarDays size={18} color={colors.text3} strokeWidth={2} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Type variant="body" numberOfLines={1}>{e.title}</Type>
+        <Type variant="caption" tone="text3" tabular>
+          {formatDueDate(toDateStr(e.start), today)}
+          {e.allDay ? '' : `, ${String(e.start.getHours()).padStart(2, '0')}:${String(e.start.getMinutes()).padStart(2, '0')}`}
+          {e.location ? ` · ${e.location}` : ''}
+        </Type>
+      </View>
+      <ChevronRight size={15} color={colors.text3} strokeWidth={2} />
+    </PressableScale>
+  );
+
+  const leer = meine.length === 0 && termine.size === 0;
 
   return (
     <Screen withTabBar={false} contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.xl }}>
@@ -197,77 +232,69 @@ export default function PersonScreen() {
             />
           ) : (
             <>
-              {wartend.length > 0 && (
-                <Zeile>
-                  <Type variant="eyebrow" tone="teal">Warten auf · {wartend.length}</Type>
-                  <View style={{ marginTop: Spacing.xs }}>{wartend.map(renderRow)}</View>
-                </Zeile>
-              )}
+              <Segment werte={FAECHER} wert={fach} onWahl={setFach} />
+              <View style={{ height: Spacing.md }} />
+              {/* Eigener Abschnitt je Fach: er wechselt als Ganzes, statt dass jede Zeile zugeht. */}
+              {fach === 'anstehend' ? (
+                <Reveal key="anstehend" distance={0}>
+                  {wartend.length > 0 && (
+                    <Zeile>
+                      <Type variant="eyebrow" tone="teal">Warten auf · {wartend.length}</Type>
+                      <View style={{ marginTop: Spacing.xs }}>{wartend.map(renderRow)}</View>
+                    </Zeile>
+                  )}
 
-              {offen.length > 0 && (
-                <Zeile>
-                  {wartend.length > 0 && <Seam marginVertical={Spacing.md} />}
-                  <Type variant="eyebrow" tone="text3">Offen · {offen.length}</Type>
-                  <View style={{ marginTop: Spacing.xs }}>{offen.map(renderRow)}</View>
-                </Zeile>
-              )}
+                  {offen.length > 0 && (
+                    <Zeile>
+                      {wartend.length > 0 && <Seam marginVertical={Spacing.md} />}
+                      <Type variant="eyebrow" tone="text3">Offen · {offen.length}</Type>
+                      <View style={{ marginTop: Spacing.xs }}>{offen.map(renderRow)}</View>
+                    </Zeile>
+                  )}
 
-              {/* Termine stehen zwischen dem, was zu TUN ist, und dem, was man
-                  WEISS — sie sind beides ein bisschen. */}
-              {meineTermine.length > 0 && (
-                <Zeile>
-                  {(wartend.length > 0 || offen.length > 0) && <Seam marginVertical={Spacing.md} />}
-                  <Type variant="eyebrow" tone="text3">Termine · {meineTermine.length}</Type>
-                  <View style={{ marginTop: Spacing.xs }}>
-                    {meineTermine.map((e) => (
-                      <PressableScale
-                        key={e.key}
-                        accessibilityLabel={`Termin „${e.title}" öffnen`}
-                        onPress={() => router.push(terminWeg(e.id, toDateStr(e.start)))}
-                        pressedScale={0.99}
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xs + 2 }}
-                      >
-                        <CalendarDays size={16} color={colors.text3} strokeWidth={2} />
-                        <View style={{ flex: 1 }}>
-                          <Type variant="body" numberOfLines={1}>{e.title}</Type>
-                          <Type variant="caption" tone="text3" tabular>
-                            {formatDueDate(toDateStr(e.start), today)}
-                            {e.allDay ? '' : `, ${String(e.start.getHours()).padStart(2, '0')}:${String(e.start.getMinutes()).padStart(2, '0')}`}
-                            {e.location ? ` · ${e.location}` : ''}
-                          </Type>
-                        </View>
-                        <ChevronRight size={15} color={colors.text3} strokeWidth={2} />
-                      </PressableScale>
-                    ))}
-                  </View>
-                </Zeile>
-              )}
-
-              {/* Eingeklappt — bei einer langen Bekanntschaft ist das der
-                  längste Abschnitt hier, und der uninteressanteste. */}
-              {erledigt.length > 0 && (
-                <Zeile>
-                  <Seam marginVertical={Spacing.md} />
-                  <PressableScale
-                    accessibilityLabel={zeigeErledigt ? 'Erledigte ausblenden' : 'Erledigte anzeigen'}
-                    onPress={() => {
-                      hapticSelect();
-                      setZeigeErledigt((v) => !v);
-                    }}
-                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-                  >
-                    <Type variant="eyebrow" tone="text3">Erledigt · {erledigt.length}</Type>
-                    <DisclosureChevron open={zeigeErledigt} color={colors.text3} />
-                  </PressableScale>
-                  <Klapp offen={zeigeErledigt}><View style={{ marginTop: Spacing.xs }}>
-                      {gezeigteErledigte.map(renderRow)}
-                      {restErledigte > 0 && (
-                        <Type variant="caption" tone="text3" style={{ paddingTop: Spacing.sm }}>
-                          {`… und ${restErledigte} weitere aus den letzten 30 Tagen — über die Suche zu finden`}
-                        </Type>
+                  {/* Termine stehen zwischen dem, was zu TUN ist, und dem, was man
+                      WEISS — sie sind beides ein bisschen. */}
+                  {kommend.length > 0 && (
+                    <Zeile>
+                      {(wartend.length > 0 || offen.length > 0) && <Seam marginVertical={Spacing.md} />}
+                      <Type variant="eyebrow" tone="text3">Termine · {kommend.length}</Type>
+                      <View style={{ marginTop: Spacing.xs }}>
+                        {(alleTermine ? kommend : kommend.slice(0, ZUERST)).map(terminZeile)}
+                      </View>
+                      {!alleTermine && kommend.length > ZUERST && (
+                        <PressableScale
+                          accessibilityLabel={`Alle ${kommend.length} Termine anzeigen`}
+                          onPress={() => {
+                            hapticSelect();
+                            setAlleTermine(true);
+                          }}
+                          style={{ alignSelf: 'flex-start', paddingVertical: Spacing.sm }}
+                        >
+                          <Type variant="label" tone="teal">Alle {kommend.length} anzeigen</Type>
+                        </PressableScale>
                       )}
-                    </View></Klapp>
-                </Zeile>
+                    </Zeile>
+                  )}
+
+                  {wartend.length + offen.length + kommend.length === 0 && <EmptyState body="Gerade steht nichts an." />}
+                </Reveal>
+              ) : frueher.isLoading ? (
+                <LoadingState />
+              ) : verlauf.length === 0 ? (
+                <EmptyState body="Erledigte Aufgaben und vergangene Termine sammeln sich hier." />
+              ) : (
+                <Reveal key="vergangen" distance={0}>
+                  {nachMonat(verlauf.slice(0, zeige), today).map((m, i) => (
+                    <View key={m.key}>
+                      {i > 0 && <Seam marginVertical={Spacing.md} />}
+                      <Type variant="eyebrow" tone="text3">{m.label}</Type>
+                      <View style={{ marginTop: Spacing.xs }}>
+                        {m.eintraege.map((e) => (e.art === 'termin' ? terminZeile(e.termin) : renderRow(e.aufgabe)))}
+                      </View>
+                    </View>
+                  ))}
+                  <Nachschub mehr={mehr} />
+                </Reveal>
               )}
             </>
           )}

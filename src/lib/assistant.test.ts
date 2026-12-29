@@ -9,7 +9,7 @@ import {
   sanitizeChatTitle, SCHRITTE_LIMIT, subtasksFromSchritte, systemPrompt, taskHandle, terminDatum, terminUnter, type ToolData, vorschlagen, zeitangabe,
   kuendigtAn,
 } from './assistant';
-import { notizKuerzel, terminKuerzel } from './aenderungen';
+import { notizKuerzel, nurErinnerung, terminKuerzel } from './aenderungen';
 import { MODEL_CHAIN, setzeFetch, vergissModelle } from './gemini';
 import { google, ruf, text } from './geminiAttrappe';
 
@@ -1169,6 +1169,16 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
     expect(ctx).toContain('mit Anna');
     expect(ctx).toContain('nur lesbar');
     expect(ctx).toContain(`[${N}] „Rezept“`);
+  });
+
+  it('eine Erinnerung geht auch an Terminen, die sich nur lesen lassen — sonst nichts', async () => {
+    const F = terminKuerzel('f1');
+    google({ [A]: [{ teile: [ruf('vorschlagen', { terminAenderungen: [{ handle: F, erinnerung: '60' }], termine: [{ titel: 'Brunch', datum: '2026-08-02', start: '10:00', erinnerung: -1 }] })] }] });
+    const actions = extractActions(await frag(daten())).actions!;
+    expect(actions.terminAenderungen[0].erinnerung).toBe(60);
+    expect(terminUnter(actions.termine[0], (d) => d)).toContain('ohne Erinnerung');
+    expect(nurErinnerung(actions.terminAenderungen[0])).toBe(true);
+    expect(nurErinnerung({ ...actions.terminAenderungen[0], titel: 'Neu' })).toBe(false);
   });
 
   it('die Karte trägt ihr Ziel — auch durch Speichern und Lesen hindurch', async () => {

@@ -13,6 +13,7 @@ import { Platform, Share } from 'react-native';
 
 import { isRrule } from '@/lib/dates';
 import type { FilterRange, SavedFilter } from '@/lib/taskFilters';
+import { istVorlauf, type Vorlauf } from '@/lib/terminErinnerung';
 import { remapListColor } from './colorRebrand';
 import type { EventDocument } from './DocumentRepository';
 import type { EventPerson } from './EventPersonRepository';
@@ -70,6 +71,8 @@ export type BackupBundle = {
   journal: JournalEntry[];
   dayIntentions: BackupDayIntentions;
   assistantMemory: string;
+  /** Eigene Erinnerungszeiten an Terminen (v1.97.0). */
+  terminErinnerungen?: Record<string, Vorlauf>;
   /** Termine, wie die Web-App sie führt (v1.79.0). Vom iPhone als Abschrift
    *  des Gerätekalenders (v1.80.0) — zurück aufs iPhone werden sie nie
    *  geschrieben: der Kalender dort gehört dem System und oft auch anderen. */
@@ -88,6 +91,8 @@ export type BackupStoreSlice = {
   dayIntentions: BackupDayIntentions;
   /** Merkzettel für den Assistenten — vom Nutzer geschrieben, also seine Daten. */
   assistantMemory: string;
+  /** Je Termin gewählt, hängt wie die Personen an seiner Kennung. */
+  terminErinnerungen: Record<string, Vorlauf>;
 };
 
 /** Quellen, die nur zur Laufzeit verfügbar sind (Store, Datei-IO). */
@@ -149,6 +154,7 @@ export async function buildBackup(sources: BackupSources, now: Date = new Date()
     journal,
     dayIntentions: sources.dayIntentions,
     assistantMemory: sources.assistantMemory,
+    terminErinnerungen: sources.terminErinnerungen,
     ...(webEvents ? { webEvents } : {}),
   };
 }
@@ -292,6 +298,9 @@ function parseDayIntentions(raw: unknown): BackupDayIntentions {
   return Object.fromEntries(keys.map((k) => [k, out[k]]));
 }
 
+const parseTerminErinnerungen = (raw: unknown): Record<string, Vorlauf> =>
+  isRecord(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, Vorlauf] => istVorlauf(e[1]))) : {};
+
 /** Termine der Web-App — Einträge ohne lesbare Zeiten fallen weg. */
 export function parseWebEvents(raw: unknown[]): WebTermin[] {
   const out: WebTermin[] = [];
@@ -317,6 +326,7 @@ export type ImportSinks = {
   setSavedFilters?: (filters: SavedFilter[]) => void;
   setDayIntentions?: (intentions: BackupDayIntentions) => void;
   setAssistantMemory?: (memory: string) => void;
+  setTerminErinnerungen?: (wahl: Record<string, Vorlauf>) => void;
   /** Schreibt Base64-Bilddaten als Datei und gibt die neue URI zurück (nativ). */
   writePhotoFromBase64?: (ext: string, base64: string) => Promise<string | null>;
   /** Schreibt Base64-Dokumentdaten als Datei und gibt die neue URI zurück (nativ). */
@@ -631,6 +641,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
   }
   sinks.setSavedFilters?.(filters);
   sinks.setDayIntentions?.(parseDayIntentions(parsed.dayIntentions));
+  sinks.setTerminErinnerungen?.(parseTerminErinnerungen(parsed.terminErinnerungen));
   sinks.setAssistantMemory?.(str(parsed.assistantMemory) ? parsed.assistantMemory.trim() : '');
 
   const anhaenge = rawPhotos.length + rawDocuments.length;

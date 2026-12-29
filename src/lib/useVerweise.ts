@@ -9,7 +9,7 @@ import { useLists, useTasks } from '@/data/queries';
 import { noteTitle } from '@/lib/noteLogic';
 import { zielVon } from '@/lib/notizForm';
 import { melde } from '@/lib/undo';
-import { terminWeg } from '@/lib/verlassen';
+import { terminWeg } from '@/lib/terminWeg';
 
 export function useVerweise() {
   const router = useRouter();

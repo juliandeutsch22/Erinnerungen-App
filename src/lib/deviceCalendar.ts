@@ -63,6 +63,8 @@ export type DeviceEvent = {
   gaeste?: boolean;
   /** Im Browser: Stoa versteht nicht alles an diesem Termin — nur lesen. */
   unklar?: boolean;
+  /** Trägt einen eigenen Hinweis im iPhone-Kalender: der klingelt dort schon. */
+  klingeltSelbst?: boolean;
   /** Natives Shared Object (im Web ein gleich geformter Ersatz) — für
    *  update()/delete(). Nie serialisieren. */
   native: Pick<import('expo-calendar').ExpoCalendarEvent, 'update' | 'delete'>;
@@ -174,6 +176,7 @@ export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEven
       start,
       end: toDate(e.endDate),
       recurring: e.recurrenceRule !== null,
+      ...((e.alarms?.length ?? 0) > 0 ? { klingeltSelbst: true } : {}),
       native: e,
     };
   });
@@ -293,6 +296,8 @@ export type AssistantEventInput = {
   ende?: string;
   notiz?: string;
   ort?: string;
+  /** Minuten vor dem Beginn, −1 = keine; fehlt sie, gilt die Vorgabe. */
+  erinnerung?: number;
 };
 
 /** Baut aus {datum, start, ende} einen EventDraft — rein & testbar (lokale Zeit,

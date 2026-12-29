@@ -8,11 +8,14 @@ import type { BackupStoreSlice } from '@/data/backup';
 import { kvStorage } from '@/data/kvStorage';
 import { ANSICHT_VORGABE, type NotizAnsicht } from '@/lib/ordnerLogic';
 import type { SavedFilter } from '@/lib/taskFilters';
+import { ERINNERUNG_VORGABE, type ErinnerungsWahl, type Vorlauf } from '@/lib/terminErinnerung';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type MotionPref = 'system' | 'reduced' | 'full';
 
-type SettingsState = {
+/** `terminVorgabe`, `terminVorgabeGanztags`, `terminStill` und die Ausnahmen je
+ *  Termin: siehe lib/terminErinnerung.ts. */
+type SettingsState = ErinnerungsWahl & {
   themePref: ThemePref;
   motionPref: MotionPref;
   /** Standard-Uhrzeit ('HH:MM') für neue Erinnerungen mit Datum, aber ohne explizite Zeit. */
@@ -70,6 +73,8 @@ type SettingsState = {
   assistantModel: string;
   /** true, sobald der persistierte Zustand geladen wurde (verhindert Flash). */
   _hasHydrated: boolean;
+  /** Eine Ausnahme für einen Termin; `undefined` = es gilt wieder die Vorgabe. */
+  setTerminErinnerung: (id: string, wert: Vorlauf | undefined) => void;
   setThemePref: (p: ThemePref) => void;
   setMotionPref: (p: MotionPref) => void;
   setDefaultDueTime: (t: string) => void;
@@ -134,7 +139,14 @@ export const useSettings = create<SettingsState>()(
       dayIntentions: {},
       assistantMemory: '',
       assistantModel: '',
+      ...ERINNERUNG_VORGABE,
       _hasHydrated: false,
+      setTerminErinnerung: (id, wert) =>
+        set((s) => {
+          if (s.terminErinnerungen[id] === wert) return {};
+          const { [id]: _alt, ...rest } = s.terminErinnerungen;
+          return { terminErinnerungen: wert === undefined ? rest : { ...rest, [id]: wert } };
+        }),
       setThemePref: (themePref) => set({ themePref }),
       setMotionPref: (motionPref) => set({ motionPref }),
       setDefaultDueTime: (defaultDueTime) => set({ defaultDueTime }),
@@ -208,6 +220,10 @@ export const useSettings = create<SettingsState>()(
         feiertage: s.feiertage,
         notizAnsicht: s.notizAnsicht,
         icloudAus: s.icloudAus,
+        terminVorgabe: s.terminVorgabe,
+        terminVorgabeGanztags: s.terminVorgabeGanztags,
+        terminStill: s.terminStill,
+        terminErinnerungen: s.terminErinnerungen,
         neueTermineIn: s.neueTermineIn,
         appLockEnabled: s.appLockEnabled,
         importedReminderIds: s.importedReminderIds,
@@ -237,5 +253,5 @@ export const useSettings = create<SettingsState>()(
  */
 export function backupSlice(): BackupStoreSlice {
   const s = useSettings.getState();
-  return { savedFilters: s.savedFilters, dayIntentions: s.dayIntentions, assistantMemory: s.assistantMemory };
+  return { savedFilters: s.savedFilters, dayIntentions: s.dayIntentions, assistantMemory: s.assistantMemory, terminErinnerungen: s.terminErinnerungen };
 }

@@ -34,6 +34,10 @@ function deps(over: Partial<ApplyDeps> = {}) {
       },
       dabei: async () => [],
       unlinkEventPerson: async (e, p) => log.push(`ohne:${e}:${p}`),
+      erinnern: (e, w) => {
+        log.push(`erinnern:${e}:${w}`);
+        return undefined;
+      },
       getNote: async () => null,
       updateNote: async (id, patch) => log.push(`notiz-neu:${id}:${JSON.stringify(patch)}`),
       updateList: async (id, patch) => log.push(`liste-neu:${id}:${JSON.stringify(patch)}`),
@@ -517,6 +521,15 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
     await undoAppliedActions(res.rueckgaengig, zurueck(d));
     expect(staende[1]).toMatchObject({ start: termin.start, end: termin.end, title: 'Zahnarzt' });
     expect(d.log.slice(2)).toEqual(['termin-person:e1:p1', 'ohne:e1:p2']);
+  });
+
+  it('nur die Erinnerung: der Termin selbst bleibt unberührt, zurück geht es auch', async () => {
+    const rufe: unknown[] = [];
+    const d = mit({ findeTermin: async () => termin, updateTermin: async () => rufe.push('geschrieben'), erinnern: (e, w) => (rufe.push([e, w]), 15) });
+    const r = await applyAssistantActions({ ...leer, terminAenderungen: [{ handle: 'T-1', bezug, erinnerung: 60 }] }, d.deps);
+    expect(rufe).toEqual([[termin.id, 60]]);
+    await undoAppliedActions(r.rueckgaengig, zurueck(d));
+    expect(rufe.at(-1)).toEqual([termin.id, 15]);
   });
 
   it('sagt ab und legt beim Zurücknehmen wieder an', async () => {

@@ -7,11 +7,6 @@ import { useState } from 'react';
 
 import { rememberUndo } from '@/lib/undo';
 
-/** Adresse eines Termins. Kennungen aus dem iPhone-Kalender enthalten Doppel-
- *  punkte und Schrägstriche. `tag` wählt bei Serien das richtige Vorkommen. */
-export const terminWeg = (id: string, tag?: string) =>
-  `/termin/${encodeURIComponent(id)}${tag ? `?tag=${tag}` : ''}` as const;
-
 /**
  * Merkt sich den Stand beim Öffnen. `stand` ist das, was gesichert würde; der
  * Vergleich läuft über den Text, weil jeder Stand ein neues Objekt ist.
