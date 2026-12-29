@@ -8,6 +8,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
 import { googleKonten, googleVergessen } from './google.js';
+import { googleKontoVergessen } from './googleKonto.js';
 import { icloudKonten, icloudVergessen } from './icloud.js';
 
 export async function aufraeumen(): Promise<string[]> {
@@ -23,7 +24,7 @@ export async function aufraeumen(): Promise<string[]> {
   }
   for (const uid of weg) {
     await getStorage().bucket().deleteFiles({ prefix: `konten/${uid}/`, force: true });
-    await Promise.all([db.doc(`plaene/${uid}`).delete(), icloudVergessen(uid), googleVergessen(uid)]);
+    await Promise.all([db.doc(`plaene/${uid}`).delete(), icloudVergessen(uid), googleKontoVergessen(uid).then(() => googleVergessen(uid))]);
     const geraete = await db.collection('geraete').where('uid', '==', uid).get();
     await Promise.all(geraete.docs.map((d) => d.ref.delete()));
     // Zuletzt: bricht vorher etwas ab, findet der nächste Lauf das Konto noch.

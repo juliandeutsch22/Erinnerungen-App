@@ -31,7 +31,7 @@ Ausgeliefert wird über GitHub: jeder Push auf `main` startet den Ablauf
 Der Bestand liegt im Konto; der Browser hält eine Arbeitskopie und trägt damit
 auch ohne Internet. Registrieren kann man sich nicht. Die iPhone-App gleicht
 nicht mit dem Konto ab — Umzug über Backup → Wiederherstellen. Nicht im Browser:
-Outlook-Kalender (der iPhone-Kalender lässt sich über iCloud verbinden, Google zum Lesen),
+Outlook-Kalender (iPhone-Kalender und Google lassen sich in der Web-App verbinden),
 Diktat, Face ID, Adressbuch.
 
 ## Aufs iPhone (ohne Developer-Account, Fahrplan §6)

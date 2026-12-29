@@ -43,7 +43,7 @@ const pruefe = async (name, tun) => {
     console.log('ok  ', name);
   } catch (e) {
     rot += 1;
-    console.log('ROT ', name, '\n     ', String(e.message).split('\n').slice(0, 6).join('\n      '));
+    console.log('ROT ', name, '\n     ', String(e.message + (e.cause ? ` — ${e.cause.message}` : '')).split('\n').slice(0, 6).join('\n      '));
   }
 };
 async function warte(bed) {
@@ -89,7 +89,7 @@ await pruefe('App und Server kennen dieselben Ablagen', () => {
 await pruefe('ohne Anmeldung: nichts lesen, nichts schreiben', async () => {
   assert.equal(await code(() => fs.getDocsFromServer(zeilen(fremd, anna.ich))), 'permission-denied');
   assert.equal(await code(() => fs.getDocFromServer(fs.doc(fremd.db, 'konten', anna.ich))), 'permission-denied');
-  for (const f of ['aendern', 'plan', 'push', 'icloud', 'google']) assert.equal(await code(() => fremd.rufe(f)), 'functions/unauthenticated', f);
+  for (const f of ['aendern', 'plan', 'push', 'icloud', 'google', 'googleKonto']) assert.equal(await code(() => fremd.rufe(f)), 'functions/unauthenticated', f);
 });
 await pruefe('angemeldet: nur über aendern schreiben, Internes bleibt zu', async () => {
   assert.equal(await code(() => fs.setDoc(fs.doc(zeilen(anna), 'x'), { stand: 1 })), 'permission-denied');
@@ -404,8 +404,127 @@ await pruefe('google: jeder nur seine, entfernen, mit dem Konto weg', async () =
   assert.equal((await D.doc(`google/${anna.ich}`).get()).exists, false);
   await gruf(anna, 'dazu', { adresse: `https://calendar.google.com${PRIVAT.replace('0123', 'ffff')}` });
 });
-await apple.stoppen();
 
+const GVON = '/caldav/v2/ich%40gmail.example/events/';
+const gk = async (c, was, d = {}) => {
+  const { grund: _, ...r } = await c.rufe('googleKonto', { was, ...d });
+  return r;
+};
+/** Mit Herkunft, wie aus dem Browser: dorthin führt der Rückweg. */
+const anmelden = async (c, d = {}) => {
+  const r = await fetch(`http://127.0.0.1:5001/${projectId}/europe-west3/googleKonto`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://stoa.example', Authorization: `Bearer ${await c.auth.currentUser.getIdToken()}` },
+    body: JSON.stringify({ data: { was: 'anmelden', ...d } }),
+  });
+  return (await r.json()).result;
+};
+/** Wie der Browser: zu Google, von dort zurück zur Function. */
+const beiGoogle = async (url, aendern = (u) => u) => {
+  const r = await fetch(url, { redirect: 'manual' });
+  const z = await fetch(aendern(r.headers.get('location')), { redirect: 'manual' });
+  return { status: z.status, text: await z.text(), ziel: z.headers.get('location'), url: r.headers.get('location') };
+};
+await pruefe('google-anmeldung: nur mit richtigen Angaben, jede gilt einmal', async () => {
+  welt.stoerung = null;
+  assert.deepEqual(await gk(anna, 'kalender'), { fehler: 'getrennt' });
+  const st = await gk(anna, 'stand');
+  assert.deepEqual([st.bereit, st.rueckweg.endsWith('/europe-west3/googleZurueck')], [false, true]);
+  assert.deepEqual(await gk(anna, 'anmelden'), { fehler: 'id' });
+  assert.deepEqual(await gk(anna, 'anmelden', { id: 'x', geheim: welt.client.geheim }), { fehler: 'id' });
+  assert.deepEqual(await gk(anna, 'anmelden', { id: welt.client.id, geheim: 'kurz' }), { fehler: 'geheim' });
+  const { url } = await gk(anna, 'anmelden', { ...welt.client, geheim: 'GOCSPX-verschrieben' });
+  const q = new URL(url).searchParams;
+  assert.deepEqual([q.get('scope'), q.get('access_type'), q.get('prompt'), q.get('code_challenge_method'), q.get('redirect_uri')], ['https://www.googleapis.com/auth/calendar', 'offline', 'consent', 'S256', st.rueckweg]);
+  assert.equal(url.includes('GOCSPX'), false);
+  assert.match((await beiGoogle(url)).text, /Clientschlüssel stimmt nicht/);
+  // Abgebrochen, zu wenig erlaubt, Schnittstelle aus: jedes sagt, was zu tun ist.
+  welt.abbruch = true;
+  assert.match((await beiGoogle((await gk(anna, 'anmelden', welt.client)).url)).text, /abgebrochen/);
+  welt.abbruch = false;
+  // Die Angaben sind gemerkt: Google zeigt den Schlüssel nur einmal.
+  assert.equal((await gk(anna, 'stand')).bereit, true);
+  const bereich = welt.bereich;
+  welt.bereich = 'openid';
+  assert.match((await beiGoogle((await gk(anna, 'anmelden')).url)).text, /Häkchen/);
+  welt.bereich = bereich;
+  welt.ausgeschaltet = true;
+  assert.match((await beiGoogle((await gk(anna, 'anmelden')).url)).text, /CalDAV API/);
+  welt.ausgeschaltet = false;
+  assert.deepEqual(await gk(anna, 'kalender'), { fehler: 'getrennt' });
+  // Fremde Kennung, falsche Zahl, zum zweiten Mal: nichts davon verbindet.
+  const { url: gut } = await anmelden(anna);
+  for (const f of [(u) => u.replace(anna.ich, bert.ich), (u) => u.replace(/state=[^&]*/, `state=${anna.ich}.falsch`), (u) => u.replace(/state=[^&]*/, ''), (u) => u.replace(/state=[^&]*/, 'state=a%2Fb.c')]) assert.match((await beiGoogle(gut, f)).text, /zu lange gedauert/);
+  const r = await beiGoogle(gut);
+  assert.deepEqual([r.status, r.ziel.endsWith('/einstellungen')], [302, true]);
+  assert.ok(r.ziel.startsWith('https://stoa.example/'));
+  assert.match(await (await fetch(r.url, { redirect: 'manual' })).text(), /zu lange gedauert/);
+});
+await pruefe('google-anmeldung: Kalender in Googles Reihenfolge, mit Rechten und Fassung', async () => {
+  const r = await gk(anna, 'kalender');
+  assert.equal(r.benutzer, 'ich@gmail.example');
+  assert.deepEqual(r.kalender.map((k) => [k.name, k.schreibbar, k.leise]), [['Mein Google', true, false], ['Verein', false, false], ['Familie', true, false], ['Altes', true, true], ['Feiertage in Österreich', false, true]]);
+  assert.equal(r.kalender[0].id, GVON);
+  assert.ok(r.kalender.every((k) => k.marke));
+  assert.equal(JSON.stringify(r).includes('GOCSPX'), false);
+});
+await pruefe('google-anmeldung: anlegen, ändern, löschen — nie über eine fremde Fassung', async () => {
+  const pfad = `${GVON}t1.ics`;
+  const ics = (t) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:t1\r\nDTSTAMP:20270101T000000Z\r\nDTSTART:20270112T090000Z\r\nSUMMARY:${t}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  const marke = (await gk(anna, 'kalender')).kalender[0].marke;
+  const { da } = await gk(anna, 'schreiben', { pfad, ics: ics('eins'), etag: null });
+  assert.match(da.ics, /SUMMARY:eins/);
+  assert.notEqual((await gk(anna, 'kalender')).kalender[0].marke, marke);
+  // Google schriebe hier drüber: die Function sieht vorher nach.
+  assert.deepEqual(await gk(anna, 'schreiben', { pfad, ics: ics('zwei'), etag: null }), { fehler: 'konflikt' });
+  assert.match(welt.dateien.get(pfad).ics, /SUMMARY:eins/);
+  assert.deepEqual(await gk(anna, 'schreiben', { pfad, ics: ics('zwei'), etag: '"alt"' }), { fehler: 'konflikt' });
+  const zwei = (await gk(anna, 'schreiben', { pfad, ics: ics('zwei'), etag: da.etag })).da;
+  assert.deepEqual((await gk(anna, 'inhalt', { kalender: GVON })).da, [{ id: pfad, etag: zwei.etag }]);
+  assert.equal((await gk(anna, 'holen', { pfade: [pfad] })).da[0].ics, zwei.ics);
+  assert.deepEqual(await gk(anna, 'schreiben', { pfad: `/caldav/v2/${encodeURIComponent('verein@group.calendar.google.com')}/events/x.ics`, ics: ics('nein'), etag: null }), { fehler: 'abgelehnt' });
+  assert.equal(await code(() => gk(anna, 'loeschen', { pfad: GVON })), 'functions/invalid-argument');
+  assert.equal(await code(() => gk(anna, 'holen', { pfade: ['/42/calendars/home/x.ics'] })), 'functions/invalid-argument');
+  assert.deepEqual(await gk(anna, 'loeschen', { pfad, etag: da.etag }), { fehler: 'konflikt' });
+  assert.deepEqual(await gk(anna, 'loeschen', { pfad, etag: zwei.etag }), {});
+  assert.equal(welt.dateien.has(pfad), false);
+});
+await pruefe('google-anmeldung: abgelaufene Marke erneuert sich, entzogene braucht dich', async () => {
+  welt.zugriff.clear();
+  assert.equal((await gk(anna, 'kalender')).benutzer, 'ich@gmail.example');
+  welt.stoerung = 503;
+  assert.deepEqual(await gk(anna, 'kalender'), { fehler: 'netz' });
+  welt.stoerung = null;
+  assert.deepEqual(await gk(bert, 'kalender'), { fehler: 'getrennt' });
+  welt.zugriff.clear();
+  welt.dauer.clear();
+  assert.deepEqual(await gk(anna, 'kalender'), { fehler: 'kennwort' });
+  // Neu angemeldet, ohne etwas einzutragen; als App am Home-Bildschirm ohne Sprung.
+  const r = await beiGoogle((await gk(anna, 'anmelden', { eigenes: true })).url);
+  assert.deepEqual([r.status, r.ziel], [200, null]);
+  assert.match(r.text, /Schließ dieses Fenster/);
+  assert.equal((await gk(anna, 'kalender')).kalender.length, 5);
+});
+await pruefe('google-anmeldung: Adressen und Anmeldung stören einander nicht; Trennen widerruft', async () => {
+  const p = PRIVAT.replace('0123', 'eeee');
+  welt.google.set(p, googleDatei('daneben'));
+  const { neu } = await gruf(anna, 'dazu', { adresse: `https://calendar.google.com${p}` });
+  assert.equal((await gk(anna, 'kalender')).kalender.length, 5);
+  await gruf(anna, 'weg', { id: neu });
+  assert.equal((await gk(anna, 'kalender')).kalender.length, 5);
+  await gruf(anna, 'dazu', { adresse: `https://calendar.google.com${p}` });
+  assert.equal(welt.dauer.size, 1);
+  assert.deepEqual(await gk(anna, 'trennen'), {});
+  assert.equal(welt.dauer.size, 0);
+  assert.deepEqual(await gk(anna, 'kalender'), { fehler: 'getrennt' });
+  assert.deepEqual(Object.keys((await D.doc(`google/${anna.ich}`).get()).data()), ['kalender']);
+  await gruf(anna, 'weg', { id: neu });
+  assert.equal((await D.doc(`google/${anna.ich}`).get()).exists, false);
+  // Beides wieder da: mit dem Konto muss es gehen.
+  await gruf(anna, 'dazu', { adresse: `https://calendar.google.com${p}` });
+  assert.equal((await beiGoogle((await anmelden(anna, welt.client)).url)).status, 302);
+  assert.equal(welt.dauer.size, 1);
+});
 await pruefe('Konto gelöscht: alles mit ihm, und nur mit ihm', async () => {
   await D.collection('geraete').doc('g3').set({ uid: anna.ich, endpunkt: 'https://x', p256dh: '', auth: '' });
   await st.uploadBytes(bert.datei(`konten/${bert.ich}/bleibt`), new Uint8Array([1]));
@@ -413,12 +532,14 @@ await pruefe('Konto gelöscht: alles mit ihm, und nur mit ihm', async () => {
   await nutzer.deleteUser(anna.ich);
   assert.deepEqual(await aufraeumen(), [anna.ich]);
   assert.equal((await D.collection(`konten/${anna.ich}/zeilen`).get()).size, 0);
+  assert.equal(welt.dauer.size, 0);
   for (const wo of ['plaene', 'icloud', 'google']) assert.equal((await D.doc(`${wo}/${anna.ich}`).get()).exists, false);
   assert.equal(await geraete(anna), 0);
   assert.equal((await eimerD.getFiles({ prefix: `konten/${anna.ich}/` }))[0].length, 0);
   assert.equal((await lies(bert)).length, vorher);
   assert.equal((await eimerD.getFiles({ prefix: `konten/${bert.ich}/` }))[0].length, 1);
 });
+await apple.stoppen();
 await nutzer.deleteUser(bert.ich);
 await aufraeumen();
 await Promise.all([anna, bert, fremd].map((c) => deleteApp(c.app)));

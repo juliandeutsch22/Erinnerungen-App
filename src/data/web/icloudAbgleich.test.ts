@@ -5,14 +5,16 @@ import 'fake-indexeddb/auto';
 
 import { aendere, alle, schreibe, setzeKonto } from './idb';
 import { IdbEventPersonRepository } from './IdbRepositories';
-import {
-  icloudAendern, icloudAnlegen, icloudLoeschen, icloudRunde, icloudTermine, icloudTrennen, icloudVerbinden, icloudZahlen, insIphone, type Rufen,
-} from './icloudAbgleich';
-import { useIcloud, vorgabe } from './icloudTyp';
+import { davAbgleich, type Rufen } from './davAbgleich';
+import { ausKonto, useGoogleKonto } from './googleKontoTyp';
+import { icloudAbgleich, icloudVerbinden } from './icloudAbgleich';
+import { useIcloud } from './icloudTyp';
+import { vorgabe } from './davTyp';
 import { anwenden, neu } from './ical';
 import { ServerFehler } from './serverTyp';
 import { alleTermine } from './termine';
 
+const { aendern: icloudAendern, anlegen: icloudAnlegen, loeschen: icloudLoeschen, runde: icloudRunde, termine: icloudTermine, trennen: icloudTrennen, zahlen: icloudZahlen, uebernehmen: insIphone } = icloudAbgleich;
 const HEIM = '/1/calendars/';
 const PRIVAT = `${HEIM}home/`;
 const ARBEIT = `${HEIM}arbeit/`;
@@ -350,4 +352,49 @@ it('Neues kommt in „Privat“, sonst in den ersten beschreibbaren', () => {
   expect(vorgabe([{ id: ARBEIT, schreibbar: true }, { id: PRIVAT, schreibbar: true }])).toBe(PRIVAT);
   expect(vorgabe([{ id: PRIVAT, schreibbar: false }, { id: ARBEIT, schreibbar: true }])).toBe(ARBEIT);
   expect(vorgabe([])).toBeNull();
+});
+
+it('Google läuft daneben nach denselben Regeln und mischt sich nicht ein', async () => {
+  const google = new Apple();
+  google.verbunden = true;
+  const konto = davAbgleich({ tabelle: 'googleKonto', stand: useGoogleKonto, name: 'Google-Kalender', dort: 'bei Google' });
+  google.setze(`${PRIVAT}g.ics`, neu('g', f('Bei Google', '2027-02-03T09:00:00Z')));
+  const beide = async () => [await titel(), (await konto.termine(VON, BIS)).map((t) => t.title)];
+  const los = () => konto.runde(google.rufen, [], (t) => void gemeldet.push(t));
+  await los();
+  expect(await beide()).toEqual([['Zahnarzt', 'Sitzung'], ['Bei Google']]);
+  await konto.anlegen(PRIVAT, f('Neu', '2027-02-04T09:00:00Z'));
+  await konto.aendern(`${PRIVAT}g.ics`, null, { title: 'Umbenannt' });
+  google.loesche(`${PRIVAT}g.ics`);
+  expect([useIcloud.getState().offen, useGoogleKonto.getState().offen]).toEqual([0, 2]);
+  await los();
+  await runde();
+  expect(await beide()).toEqual([['Zahnarzt', 'Sitzung'], ['Neu']]);
+  expect([gemeldet, google.dateien.size, apple.dateien.size]).toEqual([['„Umbenannt“ wurde inzwischen bei Google gelöscht.'], 1, 2]);
+  await konto.trennen(google.rufen);
+  expect(await beide()).toEqual([['Zahnarzt', 'Sitzung'], []]);
+});
+
+it('mit einem anderen Konto wieder angemeldet: Unabgeschicktes bleibt in Stoa', async () => {
+  await icloudAnlegen(PRIVAT, f('Noch offen', '2027-04-01T09:00:00Z'));
+  apple.weg = true;
+  await runde();
+  apple.weg = false;
+  const { rufen } = apple;
+  await icloudRunde(async (d) => {
+    const r: any = (d as any).was === 'schreiben' ? { fehler: 'netz' } : await rufen(d);
+    return r;
+  }, [], () => {});
+  expect(useIcloud.getState().offen).toBe(1);
+  await icloudRunde(async (d) => {
+    if ((d as any).was === 'schreiben') return { fehler: 'abgelehnt' } as any;
+    const r: any = await rufen(d);
+    return (d as any).was === 'kalender' ? { ...r, benutzer: 'wer@example.com' } : r;
+  }, [], () => {});
+  expect(useIcloud.getState()).toMatchObject({ benutzer: 'wer@example.com', offen: 0 });
+  expect((await alleTermine()).map((t) => t.title)).toEqual(['Noch offen']);
+});
+
+it('ein Google-Kalender heißt in beiden Wegen gleich', () => {
+  expect(ausKonto([{ id: '/caldav/v2/Ich%40gmail.com/events/' }, { id: 'krumm' }])).toEqual(['ich@gmail.com', '']);
 });

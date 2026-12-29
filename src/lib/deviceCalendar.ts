@@ -2,12 +2,11 @@
 // (expo-calendar, neue Shared-Object-API in SDK 56). Alle in iOS
 // eingerichteten Accounts (iCloud, Google, Outlook, …) erscheinen hier
 // automatisch — kein eigener Sync, kein Backend. Web: ein eigener Kalender
-// (data/web/termine.ts) und, wenn verbunden, der iPhone-Kalender über iCloud
-// (data/web/icloud.web.ts) und Google (data/web/google.web.ts), hinter denselben Funktionen.
+// (data/web/termine.ts) und, wenn verbunden, iPhone- und Google-Kalender
+// (data/web/fremde.web.ts), hinter denselben Funktionen.
 import { Platform } from 'react-native';
 
-import { googleKalender, googleListe } from '@/data/web/google';
-import { icloudKalender, icloudListe, icloudNeu, icloudWeg, neuesKommtIn } from '@/data/web/icloud';
+import { fremdeKalender, fremdeListe, fremdNeu, fremdWeg, neuesKommtIn } from '@/data/web/fremde';
 import {
   anhaengeLoesen,
   terminAendern,
@@ -97,9 +96,9 @@ export async function ensureCalendarPermission(): Promise<boolean> {
 export async function getEventCalendars(): Promise<DeviceCalendar[]> {
   if (!deviceCalendarAvailable) return [];
   if (web) {
-    const da = [{ id: WEB_KALENDER_ID, title: 'Stoa', color: '#2B5FA6', allowsModifications: true, sourceName: '' }, ...(await icloudKalender()), ...googleKalender()];
+    const da = [{ id: WEB_KALENDER_ID, title: 'Stoa', color: '#2B5FA6', allowsModifications: true, sourceName: '' }, ...fremdeKalender()];
     // Zuerst der, in den Neues kommt: so schlägt ihn auch der Editor vor.
-    const zuerst = (await neuesKommtIn()) ?? WEB_KALENDER_ID;
+    const zuerst = neuesKommtIn() ?? WEB_KALENDER_ID;
     return da.sort((a, b) => Number(b.id === zuerst) - Number(a.id === zuerst));
   }
   const Calendar = mod();
@@ -155,8 +154,8 @@ function vonWebTermin(t: WebTermin): DeviceEvent {
 export async function listDeviceEvents(from: Date, to: Date): Promise<DeviceEvent[]> {
   if (!deviceCalendarAvailable) return [];
   if (web) {
-    const [eigene, iphone, google] = await Promise.all([termineImFenster(from, to), icloudListe(from, to), googleListe(from, to)]);
-    return [...eigene.map(vonWebTermin), ...iphone, ...google].sort((a, b) => a.start.getTime() - b.start.getTime());
+    const [eigene, fremde] = await Promise.all([termineImFenster(from, to), fremdeListe(from, to)]);
+    return [...eigene.map(vonWebTermin), ...fremde].sort((a, b) => a.start.getTime() - b.start.getTime());
   }
   const Calendar = mod();
   const cals = await Calendar.getCalendars(Calendar.EntityTypes.EVENT);
@@ -242,7 +241,7 @@ export async function termineFuersBackup(now: Date = new Date()): Promise<WebTer
 /** Standard-Kalender fürs Anlegen (iOS); sonst erster beschreibbarer. */
 export async function defaultCalendarId(): Promise<string | null> {
   if (!deviceCalendarAvailable) return null;
-  if (web) return (await neuesKommtIn()) ?? WEB_KALENDER_ID;
+  if (web) return neuesKommtIn() ?? WEB_KALENDER_ID;
   const Calendar = mod();
   if (Platform.OS === 'ios') {
     try {
@@ -268,7 +267,7 @@ export type EventDraft = {
  *  Dokumente und (seit v1.74.0) die Personen. */
 export async function createDeviceEvent(calendarId: string, draft: EventDraft): Promise<string | null> {
   if (web) {
-    if (calendarId !== WEB_KALENDER_ID) return icloudNeu(calendarId, draft);
+    if (calendarId !== WEB_KALENDER_ID) return fremdNeu(calendarId, draft);
     return terminAnlegen({ ...draft, start: draft.start.toISOString(), end: draft.end.toISOString() });
   }
   const Calendar = mod();
@@ -379,9 +378,8 @@ export async function updateDeviceEvent(ev: DeviceEvent, draft: EventDraft): Pro
  * der Aufrufer hängt Verknüpftes dann um.
  */
 export async function deleteDeviceEvent(ev: DeviceEvent): Promise<() => Promise<string | null>> {
-  if (web && googleKalender().some((k) => k.id === ev.calendarId)) throw new Fehlersatz('Google-Termine lassen sich in Stoa nur lesen.');
   if (web && ev.calendarId !== WEB_KALENDER_ID) {
-    const zurueck = await icloudWeg(ev);
+    const zurueck = await fremdWeg(ev);
     if (!zurueck) throw new Fehlersatz('Diesen Termin gibt es im iPhone-Kalender nicht mehr.');
     // Läuft die Serie weiter, behält sie, was an ihr hängt.
     const anhaenge = (await findeTermin(ev.id)) ? null : await anhaengeLoesen(ev.id);

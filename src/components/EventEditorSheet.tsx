@@ -119,6 +119,7 @@ export function EventEditorSheet({
   const currentCalendar = calendars.find((c) => c.id === calendarId);
   // Feiertage, abonnierte Kalender: iOS lässt dort nichts ändern.
   const nurLesen = isEdit && (event.gaeste === true || event.unklar === true || (currentCalendar !== undefined && !currentCalendar.allowsModifications));
+  const dort = currentCalendar?.sourceName === 'Google' ? 'bei Google' : 'am iPhone';
   const canSave = title.trim().length > 0 && calendarId.length > 0 && !nurLesen;
   const multiDay = endDay !== startDay;
 
@@ -285,16 +286,16 @@ export function EventEditorSheet({
       {nurLesen && (
         <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
           {event.gaeste
-            ? 'Ein Termin mit Gästen lässt sich nur am iPhone ändern, denn Apple verschickt dabei Mails an sie. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.'
+            ? `Ein Termin mit Gästen lässt sich nur ${dort} ändern, denn dabei können Mails an sie gehen. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.`
             : event.unklar
-            ? 'An diesem Termin versteht Stoa nicht alles. Damit nichts verloren geht, änderst du ihn am iPhone. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.'
+            ? `An diesem Termin versteht Stoa nicht alles. Damit nichts verloren geht, änderst du ihn ${dort}. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.`
             : `„${currentCalendar?.title}“ lässt sich nur lesen. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.`}
         </Type>
       )}
       {event?.recurring && !nurLesen && (
         <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
           {Platform.OS === 'web'
-            ? 'Serientermin — geändert oder gelöscht wird nur dieses eine Mal. Die ganze Serie änderst du am iPhone.'
+            ? `Serientermin — geändert oder gelöscht wird nur dieses eine Mal. Die ganze Serie änderst du ${dort}.`
             : 'Serientermin — Änderungen können die ganze Serie betreffen.'}
         </Type>
       )}

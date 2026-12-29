@@ -1,12 +1,13 @@
 // Die Serverseite der Web-App. Aufrufen kann sie nur, wer angemeldet ist.
 import { initializeApp } from 'firebase-admin/app';
 import { setGlobalOptions } from 'firebase-functions/v2';
-import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 import { aufraeumen } from './aufraeumen.js';
 import { aendern as bestandAendern, Unzulaessig } from './bestand.js';
 import { google as googleRufen } from './google.js';
+import { googleKonto as kontoRufen, googleZurueck as zurueck } from './googleKonto.js';
 import { icloud as kalenderRufen } from './icloud.js';
 import { geraetAbmelden, geraetAnmelden, planSetzen, schluessel, verschicken } from './mitteilungen.js';
 
@@ -40,6 +41,8 @@ export const push = onCall((a) =>
 
 export const icloud = onCall((a) => fuer(a, (uid) => kalenderRufen(uid, a.data)));
 export const google = onCall((a) => fuer(a, (uid) => googleRufen(uid, a.data)));
+export const googleKonto = onCall((a) => fuer(a, (uid) => kontoRufen(uid, a.data, a.rawRequest.headers.origin ?? '')));
+export const googleZurueck = onRequest(zurueck);
 
 export const mitteilungen = onSchedule('* * * * *', async () => void (await verschicken()));
 export const nachtputz = onSchedule({ schedule: '17 3 * * *', timeZone: 'Europe/Vienna', timeoutSeconds: 540 }, async () => {

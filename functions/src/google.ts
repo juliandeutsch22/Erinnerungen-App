@@ -1,9 +1,8 @@
 // google.ts — Google-Kalender zum Lesen.
 //
 // Zu jedem Kalender gibt Google eine „Privatadresse im iCal-Format“ her: wer sie
-// kennt, darf ihn lesen, sonst nichts. Ändern ließe Google nur über eine eigene,
-// bei Google eingerichtete Anmeldung (OAuth); Passwörter nimmt sein Kalender-Server
-// nicht mehr an. Browsern antwortet die Adresse nicht — deshalb hier.
+// kennt, darf ihn lesen, sonst nichts. Zum Ändern braucht es eine Anmeldung bei
+// Google (googleKonto.ts). Browsern antwortet die Adresse nicht — deshalb hier.
 //
 // Die Adresse ist ein Schlüssel. Sie liegt in `google/{uid}`, für die App gesperrt
 // (firestore.rules), und geht nie wieder hinaus, außer an Google.
@@ -83,11 +82,14 @@ const ref = (uid: string) => getFirestore().doc(`google/${uid}`);
 const aus = (d: FirebaseFirestore.DocumentSnapshot): Kalender[] => (d.data()?.kalender as Kalender[] | undefined) ?? [];
 const zeigbar = (da: Kalender[]) => ({ kalender: da.map(({ id, von, name }) => ({ id, von, name })) });
 
+/** Daneben liegt vielleicht eine Google-Anmeldung (googleKonto.ts): die bleibt. */
 const aendere = (uid: string, tun: (da: Kalender[]) => Kalender[]) =>
   getFirestore().runTransaction(async (t) => {
-    const neu = tun(aus(await t.get(ref(uid))));
-    if (neu.length > 0) t.set(ref(uid), { kalender: neu });
-    else t.delete(ref(uid));
+    const da = await t.get(ref(uid));
+    const neu = tun(aus(da));
+    const { kalender: _, ...sonst } = da.data() ?? {};
+    if (neu.length === 0 && Object.keys(sonst).length === 0) t.delete(ref(uid));
+    else t.set(ref(uid), { kalender: neu }, { merge: true });
     return zeigbar(neu);
   });
 

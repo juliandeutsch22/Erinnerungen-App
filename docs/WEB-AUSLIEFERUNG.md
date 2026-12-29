@@ -78,10 +78,27 @@ der Widerruf bei Apple.
 
 ## Google-Kalender
 
-Ebenso unter *Einstellungen → Google-Kalender*, mit der „Privatadresse im
-iCal-Format“ des Kalenders. Nur zum Lesen: Ändern lässt Google bloß über eine
-eigene OAuth-Anmeldung zu. Die Adresse liegt unter `google/{uid}`, gesperrt wie
-oben; endgültig entwertet sie „Zurücksetzen“ bei Google.
+Unter *Einstellungen → Google-Kalender*, zwei Wege:
+
+**Mit Anmeldung (lesen und ändern).** Google lässt Programme nur über einen
+eigenen OAuth-Client hinein. Den legt man einmal selbst an, die Schritte stehen in
+der App unter „Bei Google anmelden“:
+
+1. [Einrichtung im „Personal mode“](https://console.cloud.google.com/auth/overview/personal)
+   mit dem Google-Konto öffnen, dem der Kalender gehört. Er braucht keine Prüfung
+   durch Google, gilt aber nur für genau dieses Konto.
+2. Anwendungstyp *Web application*, als *Authorized redirect URI* die Adresse aus
+   der App: `https://europe-west3-PROJEKT.cloudfunctions.net/googleZurueck`.
+3. Im selben Projekt *Google Calendar API* und *CalDAV API* einschalten.
+4. Client-ID und Clientschlüssel in Stoa eintragen (oder den Inhalt der JSON-Datei)
+   und bei Google zustimmen.
+
+Client-Daten und Anmeldung liegen unter `google/{uid}`, für die App gesperrt. Beim
+Trennen zieht Stoa die Zustimmung bei Google zurück.
+
+**Mit der „Privatadresse im iCal-Format“ (nur lesen).** Ohne Einrichtung, je
+Kalender eine Adresse; auch für Kalender aus einem anderen Google-Konto. Sie liegt
+ebenso gesperrt; endgültig entwertet sie „Zurücksetzen“ bei Google.
 
 ## Gut zu wissen
 

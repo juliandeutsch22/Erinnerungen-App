@@ -13,6 +13,7 @@ import { authenticateAppLock, canUseAppLock } from '@/lib/appLock';
 import { GlassButton } from '@/components/GlassButton';
 import { ImportRemindersSheet } from '@/components/ImportRemindersSheet';
 import { GoogleKarte } from '@/components/GoogleKarte';
+import { NeueTermineKarte } from '@/components/NeueTermineKarte';
 import { KalenderKarte } from '@/components/KalenderKarte';
 import { KontoKarte } from '@/components/KontoKarte';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
@@ -310,6 +311,8 @@ export default function EinstellungenScreen() {
       <Reveal delay={75}>
         <GoogleKarte />
       </Reveal>
+
+      <NeueTermineKarte />
 
       <Reveal delay={80}>
         <GlassPanel>

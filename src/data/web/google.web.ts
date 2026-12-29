@@ -1,11 +1,12 @@
-// google.web.ts — Google-Kalender in der Web-App, hinter denselben Formen wie
-// EventKit am iPhone. Holen und Lesen stehen in googleAbos.ts.
+// google.web.ts — Google-Kalender nur zum Lesen, über ihre Privatadresse, hinter
+// denselben Formen wie EventKit am iPhone. Zum Ändern: googleKonto.web.ts. Holen und Lesen stehen in googleAbos.ts.
 import type { DeviceCalendar, DeviceEvent } from '@/lib/deviceCalendar';
 import { Fehlersatz } from '@/lib/fehlersatz';
 import { useSettings } from '@/theme/settings.store';
 
 import { googleDazu, googleEntfernen, googleRunde, googleTermine, type GoogleRufen } from './googleAbos';
-import { googleFarbe, useGoogle } from './googleTyp';
+import { ausKonto, useGoogleKonto } from './googleKontoTyp';
+import { googleFarbe, type GoogleKalender, useGoogle } from './googleTyp';
 import { rufen } from './server.web';
 
 const rufe: GoogleRufen = (daten) => rufen('google', daten);
@@ -50,18 +51,24 @@ export async function googleVerbinden(adresse: string): Promise<string | null> {
 }
 export const googleTrennen = (id: string): Promise<boolean> => allein(() => googleEntfernen(rufe, id));
 
+/** Was die Anmeldung bei Google schon bringt, steht nicht ein zweites Mal da. */
+const doppelt = (): GoogleKalender[] => {
+  const konto = ausKonto(useGoogleKonto.getState().kalender);
+  return useGoogle.getState().kalender.filter((k) => konto.includes(k.von));
+};
+
 export const googleKalender = (): DeviceCalendar[] =>
   useGoogle
     .getState()
     .kalender.map((k, i) => ({ id: k.id, title: k.name, color: googleFarbe(i), allowsModifications: false, sourceName: 'Google' }))
-    .filter((k) => !ausgeblendet().includes(k.id));
+    .filter((k) => !ausgeblendet().includes(k.id) && !doppelt().some((d) => d.id === k.id));
 
 const nurLesen = async (): Promise<never> => {
   throw new Fehlersatz('Google-Termine lassen sich in Stoa nur lesen.');
 };
 
 export async function googleListe(from: Date, to: Date): Promise<DeviceEvent[]> {
-  return (await googleTermine(from, to, ausgeblendet())).map((t) => ({
+  return (await googleTermine(from, to, [...ausgeblendet(), ...doppelt().map((k) => k.id)])).map((t) => ({
     key: t.key,
     id: t.uid,
     calendarId: t.kalender,

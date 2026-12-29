@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.91.0 (Build 136)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.92.0 (Build 137)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2478,6 +2478,36 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · **Grenze, mit Grund:** nur lesen. Googles CalDAV und API verlangen OAuth, das
       heißt einen eigenen Client in der Google-Cloud-Konsole samt Zustimmungsseite;
       den muss der Nutzer anlegen. App-Passwörter weist Google dort ab.
+
+97. **Google-Termine anlegen, ändern, löschen** (v1.92.0). Löst die Grenze aus 96.
+    · **Weg:** `googleKonto.web.ts` → Function `googleKonto` → CalDAV v2 von Google.
+      Zurück von der Anmeldung kommt man über die Function `googleZurueck`, nicht über
+      die App: am iPhone hat die App am Home-Bildschirm einen eigenen Speicher und
+      liefe sonst abgemeldet ein zweites Mal.
+    · **Ein Ablauf für beide.** Was in `icloudAbgleich.ts` stand, ist jetzt
+      `davAbgleich.ts` (Kopie, offene Änderungen, Konflikte) und `davKalender.web.ts`
+      (Takt, Formen wie EventKit); auf dem Server `dav.ts`. iCloud und Google sind je
+      eine Instanz davon. Die übrige App sieht nur `fremde.web.ts`.
+    · **Client** legt der Nutzer im „Personal mode“ der Google-Cloud-Konsole an und
+      trägt ihn in Stoa ein. Er liegt mit der dauerhaften Marke in `google/{uid}`.
+      Er wird schon vor dem ersten Erfolg gemerkt: Google zeigt den Schlüssel nur
+      einmal.
+    · **`state`** gilt einmal, 20 Minuten, liegt als Hash; dazu PKCE. Erst wenn beide
+      Schnittstellen wirklich antworten, gilt die Anmeldung.
+    · ⚠️ **Google kennt `If-None-Match` nicht** und überschriebe Vorhandenes: `dav.ts`
+      sieht vor dem Anlegen selbst nach (`schautSelbst`). „Schnittstelle aus“ und
+      „zu viel auf einmal“ kommen dort als 403.
+    · **Liste der Kalender** aus der Kalender-API, denn CalDAV zählt sie nicht auf.
+      Bei Google Ausgeblendetes und Googles Österreich-Feiertage beginnen ausgeblendet.
+    · **Privatadresse** bleibt als zweiter Weg; bringt die Anmeldung denselben
+      Kalender, weicht sie. Die Kennung (UID) ist gleich, Verknüpftes bleibt dran.
+    · „Neue Termine kommen in“ ist eine eigene Karte, weil sie über beide Quellen geht.
+    · Nebenbei: meldete sich ein Gerät mit einem anderen Konto wieder an, ging
+      Unabgeschicktes verloren; jetzt behält es Stoa.
+    · **Grenzen, mit Grund:** ein angemeldetes Google-Konto je Stoa-Konto, weil
+      „Personal mode“ nur das eigene zulässt (weitere über die Privatadresse). Termine
+      mit Gästen nur lesen, weil dabei Mails hinausgehen können. Mit echtem Google
+      nicht geprüft, nur gegen `caldav-nachbau.mjs`.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

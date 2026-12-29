@@ -9,8 +9,10 @@ import { rundeAllein, kopieVollstaendig, useAbgleich } from '@/data/web/abgleich
 import { altbestandUebernehmen } from '@/data/web/altbestand';
 import { googleStarten, googleTakt } from '@/data/web/google.web';
 import { googleLaden } from '@/data/web/googleAbos';
-import { icloudStarten, icloudTakt } from '@/data/web/icloud.web';
-import { icloudLaden } from '@/data/web/icloudAbgleich';
+import { anmeldungBeobachten, googleKonto, googleKontoAbgleich } from '@/data/web/googleKonto.web';
+import { useGoogleKonto } from '@/data/web/googleKontoTyp';
+import { icloud } from '@/data/web/icloud.web';
+import { icloudAbgleich } from '@/data/web/icloudAbgleich';
 import { useIcloud } from '@/data/web/icloudTyp';
 import { beiVermerk, kontoVergessen, setzeKonto } from '@/data/web/idb';
 import { auth, beiNeuemStand, server, sitzungDa } from '@/data/web/server.web';
@@ -81,7 +83,8 @@ function einmal(): Promise<void> {
       await rundeAllein(server);
       await planSenden();
       // Eigener Weg, eigene Fehler: Apple und Google dürfen den Abgleich nicht aufhalten.
-      void icloudTakt();
+      void icloud.takt();
+      void googleKonto.takt();
       void googleTakt();
       fehlversuche = 0;
     } catch (e) {
@@ -151,7 +154,8 @@ async function oeffnen(konto: Konto): Promise<void> {
     // Auch nach einem Abbruch mittendrin: übernommen ist erst, was weg ist.
     n = await altbestandUebernehmen().catch(() => 0);
     await einstellungenVerbinden();
-    await icloudLaden();
+    await icloudAbgleich.laden();
+    await googleKontoAbgleich.laden();
     await googleLaden();
   } catch (e) {
     // Alles, was nicht vom Server kommt, ist die Ablage dieses Browsers: voll
@@ -164,7 +168,9 @@ async function oeffnen(konto: Konto): Promise<void> {
   if (n > 0) melde(n === 1 ? 'Ein Eintrag aus diesem Browser liegt jetzt in deinem Konto.' : `${n} Einträge aus diesem Browser liegen jetzt in deinem Konto.`);
   abgleichStarten(konto.id);
   gleichAb();
-  icloudStarten();
+  icloud.starten();
+  googleKonto.starten();
+  anmeldungBeobachten();
   googleStarten();
   void pushEinrichten();
 }
@@ -240,8 +246,9 @@ export async function passwortAendern(alt: string, neu: string): Promise<string 
  *  meldet NICHT ab — außer `trotzdem`. */
 export async function abmelden(trotzdem = false): Promise<number> {
   await einmal();
-  if (useIcloud.getState().offen > 0) await icloudTakt(true);
-  const offen = useAbgleich.getState().offen + useIcloud.getState().offen;
+  if (useIcloud.getState().offen > 0) await icloud.takt(true);
+  if (useGoogleKonto.getState().offen > 0) await googleKonto.takt(true);
+  const offen = useAbgleich.getState().offen + useIcloud.getState().offen + useGoogleKonto.getState().offen;
   if (offen > 0 && !trotzdem) return offen;
   aktiv = false;
   if (uhr) clearTimeout(uhr);
