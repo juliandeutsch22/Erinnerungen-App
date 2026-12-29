@@ -11,6 +11,7 @@ type TaskRow = {
   event_id: string | null; deleted_at: string | null; rrule_until: string | null;
   start_date: string | null; expires_on: string | null; evening: number | null;
   waiting: number | null; waiting_for: string | null; person_id: string | null;
+  serien_tag: string | null;
 };
 
 function parseArray<T>(json: string | null): T[] {
@@ -33,6 +34,7 @@ function toTask(r: TaskRow): Task {
     dueTime: r.due_time,
     rrule: (r.rrule as Rrule | null) ?? null,
     rruleUntil: r.rrule_until ?? null,
+    serienTag: r.serien_tag ?? null,
     startDate: r.start_date ?? null,
     expiresOn: r.expires_on ?? null,
     evening: r.evening === 1,
@@ -63,11 +65,11 @@ export class SqliteTaskRepository implements TaskRepository {
     const db = await getDb();
     await db.runAsync(
       `INSERT OR REPLACE INTO tasks
-         (id, list_id, title, note, due_date, due_time, rrule, rrule_until, start_date, expires_on, evening, waiting, waiting_for, person_id, flagged, completed_at, notification_id, created_at, sort, tags, subtasks, event_id, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, list_id, title, note, due_date, due_time, rrule, rrule_until, serien_tag, start_date, expires_on, evening, waiting, waiting_for, person_id, flagged, completed_at, notification_id, created_at, sort, tags, subtasks, event_id, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         task.id, task.listId, task.title, task.note, task.dueDate, task.dueTime,
-        task.rrule, task.rruleUntil ?? null, task.startDate ?? null, task.expiresOn ?? null, task.evening ? 1 : 0,
+        task.rrule, task.rruleUntil ?? null, task.serienTag ?? null, task.startDate ?? null, task.expiresOn ?? null, task.evening ? 1 : 0,
         task.waiting ? 1 : 0, task.waitingFor ?? null, task.personId ?? null,
         task.flagged ? 1 : 0, task.completedAt, task.notificationId,
         task.createdAt, task.sort, JSON.stringify(task.tags ?? []), JSON.stringify(task.subtasks ?? []),
@@ -82,7 +84,7 @@ export class SqliteTaskRepository implements TaskRepository {
     const args: (string | number | null)[] = [];
     const map: Record<string, string> = {
       listId: 'list_id', title: 'title', note: 'note', dueDate: 'due_date', dueTime: 'due_time',
-      rrule: 'rrule', rruleUntil: 'rrule_until', startDate: 'start_date', expiresOn: 'expires_on', evening: 'evening',
+      rrule: 'rrule', rruleUntil: 'rrule_until', serienTag: 'serien_tag', startDate: 'start_date', expiresOn: 'expires_on', evening: 'evening',
       waiting: 'waiting', waitingFor: 'waiting_for', personId: 'person_id',
       flagged: 'flagged', completedAt: 'completed_at',
       notificationId: 'notification_id', sort: 'sort', tags: 'tags', subtasks: 'subtasks',

@@ -70,4 +70,9 @@ describe('countUntimedDue', () => {
     const done = task({ dueDate: '2026-07-03', completedAt: '2026-07-03T08:00:00.000Z' });
     expect(countUntimedDue([a, overdue, timed, future, done], '2026-07-03')).toBe(2);
   });
+  it('was bis zum Zieltag verfallen ist, zählt nicht mit', () => {
+    const vorbei = task({ dueDate: '2026-07-02', expiresOn: '2026-07-02' });
+    expect(countUntimedDue([vorbei], '2026-07-02')).toBe(1);
+    expect(countUntimedDue([vorbei], '2026-07-03')).toBe(0);
+  });
 });

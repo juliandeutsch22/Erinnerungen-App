@@ -197,7 +197,7 @@ export function addMonths(dueDate: string, n: number): string {
 
 /**
  * Ein Wiederholungsschritt ab `dueDate`. Monat/Jahr klemmen den Tag auf das
- * Monatsende (31.01. → 28./29.02.); der Anker-Tag wird nicht gespeichert.
+ * Monatsende (31.01. → 28./29.02.). Für ganze Serien: `naechsterSollTag`.
  */
 export function nextOccurrence(dueDate: string, rrule: Rrule): string {
   const p = parseRrule(rrule);
@@ -245,16 +245,35 @@ export function nextOccurrence(dueDate: string, rrule: Rrule): string {
   }
 }
 
+/** Einen Tag, den es nicht gibt ('2026-02-31'), auf das Monatsende setzen. */
+export function echterTag(soll: string): string {
+  const [y, m, d] = soll.split('-').map(Number);
+  return `${soll.slice(0, 8)}${String(Math.min(d, daysInMonth(y, m - 1))).padStart(2, '0')}`;
+}
+
+/** Der nächste Soll-Tag einer Regel. In Monaten und Jahren bleibt die Tageszahl
+ *  stehen, auch wo es sie nicht gibt: nur so folgt auf den 28. Februar wieder
+ *  der 31. März. Zum Anzeigen gehört `echterTag` darum. */
+export function naechsterSollTag(soll: string, rrule: Rrule): string {
+  const p = rruleParts(rrule);
+  if (!p || p.unit === 'd' || p.unit === 'w') return nextOccurrence(echterTag(soll), rrule);
+  const [y, m, d] = soll.split('-').map(Number);
+  const monat = m - 1 + (p.unit === 'm' ? p.n : p.n * 12);
+  return `${y + Math.floor(monat / 12)}-${String((monat % 12) + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 /**
- * Nächstes Vorkommen NACH `today` — überfällige Wiederholungen springen beim
- * Abhaken nicht in die Vergangenheit (5 Tage überfällige Tages-Aufgabe →
- * morgen, nicht vor 4 Tagen).
+ * Nächster Soll-Tag, der NACH `today` liegt — überfällige Wiederholungen
+ * springen beim Abhaken nicht in die Vergangenheit (5 Tage überfällige
+ * Tages-Aufgabe → morgen, nicht vor 4 Tagen).
  */
-export function nextOccurrenceAfter(dueDate: string, rrule: Rrule, today: string): string {
-  let next = nextOccurrence(dueDate, rrule);
-  while (next <= today) next = nextOccurrence(next, rrule);
+export function sollTagNach(soll: string, rrule: Rrule, today: string): string {
+  let next = naechsterSollTag(soll, rrule);
+  while (echterTag(next) <= today) next = naechsterSollTag(next, rrule);
   return next;
 }
+
+export const nextOccurrenceAfter = (dueDate: string, rrule: Rrule, today: string): string => echterTag(sollTagNach(dueDate, rrule, today));
 
 /** Ganze Kalendertage von `from` bis `to` (positiv = to liegt später). */
 export function daysBetween(from: string, to: string): number {
@@ -298,6 +317,12 @@ export function formatDueDate(dueDate: string, today: string): string {
   if (dueDate === today) return 'Heute';
   if (dueDate === addDays(today, 1)) return 'Morgen';
   if (dueDate === addDays(today, -1)) return 'Gestern';
+  return formatDatum(dueDate, today);
+}
+
+/** „Mi 15.10.“, in einem anderen Jahr mit Jahreszahl — auch für Text, der später
+ *  gelesen wird und deshalb kein „Morgen“ verträgt. */
+export function formatDatum(dueDate: string, today: string): string {
   const d = parseDateStr(dueDate);
   const sameYear = d.getFullYear() === parseDateStr(today).getFullYear();
   const base = `${WEEKDAYS_SHORT[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`;

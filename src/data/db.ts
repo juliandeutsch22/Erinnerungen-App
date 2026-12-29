@@ -127,7 +127,7 @@ export function getDb(): Promise<SQLiteDatabase> {
       // die Person, an der etwas hängt. `person_id` bewusst OHNE REFERENCES:
       // wird die Person gelöscht, bleibt die Aufgabe (das Lösen der Zuordnung
       // macht SqlitePersonRepository.remove selbst, in einer Transaktion).
-      for (const col of ['tags TEXT', 'subtasks TEXT', 'event_id TEXT', 'deleted_at TEXT', 'rrule_until TEXT', 'start_date TEXT', 'expires_on TEXT', 'evening INTEGER NOT NULL DEFAULT 0', 'waiting INTEGER NOT NULL DEFAULT 0', 'waiting_for TEXT', 'person_id TEXT']) {
+      for (const col of ['tags TEXT', 'subtasks TEXT', 'event_id TEXT', 'deleted_at TEXT', 'rrule_until TEXT', 'start_date TEXT', 'expires_on TEXT', 'evening INTEGER NOT NULL DEFAULT 0', 'waiting INTEGER NOT NULL DEFAULT 0', 'waiting_for TEXT', 'person_id TEXT', 'serien_tag TEXT']) {
         try {
           await db.execAsync(`ALTER TABLE tasks ADD COLUMN ${col};`);
         } catch {

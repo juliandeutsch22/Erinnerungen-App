@@ -17,6 +17,14 @@ const task = (over: Partial<Task>): Task => ({
 describe('duplicateListWithTasks', () => {
   const { list: copy, tasks } = duplicateListWithTasks(list, [task({}), task({ id: 't2', listId: 'anders' })]);
 
+  it('aus einem abgeschlossenen Projekt wird ein offenes, Wiederholung und Lebensspanne fallen mit dem Datum weg', () => {
+    const k = duplicateListWithTasks({ ...list, completedAt: '2026-07-01T08:00:00.000Z' }, [
+      task({ rrule: 'weekly', rruleUntil: '2026-09-01', serienTag: '2026-06-29', startDate: '2026-06-01', expiresOn: '2026-07-01', waiting: true, waitingFor: 'Amt' }),
+    ]);
+    expect(k.list.completedAt).toBeNull();
+    expect(k.tasks[0]).toMatchObject({ rrule: null, rruleUntil: null, serienTag: null, startDate: null, expiresOn: null, waiting: false, waitingFor: null });
+  });
+
   it('Kopie: neuer Name, neue ID, ohne Deadline; Ziel und Optik bleiben', () => {
     expect(copy.name).toBe('Packliste (Kopie)');
     expect(copy.id).not.toBe('l1');

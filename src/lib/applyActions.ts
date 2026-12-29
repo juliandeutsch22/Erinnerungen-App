@@ -15,7 +15,7 @@ import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { normalizePersonName } from '@/data/types';
 import { ausMarkdown } from '@/lib/notizForm';
 import { darunter, findeOrdner, ordnerName } from '@/lib/ordnerLogic';
-import { abhakstand, type Abhakstand, mitNeuemDatum, mitNeuerSpanne } from '@/lib/taskLogic';
+import { abhakstand, type Abhakstand, einmalAuf, mitNeuemDatum, mitNeuerSpanne } from '@/lib/taskLogic';
 
 /**
  * Ein Schritt zurück. Gibt einen Satz zurück, wenn er nicht ging, ohne
@@ -413,7 +413,8 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     }
     let patch: Partial<Omit<Task, 'id'>> = {};
     if (c.titel) patch.title = c.titel;
-    if (c.datum !== undefined) patch.dueDate = c.datum;
+    // Verschieben meint dieses eine Mal; mit neuer Wiederholung beginnt sie dort.
+    if (c.datum !== undefined) Object.assign(patch, c.datum && !c.wiederholung ? einmalAuf(t, c.datum) : { dueDate: c.datum });
     if (c.zeit !== undefined) patch.dueTime = c.zeit;
     if (c.liste) patch.listId = resolveListId(c.liste, alleListen, t.listId);
     if (c.wartet_auf !== undefined) {

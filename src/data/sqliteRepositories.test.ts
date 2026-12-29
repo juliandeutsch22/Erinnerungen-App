@@ -64,7 +64,7 @@ function aufgabe(over: Partial<Task> = {}): Task {
     dueDate: '2026-07-30',
     dueTime: null,
     rrule: null,
-    rruleUntil: null,
+    rruleUntil: null, serienTag: null,
     startDate: null,
     expiresOn: null,
     evening: false,
@@ -97,6 +97,7 @@ describe('Schema und Seed', () => {
     await tasks.create(
       aufgabe({
         rruleUntil: '2026-12-31',
+        serienTag: '2026-02-31',
         startDate: '2026-07-01',
         expiresOn: '2026-08-31',
         evening: true,
@@ -107,6 +108,7 @@ describe('Schema und Seed', () => {
     );
     const [t] = await tasks.getAll();
     expect(t.rruleUntil).toBe('2026-12-31');
+    expect(t.serienTag).toBe('2026-02-31');
     expect(t.startDate).toBe('2026-07-01');
     expect(t.expiresOn).toBe('2026-08-31');
     expect(t.evening).toBe(true);

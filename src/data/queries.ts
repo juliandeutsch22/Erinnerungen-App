@@ -115,7 +115,7 @@ export function useUpdateTask() {
     mutationFn: async ({ id, patch }: { id: string; patch: Partial<Omit<Task, 'id'>> }) => {
       const repo = getTaskRepository();
       // Ein neues Datum kann der alten Lebensspanne widersprechen.
-      const da = patch.dueDate === undefined ? undefined : (await repo.getAll()).find((t) => t.id === id);
+      const da = patch.dueDate === undefined && patch.rrule === undefined ? undefined : (await repo.getAll()).find((t) => t.id === id);
       await repo.update(id, da ? mitNeuemDatum(da, patch) : patch);
     },
     onSuccess: invalidate,
@@ -200,11 +200,14 @@ export function useAdoptOverdue() {
       const patches = adoptOverdueToToday(tasks, todayStr());
       // Vorher merken: das hier fasst ALLE überfälligen auf einmal an — ohne
       // Rückweg müsste man jedes Datum von Hand rekonstruieren.
-      const vorher = patches.map(({ id }) => ({ id, dueDate: tasks.find((t) => t.id === id)?.dueDate ?? null }));
-      for (const { id, dueDate } of patches) await repo.update(id, { dueDate });
+      const vorher = patches.map(({ id }) => {
+        const t = tasks.find((x) => x.id === id);
+        return { id, patch: { dueDate: t?.dueDate ?? null, serienTag: t?.serienTag ?? null } };
+      });
+      for (const { id, patch } of patches) await repo.update(id, patch);
       if (patches.length > 0) {
         rememberUndo(patches.length === 1 ? 'Auf heute geholt' : `${patches.length} auf heute geholt`, async () => {
-          for (const { id, dueDate } of vorher) await repo.update(id, { dueDate });
+          for (const { id, patch } of vorher) await repo.update(id, patch);
           invalidate();
         });
       }

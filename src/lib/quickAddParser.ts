@@ -1,9 +1,9 @@
 // quickAddParser.ts — deutscher Mini-Parser für die Quick-Add-Zeile (Fahrplan §3.4):
 // „Milch morgen", „Miete am 1. jeden monat", „Anruf mo 9:00" → Datum/Uhrzeit/
 // Wiederholung werden erkannt und aus dem Titel entfernt. Reine Funktion, testbar.
-import type { Rrule } from '@/data/types';
+import type { Rrule, RruleUnit } from '@/data/types';
 import { normalizeTag } from '@/data/types';
-import { addDays, parseDateStr, toDateStr } from '@/lib/dates';
+import { addDays, buildRrule, buildWeekdayRrule, parseDateStr, toDateStr } from '@/lib/dates';
 
 export type QuickAddResult = {
   title: string;
@@ -26,6 +26,9 @@ const WEEKDAYS: Record<string, number> = {
 };
 const WEEKDAY_LANG = 'montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag';
 const WEEKDAY_ALTS = `${WEEKDAY_LANG}|mo|di|mi|do|fr|sa|so`;
+
+const ZAHLEN: Record<string, number> = { zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, acht: 8, zehn: 10, zwölf: 12 };
+const EINHEIT: Record<string, RruleUnit> = { tag: 'd', tage: 'd', woche: 'w', wochen: 'w', monat: 'm', monate: 'm', jahr: 'y', jahre: 'y' };
 
 /** Nächstes Vorkommen des Wochentags NACH heute (heute gemeint → „heute" tippen). */
 function nextWeekday(today: string, targetDow: number): string {
@@ -92,10 +95,25 @@ export function parseQuickAdd(input: string, today: string): QuickAddResult {
   // 1. Wiederholung (vor Wochentag/Datum, weil „jeden montag" beides enthält).
   strip(/(?<=\s)(jeden tag|täglich)(?=[\s,.!]|$)/i, () => { rrule = 'daily'; });
   strip(/(?<=\s)(an werktagen|jeden werktag|werktags)(?=[\s,.!]|$)/i, () => { rrule = 'weekdays'; });
-  strip(new RegExp(`(?<=\\s)jede[nm]?\\s+(${WEEKDAY_ALTS})(?=[\\s,.!]|$)`, 'i'), (m) => {
-    rrule = 'weekly';
-    dueDate = nextWeekday(today, WEEKDAYS[m[1].toLowerCase()]);
+  // „alle 2 Wochen“, „alle drei Tage“, „jede zweite Woche“, „alle 3 Monate nach Erledigen“.
+  strip(new RegExp(`(?<=\\s)alle\\s+(\\d{1,3}|${Object.keys(ZAHLEN).join('|')})\\s+(tage|wochen|monate|jahre)(\\s+nach\\s+(?:dem\\s+)?erledigen)?(?=[\\s,.!]|$)`, 'i'), (m) => {
+    const n = ZAHLEN[m[1].toLowerCase()] ?? Number(m[1]);
+    if (n < 1) return false;
+    rrule = buildRrule(n, EINHEIT[m[2].toLowerCase()], m[3] !== undefined);
   });
+  strip(/(?<=\s)jede[nsr]?\s+(zweite|dritte|vierte)[ns]?\s+(tag|woche|monat|jahr)(?=[\s,.!]|$)/i, (m) => {
+    rrule = buildRrule({ zweite: 2, dritte: 3, vierte: 4 }[m[1].toLowerCase()]!, EINHEIT[m[2].toLowerCase()], false);
+  });
+  // „jeden Montag“, „jeden Mo und Do“, „montags“, „dienstags und freitags“. Neben
+  // „alle 2 Wochen“ nennt der Wochentag nur noch den ersten Tag.
+  const reihe = (ein: string) => `(${ein})((?:\\s*,\\s*(?:${ein})|\\s+und\\s+(?:${ein}))*)(?=[\\s,.!]|$)`;
+  const anTagen = (m: RegExpMatchArray) => {
+    const tage = [m[1], ...m[2].split(/\s*,\s*|\s+und\s+/i)].filter(Boolean).map((t) => WEEKDAYS[t.toLowerCase()] ?? WEEKDAYS[t.toLowerCase().slice(0, -1)]);
+    dueDate = tage.map((t) => nextWeekday(today, t)).sort()[0];
+    if (!rrule) rrule = new Set(tage).size === 1 ? 'weekly' : buildWeekdayRrule(tage);
+  };
+  strip(new RegExp(`(?<=\\s)jede[nm]?\\s+${reihe(WEEKDAY_ALTS)}`, 'i'), anTagen);
+  strip(new RegExp(`(?<=\\s)(?:immer\\s+)?${reihe(`(?:${WEEKDAY_LANG})s`)}`, 'i'), anTagen);
   strip(/(?<=\s)(jede woche|wöchentlich)(?=[\s,.!]|$)/i, () => { rrule = 'weekly'; });
   strip(/(?<=\s)(jeden monat|monatlich)(?=[\s,.!]|$)/i, () => { rrule = 'monthly'; });
   strip(/(?<=\s)(jedes jahr|jährlich)(?=[\s,.!]|$)/i, () => { rrule = 'yearly'; });

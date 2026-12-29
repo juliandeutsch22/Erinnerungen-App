@@ -39,7 +39,7 @@ describe('listToShareText', () => {
       '2026-07-21',
     );
     expect(text).toContain('Rom-Reise');
-    expect(text).toContain('☐ Tickets kaufen — 2026-07-25 18:00');
+    expect(text).toContain('☐ Tickets kaufen — Sa 25.7. 18:00');
     expect(text).toContain('☐ Koffer packen');
     expect(text).toContain('☑ Reisepass prüfen');
     // Offene vor erledigten.
@@ -49,7 +49,7 @@ describe('listToShareText', () => {
   it('nimmt Ziel und Deadline mit', () => {
     const text = listToShareText({ ...list, goal: 'Entspannen', deadline: '2026-08-01' }, [], '2026-07-21');
     expect(text).toContain('Ziel: Entspannen');
-    expect(text).toContain('Deadline: 2026-08-01');
+    expect(text).toContain('Deadline: Sa 1.8. (');
   });
 
   it('rückt Unteraufgaben ein', () => {

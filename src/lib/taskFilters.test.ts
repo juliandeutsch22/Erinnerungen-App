@@ -143,3 +143,14 @@ describe('filterGrund — WARUM ist die Ausbeute leer?', () => {
     expect(g).toEqual({ art: 'kriterium', feld: 'tags' });
   });
 });
+
+it('ordnet nach Fälligkeit, Undatiertes danach, Erledigtes zuletzt', () => {
+  const xs = [
+    task({ id: 'ohne' }),
+    task({ id: 'fertig', completedAt: '2026-07-01T10:00:00.000Z', dueDate: '2026-06-01' }),
+    task({ id: 'spaeter', dueDate: '2026-07-09' }),
+    task({ id: 'frueh', dueDate: '2026-07-04', dueTime: '08:00' }),
+    task({ id: 'tags', dueDate: '2026-07-04' }),
+  ];
+  expect(applyFilter(xs, { ...emptyFilter(), includeCompleted: true }, TODAY).map((t) => t.id)).toEqual(['frueh', 'tags', 'spaeter', 'ohne', 'fertig']);
+});

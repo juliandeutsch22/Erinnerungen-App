@@ -1,6 +1,6 @@
 // taskLogic.test.ts — Überfällig-Ableitung, Abhak-Semantik, Gruppierungen.
 import type { List, Task } from '@/data/types';
-import { anTerminen, abhakstand, listenReihenfolge, mitNeuemDatum, mitNeuerSpanne, adoptOverdueToToday, groupPlanned, listProgress, groupToday, groupUpcomingDays, isDueToday, isOverdue, recentlyCompleted, resolveCompletion, projectState, projectDeadlineLabel, projectShowsDeadline, kuerzeErledigte, isCurrent, isDormant, isExpired, isWaiting, expiredTasks, lifespanLabel, listenGruppe, waitingLabel, waitingTasks } from './taskLogic';
+import { anTerminen, abhakstand, einmalAuf, listenReihenfolge, mitNeuemDatum, mitNeuerSpanne, adoptOverdueToToday, groupPlanned, listProgress, groupToday, groupUpcomingDays, isDueToday, isOverdue, recentlyCompleted, resolveCompletion, projectState, projectDeadlineLabel, projectShowsDeadline, kuerzeErledigte, isCurrent, isDormant, isExpired, isWaiting, expiredTasks, lifespanLabel, listenGruppe, waitingLabel, waitingTasks } from './taskLogic';
 
 const TODAY = '2026-07-03';
 
@@ -156,7 +156,7 @@ describe('adoptOverdueToToday', () => {
       task({ id: 'c', dueDate: '2026-06-30', completedAt: '2026-07-01T10:00:00.000Z' }), // erledigt
       task({ id: 'd', dueDate: null }), // undatiert
     ];
-    expect(adoptOverdueToToday(tasks, TODAY)).toEqual([{ id: 'a', dueDate: TODAY }]);
+    expect(adoptOverdueToToday(tasks, TODAY)).toEqual([{ id: 'a', patch: { dueDate: TODAY } }]);
   });
 
   it('leere Liste, wenn nichts überfällig ist', () => {
@@ -463,7 +463,7 @@ describe('Wiederholung beginnt von vorn', () => {
       dueDate: '2026-07-10', waiting: false, waitingFor: null,
       subtasks: [{ id: 's1', title: 'a', done: false }, { id: 's2', title: 'b', done: false }],
     });
-    expect({ ...t, ...patch, ...abhakstand(t) }).toEqual(t);
+    expect({ ...t, ...patch, ...abhakstand(t) }).toEqual({ ...t, serienTag: null });
   });
   it('ohne Wiederholung bleiben die Schritte, wie sie sind', () => {
     expect(Object.keys(resolveCompletion(task({ subtasks: [{ id: 's', title: 'a', done: true }] }), TODAY))).toEqual(['completedAt']);
@@ -540,5 +540,49 @@ describe('mitNeuerSpanne', () => {
     expect(mitNeuerSpanne(t, { startDate: '2026-08-10' })).toEqual({ startDate: '2026-08-10', dueDate: '2026-08-10', expiresOn: null });
     expect(mitNeuerSpanne(t, { expiresOn: '2026-08-01' })).toEqual({ expiresOn: '2026-08-01', dueDate: '2026-08-01', startDate: null });
     expect(mitNeuerSpanne(t, { startDate: null, title: 'x' })).toEqual({ startDate: null, title: 'x' });
+  });
+});
+
+describe('Serien behalten ihren Rhythmus', () => {
+  /** Hakt der Reihe nach an diesen Tagen ab und nennt die Fälligkeiten. */
+  const lauf = (t: Task, tage: (string | null)[]) => {
+    let x = t;
+    return tage.map((tag) => {
+      x = { ...x, ...resolveCompletion(x, tag ?? x.dueDate!) };
+      return x.dueDate;
+    });
+  };
+  it('am 31.: der Februar kürzt nur sich selbst', () => {
+    expect(lauf(task({ rrule: 'monthly', dueDate: '2026-01-31' }), [null, null, null, null])).toEqual(['2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31']);
+  });
+  it('am 29. Februar: jedes vierte Jahr wieder der 29.', () => {
+    expect(lauf(task({ rrule: 'yearly', dueDate: '2024-02-29' }), [null, null, null, null])).toEqual(['2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29']);
+  });
+  it('lange liegen gelassen springt es über heute, nicht in die Vergangenheit', () => {
+    expect(lauf(task({ rrule: 'monthly', dueDate: '2026-01-31' }), ['2026-03-05'])).toEqual(['2026-03-31']);
+  });
+  it('einmal verschoben, bleibt der Wochentag', () => {
+    const muell = task({ rrule: 'weekly', dueDate: '2026-07-01' }); // Mittwoch
+    const verschoben = { ...muell, ...einmalAuf(muell, '2026-07-03') };
+    expect(verschoben.serienTag).toBe('2026-07-01');
+    expect(lauf(verschoben, ['2026-07-03'])).toEqual(['2026-07-08']);
+    // Zweimal verschoben zählt immer noch der ursprüngliche Tag, zurück ist zurück.
+    expect({ ...verschoben, ...einmalAuf(verschoben, '2026-07-04') }.serienTag).toBe('2026-07-01');
+    expect(einmalAuf(verschoben, '2026-07-01').serienTag).toBeNull();
+  });
+  it('„Auf heute“ verschiebt ebenfalls nur dieses Mal', () => {
+    expect(adoptOverdueToToday([task({ id: 'w', rrule: 'weekly', dueDate: '2026-07-01' })], TODAY)).toEqual([{ id: 'w', patch: { dueDate: TODAY, serienTag: '2026-07-01' } }]);
+  });
+  it('nach Erledigen: Wochen, Monate und Jahre sind keine Tage', () => {
+    const ab = (rrule: Task['rrule']) => resolveCompletion(task({ rrule, dueDate: '2026-06-01' }), TODAY).dueDate;
+    expect([ab('after:3d'), ab('after:2w'), ab('after:1m'), ab('after:1y')]).toEqual(['2026-07-06', '2026-07-17', '2026-08-03', '2027-07-03']);
+    expect(einmalAuf(task({ rrule: 'after:2w', dueDate: '2026-07-01' }), TODAY)).toEqual({ dueDate: TODAY });
+  });
+  it('ein neues Datum oder eine neue Regel im Editor beginnt von vorn', () => {
+    const t = task({ rrule: 'weekly', dueDate: '2026-07-03', serienTag: '2026-07-01' });
+    expect(mitNeuemDatum(t, { dueDate: '2026-07-10', rrule: 'weekly' }).serienTag).toBeNull();
+    expect(mitNeuemDatum(t, { rrule: 'monthly' }).serienTag).toBeNull();
+    // Unverändert gesichert bleibt er stehen.
+    expect('serienTag' in mitNeuemDatum(t, { dueDate: '2026-07-03', rrule: 'weekly', title: 'x' })).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import type { PersonLast } from '@/lib/personen';
 import { findePerson, personNachtrag } from '@/lib/personen';
 import { isExpired, isOpen, isWaiting } from '@/lib/taskLogic';
+import { rememberUndo } from '@/lib/undo';
 import { useToday } from '@/lib/useToday';
 
 import { eventPeopleKey } from './eventPersonQueries';
@@ -89,6 +90,9 @@ export function useUpdatePerson() {
  */
 export function useDeletePerson() {
   const qc = useQueryClient();
+  const neuLesen = () => {
+    for (const queryKey of [peopleKey, queryKeys.tasks, ['notes'], ['chats'], eventPeopleKey]) void qc.invalidateQueries({ queryKey });
+  };
   return useMutation({
     mutationFn: async (id: string) => {
       const [tasks, notes, chats] = await Promise.all([
@@ -96,22 +100,30 @@ export function useDeletePerson() {
         getNoteRepository().getAll(),
         getChatRepository().getAll(),
       ]);
-      for (const t of tasks) if (t.personId === id) await getTaskRepository().update(t.id, { personId: null });
-      for (const n of notes) if (n.personId === id) await getNoteRepository().update(n.id, { personId: null });
-      for (const c of chats) if (c.personId === id) await getChatRepository().update(c.id, { personId: null });
+      const person = (await getPersonRepository().getAll()).find((p) => p.id === id);
+      const termine = (await getEventPersonRepository().getAll()).filter((l) => l.personId === id);
+      const [ta, na, ca] = [tasks, notes, chats].map((xs) => (xs as { id: string; personId?: string | null }[]).filter((x) => x.personId === id));
+      const haengen = async (personId: string | null) => {
+        for (const t of ta) await getTaskRepository().update(t.id, { personId });
+        for (const n of na) await getNoteRepository().update(n.id, { personId });
+        for (const c of ca) await getChatRepository().update(c.id, { personId });
+      };
+      await haengen(null);
       // Termin-Verknüpfungen liegen in einer eigenen Tabelle — sie müssen
       // ausdrücklich mit weg, sonst bliebe ein Termin an einer Person
       // hängen, den es nicht mehr gibt.
       await getEventPersonRepository().removeForPerson(id);
       await getPersonRepository().remove(id);
+      if (person) {
+        rememberUndo(`${person.name} gelöscht`, async () => {
+          await getPersonRepository().create(person);
+          await haengen(id);
+          for (const l of termine) await getEventPersonRepository().link(l.eventId, id);
+          neuLesen();
+        });
+      }
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: peopleKey });
-      void qc.invalidateQueries({ queryKey: queryKeys.tasks });
-      void qc.invalidateQueries({ queryKey: ['notes'] });
-      void qc.invalidateQueries({ queryKey: ['chats'] });
-      void qc.invalidateQueries({ queryKey: eventPeopleKey });
-    },
+    onSuccess: neuLesen,
   });
 }
 

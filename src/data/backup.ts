@@ -438,6 +438,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
       dueTime: str(t.dueTime) ? t.dueTime : null,
       rrule: isRrule(t.rrule) ? t.rrule : null,
       rruleUntil: str(t.rruleUntil) ? t.rruleUntil : null,
+      ...(str(t.serienTag) ? { serienTag: t.serienTag } : {}),
       startDate: str(t.startDate) ? t.startDate : null,
       expiresOn: str(t.expiresOn) ? t.expiresOn : null,
       evening: t.evening === true,

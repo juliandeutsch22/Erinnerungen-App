@@ -2,7 +2,7 @@
 // Kombiniert Tags, Flagge und Zeitraum; testbar ohne UI/DB.
 import type { Subtask, Task } from '@/data/types';
 import { addDays } from '@/lib/dates';
-import { isCurrent, isOpen, isOverdue } from '@/lib/taskLogic';
+import { byTimeThenCreation, isCurrent, isOpen, isOverdue } from '@/lib/taskLogic';
 
 export type FilterRange = 'all' | 'today' | 'week' | 'overdue' | 'undated';
 
@@ -37,6 +37,14 @@ function matchesRange(t: Task, range: FilterRange, today: string): boolean {
   }
 }
 
+/** Offenes nach Datum und Uhrzeit, Undatiertes danach, zuletzt Erledigtes (neuestes oben). */
+function nachFaelligkeit(a: Task, b: Task): number {
+  if (isOpen(a) !== isOpen(b)) return isOpen(a) ? -1 : 1;
+  if (!isOpen(a)) return a.completedAt! < b.completedAt! ? 1 : -1;
+  if (a.dueDate !== b.dueDate) return a.dueDate === null ? 1 : b.dueDate === null ? -1 : a.dueDate < b.dueDate ? -1 : 1;
+  return byTimeThenCreation(a, b);
+}
+
 /** Wendet einen Filter auf die Aufgabenliste an (reine Funktion). */
 export function applyFilter(tasks: Task[], filter: Omit<SavedFilter, 'id' | 'name'>, today: string): Task[] {
   return tasks.filter((t) => {
@@ -48,7 +56,7 @@ export function applyFilter(tasks: Task[], filter: Omit<SavedFilter, 'id' | 'nam
     if (filter.tags.length > 0 && !filter.tags.every((tag) => t.tags.includes(tag))) return false;
     if (!matchesRange(t, filter.range, today)) return false;
     return true;
-  });
+  }).sort(nachFaelligkeit);
 }
 
 /** Alle vergebenen Tags mit Häufigkeit, absteigend sortiert (für Vorschläge/Filter). */

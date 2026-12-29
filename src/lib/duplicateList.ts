@@ -16,6 +16,8 @@ export function duplicateListWithTasks(
     name: `${list.name} (Kopie)`,
     // Projekt-Zustand gehört zum Original — die Kopie startet neutral.
     deadline: null,
+    completedAt: null,
+    deletedAt: null,
     sort: now.getTime(),
     createdAt: now.toISOString(),
   };
@@ -30,6 +32,14 @@ export function duplicateListWithTasks(
       // Fällige Daten der Vorlage sind Vergangenheit — die Kopie plant neu.
       dueDate: null,
       dueTime: null,
+      // Ohne Datum gibt es auch keine Wiederholung und keine Lebensspanne.
+      rrule: null,
+      rruleUntil: null,
+      serienTag: null,
+      startDate: null,
+      expiresOn: null,
+      waiting: false,
+      waitingFor: null,
       eventId: null,
       subtasks: t.subtasks.map((s) => ({ ...s, id: newId(), done: false })),
       createdAt: now.toISOString(),

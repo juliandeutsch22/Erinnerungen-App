@@ -21,9 +21,10 @@ import { Klapp } from '@/components/Zeile';
 import { useDeviceEvents } from '@/data/calendarQueries';
 import { useTasks, useUpdateTask } from '@/data/queries';
 import type { Task } from '@/data/types';
-import { addDays, nextWeekend } from '@/lib/dates';
+import { addDays, isAfterCompletionRule, nextWeekend } from '@/lib/dates';
 import { hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
+import { einmalAuf } from '@/lib/taskLogic';
 import { aufgabenBloecke, findFreeSlots } from '@/lib/timeboxing';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
@@ -97,7 +98,7 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
 
   const apply = (patch: { dueDate: string | null; dueTime?: string | null; evening?: boolean }) => {
     hapticSelect();
-    updateTask.mutate({ id: task.id, patch });
+    updateTask.mutate({ id: task.id, patch: patch.dueDate ? { ...patch, ...einmalAuf(task, patch.dueDate) } : patch });
     onClose();
   };
 
@@ -106,6 +107,9 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
       <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.md }} numberOfLines={1}>
         {task.title}
       </Type>
+      {task.rrule && !isAfterCompletionRule(task.rrule) && (
+        <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.md }}>Gilt nur für dieses Mal, die Wiederholung bleibt.</Type>
+      )}
 
       <Group>
         <Row colors={colors} icon={Moon} label="Heute Abend" onPress={() => apply(heuteAbend)} />

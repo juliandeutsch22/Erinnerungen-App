@@ -1,7 +1,7 @@
 // shareText.ts — reine Logik: Notiz oder Liste in schlichten Text gießen, den
 // das iOS-Share-Sheet in Nachricht, Mail o. Ä. weitergibt. Kein Markdown-
 // Zauber, keine App-internen Verknüpfungen — nur der lesbare Inhalt.
-import { deadlineLabel } from '@/lib/dates';
+import { deadlineLabel, formatDatum } from '@/lib/dates';
 import { noteTitle } from '@/lib/noteLogic';
 import { klartext } from '@/lib/notizForm';
 import type { List, Task } from '@/data/types';
@@ -23,7 +23,7 @@ export function noteShareTitle(body: string): string {
 export function listToShareText(list: List, tasks: Task[], today: string): string {
   const lines: string[] = [list.name];
   if (list.goal) lines.push(`Ziel: ${list.goal}`);
-  if (list.deadline) lines.push(`Deadline: ${list.deadline} (${deadlineLabel(list.deadline, today)})`);
+  if (list.deadline) lines.push(`Deadline: ${formatDatum(list.deadline, today)} (${deadlineLabel(list.deadline, today)})`);
   lines.push('');
 
   const open = tasks.filter((t) => t.completedAt === null);
@@ -31,7 +31,7 @@ export function listToShareText(list: List, tasks: Task[], today: string): strin
 
   for (const t of open) {
     let line = `☐ ${t.title}`;
-    if (t.dueDate) line += ` — ${t.dueDate}${t.dueTime ? ` ${t.dueTime}` : ''}`;
+    if (t.dueDate) line += ` — ${formatDatum(t.dueDate, today)}${t.dueTime ? ` ${t.dueTime}` : ''}`;
     lines.push(line);
     // Unteraufgaben eingerückt darunter.
     for (const s of t.subtasks) lines.push(`   ${s.done ? '☑' : '☐'} ${s.title}`);

@@ -1,6 +1,6 @@
 // taskLogic.ts — reine Ableitungen über Aufgaben (testbar, ohne UI/DB).
 import type { List, Rrule, Task } from '@/data/types';
-import { addDays, deadlineLabel, isAfterCompletionRule, nextOccurrenceAfter, parseRrule, toDateStr } from '@/lib/dates';
+import { addDays, deadlineLabel, echterTag, isAfterCompletionRule, nextOccurrence, sollTagNach, toDateStr } from '@/lib/dates';
 
 export function isOpen(t: Task): boolean {
   return t.completedAt === null;
@@ -25,7 +25,7 @@ export function isDueToday(t: Task, today: string): boolean {
 export function recentlyCompleted(tasks: Task[], today: string): Task[] {
   const cutoff = addDays(today, -30);
   return tasks
-    .filter((t) => t.completedAt !== null && t.completedAt.slice(0, 10) >= cutoff)
+    .filter((t) => t.completedAt !== null && toDateStr(new Date(t.completedAt)) >= cutoff)
     .sort((a, b) => (a.completedAt! < b.completedAt! ? 1 : -1));
 }
 
@@ -55,7 +55,7 @@ export function kuerzeErledigte(erledigte: Task[], grenze: number = ERLEDIGT_KUR
  * `completedAt` gesetzt.
  */
 export function resolveCompletion(
-  t: Pick<Task, 'dueDate' | 'rrule' | 'rruleUntil'> & Partial<Pick<Task, 'subtasks' | 'waiting'>>,
+  t: Pick<Task, 'dueDate' | 'rrule' | 'rruleUntil'> & Partial<Pick<Task, 'subtasks' | 'waiting' | 'serienTag'>>,
   today: string,
   now: Date = new Date(),
 ): Partial<Task> {
@@ -64,15 +64,15 @@ export function resolveCompletion(
     // „x Tage nach Erledigung": die neue Fälligkeit zählt ab HEUTE (dem Tag des
     // Abhakens), nicht ab dem alten Datum — sonst stapelt sich Überfälliges,
     // obwohl nichts überfällig ist (Pflanzen gießen, Filter wechseln).
-    const next = isAfterCompletionRule(rule)
-      ? addDays(today, parseRrule(rule)!.n)
-      : nextOccurrenceAfter(t.dueDate, rule, today);
+    const soll = isAfterCompletionRule(rule) ? nextOccurrence(today, rule) : sollTagNach(t.serienTag ?? t.dueDate, rule, today);
+    const next = echterTag(soll);
     // Serienende erreicht → die Aufgabe ist endgültig fertig, statt ewig weiterzulaufen.
     if (t.rruleUntil && next > t.rruleUntil) return { completedAt: now.toISOString() };
     // Das nächste Mal beginnt von vorn: abgehakte Schritte wären sonst schon
     // „fertig“, und ein altes Warten hielte die Aufgabe aus „Heute“ heraus.
     return {
       dueDate: next,
+      ...(soll !== next || t.serienTag ? { serienTag: soll === next ? null : soll } : {}),
       ...(t.subtasks?.some((s) => s.done) ? { subtasks: t.subtasks.map((s) => ({ ...s, done: false })) } : {}),
       ...(t.waiting ? { waiting: false, waitingFor: null } : {}),
     };
@@ -82,9 +82,17 @@ export function resolveCompletion(
 
 /** Der Stand, den ein Zurücknehmen des Abhakens wiederherstellen muss — alles,
  *  was `resolveCompletion` anfassen kann. */
-export type Abhakstand = Pick<Task, 'completedAt' | 'dueDate' | 'subtasks' | 'waiting' | 'waitingFor'>;
+export type Abhakstand = Pick<Task, 'completedAt' | 'dueDate' | 'serienTag' | 'subtasks' | 'waiting' | 'waitingFor'>;
 export function abhakstand(t: Abhakstand): Abhakstand {
-  return { completedAt: t.completedAt, dueDate: t.dueDate, subtasks: t.subtasks, waiting: t.waiting ?? false, waitingFor: t.waitingFor ?? null };
+  return { completedAt: t.completedAt, dueDate: t.dueDate, serienTag: t.serienTag ?? null, subtasks: t.subtasks, waiting: t.waiting ?? false, waitingFor: t.waitingFor ?? null };
+}
+
+/** Dieses EINE Mal an einem anderen Tag — die Serie behält ihren Rhythmus. Wer den
+ *  Rhythmus selbst ändern will, tut das im Editor (dort zählt das neue Datum). */
+export function einmalAuf(t: Pick<Task, 'dueDate' | 'rrule' | 'serienTag'>, dueDate: string): Pick<Task, 'dueDate'> & { serienTag?: string | null } {
+  if (!t.dueDate || !t.rrule || isAfterCompletionRule(t.rrule)) return { dueDate };
+  const soll = t.serienTag ?? t.dueDate;
+  return { dueDate, serienTag: soll === dueDate ? null : soll };
 }
 
 /**
@@ -94,11 +102,13 @@ export function abhakstand(t: Abhakstand): Abhakstand {
  * Ohne Datum gibt es weder Uhrzeit noch Wiederholung.
  */
 export function mitNeuemDatum<P extends Partial<Omit<Task, 'id'>>>(
-  t: Pick<Task, 'startDate' | 'expiresOn'>,
+  t: Pick<Task, 'startDate' | 'expiresOn'> & Partial<Pick<Task, 'dueDate' | 'rrule' | 'serienTag'>>,
   patch: P,
 ): P & Partial<Task> {
-  if (patch.dueDate === undefined) return patch;
-  const out: P & Partial<Task> = { ...patch };
+  // Ein neues Datum oder eine neue Regel fängt den Rhythmus von vorn an.
+  const neuAb = t.serienTag && !('serienTag' in patch) && ((patch.dueDate !== undefined && patch.dueDate !== t.dueDate) || (patch.rrule !== undefined && patch.rrule !== t.rrule));
+  const out: P & Partial<Task> = neuAb ? { ...patch, serienTag: null } : { ...patch };
+  if (patch.dueDate === undefined) return out;
   if (patch.dueDate === null) {
     out.dueTime = null;
     out.rrule = null;
@@ -199,8 +209,8 @@ export function groupToday(tasks: Task[], today: string): TodayGroups {
  * Ergebnis sind die zu setzenden Patches (dueDate → heute); die Uhrzeit bleibt
  * unangetastet, erledigte/undatierte bleiben außen vor. Reine Funktion.
  */
-export function adoptOverdueToToday(tasks: Task[], today: string): { id: string; dueDate: string }[] {
-  return tasks.filter((t) => isOverdue(t, today)).map((t) => ({ id: t.id, dueDate: today }));
+export function adoptOverdueToToday(tasks: Task[], today: string): { id: string; patch: Partial<Omit<Task, 'id'>> }[] {
+  return tasks.filter((t) => isOverdue(t, today)).map((t) => ({ id: t.id, patch: einmalAuf(t, today) }));
 }
 
 /**

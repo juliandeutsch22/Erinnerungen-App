@@ -229,3 +229,25 @@ describe('Abend', () => {
     expect(p('Abendessen morgen')).toMatchObject({ title: 'Abendessen', evening: false });
   });
 });
+
+describe('Wiederholungen in eigenen Abständen', () => {
+  // Montag, 28.12.2026
+  const p = (s: string) => parseQuickAdd(s, '2026-12-28');
+  it.each([
+    ['Blumen gießen alle 3 Tage', 'Blumen gießen', 'every:3d', '2026-12-28'],
+    ['Bettwäsche alle zwei Wochen', 'Bettwäsche', 'every:2w', '2026-12-28'],
+    ['Altpapier alle 2 Wochen am Freitag', 'Altpapier', 'every:2w', '2027-01-01'],
+    ['Putzen jede zweite Woche', 'Putzen', 'every:2w', '2026-12-28'],
+    ['Filter wechseln alle 6 Monate nach Erledigen', 'Filter wechseln', 'after:6m', '2026-12-28'],
+    ['Training jeden Mo und Do', 'Training', 'wd:1,4', '2026-12-31'],
+    ['Training jeden Montag, Mittwoch und Freitag 18 Uhr', 'Training', 'wd:1,3,5', '2026-12-30'],
+    ['Müll dienstags', 'Müll', 'weekly', '2026-12-29'],
+    ['Lauf dienstags und samstags', 'Lauf', 'wd:2,6', '2026-12-29'],
+    ['Yoga jeden Montag', 'Yoga', 'weekly', '2027-01-04'],
+  ])('%s', (s, title, rrule, dueDate) => {
+    expect(p(s)).toMatchObject({ title, rrule, dueDate });
+  });
+  it.each(['Brot für alle Tage kaufen', 'Montagsrunde vorbereiten', 'alle 0 Tage'])('„%s“ ist keine Wiederholung', (s) => {
+    expect(p(s)).toMatchObject({ title: s, rrule: null });
+  });
+});

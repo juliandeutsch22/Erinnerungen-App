@@ -44,6 +44,7 @@ export function countUntimedDue(tasks: Task[], targetDay: string): number {
     (t) =>
       t.completedAt === null &&
       !isWaiting(t) &&
+      !isExpired(t, targetDay) &&
       t.dueTime === null &&
       t.dueDate !== null &&
       t.dueDate <= targetDay,

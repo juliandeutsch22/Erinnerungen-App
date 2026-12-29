@@ -65,6 +65,13 @@ export type Task = {
   /** Ende der Serie ('YYYY-MM-DD'): rückt die Wiederholung darüber hinaus,
    *  wird die Aufgabe endgültig erledigt. Optional — fehlend = ohne Ende. */
   rruleUntil?: string | null;
+  /**
+   * Der Tag, an dem dieses Mal nach der REGEL dran wäre — nur gesetzt, wenn
+   * `dueDate` davon abweicht: einmalig verschoben, oder der Monat ist kürzer
+   * („am 31.“ im Februar). Darf deshalb ein Tag sein, den es nicht gibt
+   * ('2026-02-31'). Von hier zählt das nächste Mal, sonst verrutschte die Serie.
+   */
+  serienTag?: string | null;
   /** AB wann die Aufgabe überhaupt sichtbar ist ('YYYY-MM-DD').
    *  „Winterreifen wechseln" gehört in den Oktober — bis dahin existiert sie,
    *  liegt aber nicht im Weg. Null = ab sofort. */
