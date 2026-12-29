@@ -16,8 +16,10 @@ export type IcloudStand = {
   /** Eigene Änderungen, die noch nicht bei Apple sind. */
   offen: number;
   problem: 'netz' | 'kennwort' | null;
+  /** Kalender, die sich beim letzten Mal nicht (ganz) holen ließen, mit dem Grund. */
+  luecken: Record<string, string>;
 };
-export const LEER: IcloudStand = { benutzer: null, kalender: [], laeuft: false, fortschritt: null, zuletzt: 0, offen: 0, problem: null };
+export const LEER: IcloudStand = { benutzer: null, kalender: [], laeuft: false, fortschritt: null, zuletzt: 0, offen: 0, problem: null, luecken: {} };
 export const useIcloud = create<IcloudStand>(() => LEER);
 
 /** In welchen Kalender Neues kommt, solange niemand etwas anderes gewählt hat:

@@ -21,6 +21,10 @@ export function nachbau({ benutzer = 'ich@icloud.example', kennwort = 'abcdefghi
     protokoll: [],
     /** Statuszahl, mit der alles beantwortet wird (Störung bei Apple). */
     stoerung: null,
+    /** Launen, die Kalender-Server haben: die Suche findet nichts, das Paket kommt
+     *  ohne Inhalt. Beides darf die App nicht für „leer“ halten. */
+    sucheLeer: false,
+    paketLeer: false,
     nr: 0,
     setze(pfad, ics) {
       welt.nr += 1;
@@ -65,11 +69,16 @@ export function nachbau({ benutzer = 'ich@icloud.example', kennwort = 'abcdefghi
         ...kalender.map((k) => teil(k.pfad, `<resourcetype><collection/>${k.arten}</resourcetype><displayname>${maskiert(k.name)}</displayname><calendar-color xmlns="http://apple.com/ns/ical/">${k.farbe}</calendar-color><getctag xmlns="http://calendarserver.org/ns/">m-${welt.marken.get(k.pfad) ?? 0}</getctag><cal:supported-calendar-component-set><cal:comp name="${k.sorte}"/></cal:supported-calendar-component-set><current-user-privilege-set><privilege><read/></privilege>${k.rechte === 'write' ? '<privilege><write/></privilege>' : ''}</current-user-privilege-set>`)),
       ]));
     }
-    if (req.method === 'REPORT' && rumpf.includes('calendar-query')) return antworte(207, viele([...welt.dateien].filter(([p]) => p.startsWith(pfad)).map(([p, x]) => teil(p, `<getetag>${x.etag}</getetag>`))));
+    // Wie bei Apple steht der Kalender selbst mit in der Liste.
+    const inhalt = (leer) => viele([teil(pfad, ''), ...(leer ? [] : [...welt.dateien]).filter(([p]) => p.startsWith(pfad)).map(([p, x]) => teil(p, `<getetag>${x.etag}</getetag>`))]);
+    if (req.method === 'PROPFIND' && kalender.some((k) => k.pfad === pfad)) return antworte(207, inhalt(false));
+    if (req.method === 'REPORT' && rumpf.includes('calendar-query')) return antworte(207, inhalt(welt.sucheLeer));
+    if (req.method === 'GET') return da ? antworte(200, da.ics, { ETag: da.etag, 'Content-Type': 'text/calendar' }) : antworte(404);
     if (req.method === 'REPORT') {
       const gefragt = [...rumpf.matchAll(/<D:href>([^<]*)<\/D:href>/g)].map((m) => m[1].replace(/&amp;/g, '&'));
       return antworte(207, viele(gefragt.map((p) => {
         const x = welt.dateien.get(p);
+        if (x && welt.paketLeer) return `<response><href>${p}</href><propstat><prop><cal:calendar-data/></prop><status>HTTP/1.1 404 Not Found</status></propstat></response>`;
         return x ? teil(p, `<getetag>${x.etag}</getetag><cal:calendar-data><![CDATA[${x.ics}]]></cal:calendar-data>`) : `<response><href>${p}</href><status>HTTP/1.1 404 Not Found</status></response>`;
       })));
     }

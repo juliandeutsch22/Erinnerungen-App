@@ -17,7 +17,7 @@ const FELDER = [
   'themePref', 'motionPref', 'defaultDueTime', 'summaryEnabled', 'summaryTime', 'savedFilters',
   'recentSearches', 'welcomeDismissed', 'journalReminderEnabled', 'journalReminderTime',
   'journalCardOpen', 'assistantContextEnabled', 'assistantMemory', 'lastAutoBackupAt', 'antwortStand',
-  'icloudAus', 'neueTermineIn',
+  'icloudAus', 'neueTermineIn', 'feiertage',
 ] as const;
 
 type Zustand = ReturnType<typeof useSettings.getState>;

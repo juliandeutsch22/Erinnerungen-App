@@ -36,6 +36,7 @@ import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { terminWeg } from '@/lib/verlassen';
 import { openDocument } from '@/lib/documents';
+import { feiertageSuchen } from '@/lib/feiertage';
 import { hapticSelect } from '@/lib/haptics';
 import { noteMatchLine, noteTitle } from '@/lib/noteLogic';
 import { taskMatchesQuery } from '@/lib/taskFilters';
@@ -123,6 +124,10 @@ export default function SucheScreen() {
     return [...kommt, ...alle.filter((e) => toDateStr(e.end) < today).reverse()];
   }, [events, q, today]);
 
+  // Ein Feiertag ist kein Termin, aber man sucht ihn an derselben Stelle.
+  const mitFeiertagen = useSettings((s) => s.feiertage);
+  const feiertagHitsAlle = useMemo(() => (q && mitFeiertagen ? feiertageSuchen(q, today) : []), [q, today, mitFeiertagen]);
+
   const noteHitsAlle = useMemo(() => {
     if (!q) return [];
     return (notes ?? []).filter((n) => n.deletedAt === null && n.body.toLowerCase().includes(q));
@@ -162,6 +167,7 @@ export default function SucheScreen() {
   // weiterhin dieselbe Menge wie vorher.
   const taskHits = inScope('aufgaben') ? taskHitsAlle.slice(0, 50) : [];
   const terminHits = inScope('termine') ? terminHitsAlle.slice(0, 30) : [];
+  const feiertagHits = inScope('termine') ? feiertagHitsAlle : [];
   const listHits = inScope('listen') ? listHitsAlle : [];
   const personHits = inScope('personen') ? personHitsAlle : [];
   const noteHits = inScope('notizen') ? noteHitsAlle.slice(0, 30) : [];
@@ -173,7 +179,7 @@ export default function SucheScreen() {
   const proBereich = useMemo(() => {
     const m = new Map<Scope, number>();
     m.set('aufgaben', taskHitsAlle.length);
-    m.set('termine', terminHitsAlle.length);
+    m.set('termine', terminHitsAlle.length + feiertagHitsAlle.length);
     m.set('listen', listHitsAlle.length);
     m.set('personen', personHitsAlle.length);
     m.set('notizen', noteHitsAlle.length);
@@ -181,7 +187,7 @@ export default function SucheScreen() {
     m.set('abend', journalHitsAlle.length);
     m.set('chats', chatHitsAlle.length);
     return m;
-  }, [taskHitsAlle, terminHitsAlle, listHitsAlle, personHitsAlle, noteHitsAlle, docHitsAlle, journalHitsAlle, chatHitsAlle]);
+  }, [taskHitsAlle, terminHitsAlle, feiertagHitsAlle, listHitsAlle, personHitsAlle, noteHitsAlle, docHitsAlle, journalHitsAlle, chatHitsAlle]);
 
   /**
    * Nur Bereiche, in denen wirklich etwas liegt — mit Anzahl. Eine Reihe aus
@@ -198,7 +204,7 @@ export default function SucheScreen() {
   // Reihenfolge, in der sie unten stehen.
   const erster = (
     [
-      ['listen', listHits], ['personen', personHits], ['aufgaben', taskHits], ['termine', terminHits],
+      ['listen', listHits], ['personen', personHits], ['aufgaben', taskHits], ['termine', [...terminHits, ...feiertagHits]],
       ['notizen', noteHits], ['dokumente', docHits], ['chats', chatHits], ['abend', journalHits],
     ] as [Scope, unknown[]][]
   ).find(([, treffer]) => treffer.length > 0)?.[0];
@@ -428,7 +434,7 @@ export default function SucheScreen() {
                     </View>
                   </>
                 )}
-                {terminHits.length > 0 && (
+                {terminHits.length + feiertagHits.length > 0 && (
                   <>
                     {trenner('termine')}
                     <Type variant="eyebrow" tone="text3">Termine</Type>
@@ -449,6 +455,23 @@ export default function SucheScreen() {
                             <Type variant="caption" tone="text3" numberOfLines={1} tabular>
                               {`${formatDueDate(toDateStr(e.start), today)}${e.allDay ? '' : ` · ${e.start.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`}${e.location ? ` · ${e.location}` : ''}`}
                             </Type>
+                          </View>
+                        </PressableScale>
+                      ))}
+                      {feiertagHits.map((f) => (
+                        <PressableScale
+                          key={f.tag}
+                          accessibilityLabel={`${f.name} im Kalender zeigen`}
+                          onPress={() => {
+                            remember();
+                            router.push({ pathname: '/kalender', params: { tag: f.tag, n: String(Date.now()) } });
+                          }}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2 }}
+                        >
+                          <CalendarDays size={18} color={colors.teal} strokeWidth={2} />
+                          <View style={{ flex: 1, gap: 1 }}>
+                            <Type variant="body" numberOfLines={1}><Highlighted text={f.name} query={q} /></Type>
+                            <Type variant="caption" tone="text3" tabular>{`${formatDueDate(f.tag, today)} · Feiertag`}</Type>
                           </View>
                         </PressableScale>
                       ))}

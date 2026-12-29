@@ -61,6 +61,8 @@ export type DeviceEvent = {
   /** Im Browser: ein Termin mit Gästen ist nur zu lesen — bei jeder Änderung
    *  verschickte iCloud Mails an sie. Am iPhone entscheidet das der Kalender. */
   gaeste?: boolean;
+  /** Im Browser: Stoa versteht nicht alles an diesem Termin — nur lesen. */
+  unklar?: boolean;
   /** Natives Shared Object (im Web ein gleich geformter Ersatz) — für
    *  update()/delete(). Nie serialisieren. */
   native: Pick<import('expo-calendar').ExpoCalendarEvent, 'update' | 'delete'>;

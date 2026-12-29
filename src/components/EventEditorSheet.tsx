@@ -118,7 +118,7 @@ export function EventEditorSheet({
 
   const currentCalendar = calendars.find((c) => c.id === calendarId);
   // Feiertage, abonnierte Kalender: iOS lässt dort nichts ändern.
-  const nurLesen = isEdit && (event.gaeste === true || (currentCalendar !== undefined && !currentCalendar.allowsModifications));
+  const nurLesen = isEdit && (event.gaeste === true || event.unklar === true || (currentCalendar !== undefined && !currentCalendar.allowsModifications));
   const canSave = title.trim().length > 0 && calendarId.length > 0 && !nurLesen;
   const multiDay = endDay !== startDay;
 
@@ -286,6 +286,8 @@ export function EventEditorSheet({
         <Type variant="caption" tone="text3" style={{ marginBottom: Spacing.sm }}>
           {event.gaeste
             ? 'Ein Termin mit Gästen lässt sich nur am iPhone ändern, denn Apple verschickt dabei Mails an sie. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.'
+            : event.unklar
+            ? 'An diesem Termin versteht Stoa nicht alles. Damit nichts verloren geht, änderst du ihn am iPhone. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.'
             : `„${currentCalendar?.title}“ lässt sich nur lesen. Personen, Aufgaben und Notizen kannst du trotzdem anhängen.`}
         </Type>
       )}

@@ -49,6 +49,7 @@ import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/li
 import { anTerminen, groupToday, groupUpcomingDays, isOpen } from '@/lib/taskLogic';
 import { dictationAvailable } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { useFeiertag } from '@/lib/useFeiertag';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useSettings } from '@/theme/settings.store';
@@ -187,7 +188,9 @@ export default function HeuteScreen() {
   const now = useNow();
   const hour = now.getHours();
   const greeting = hour < 5 ? 'Gute Nacht' : hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Guten Tag' : 'Guten Abend';
-  const dateLine = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const feiertag = useFeiertag();
+  const mitFeiertag = (text: string, tag: string) => (feiertag(tag) ? `${text} · ${feiertag(tag)}` : text);
+  const dateLine = mitFeiertag(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), today);
 
   // Tagesplan: Termine (mit Uhrzeit) + Aufgaben (mit Uhrzeit) verschmelzen zu
   // EINEM chronologischen Ablauf mit „Jetzt"-Marker. Ganztägige Termine haben
@@ -572,7 +575,7 @@ export default function HeuteScreen() {
                     pressedScale={0.99}
                     style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: Spacing.sm, marginTop: i === 0 ? Spacing.xs : 0 }}
                   >
-                    <Type variant="label">{formatDayHeading(day.date, today)}</Type>
+                    <Type variant="label" numberOfLines={1} style={{ flexShrink: 1 }}>{mitFeiertag(formatDayHeading(day.date, today), day.date)}</Type>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
                       <Type variant="caption" tone="text3" tabular>{day.tasks.length + day.events.length}</Type>
                       <DisclosureChevron open={expanded} color={colors.text3} />

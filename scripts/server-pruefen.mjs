@@ -270,7 +270,11 @@ const apple = nachbau();
 await apple.starten();
 const { welt, HEIM } = apple;
 const termin = (uid, titel) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:20270101T100000Z\r\nSUMMARY:${titel}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
-const ruf = (c, was, d = {}) => c.rufe('icloud', { was, ...d });
+// `grund` ist Beiwerk für die Anzeige; geprüft wird, was die App daraus macht.
+const ruf = async (c, was, d = {}) => {
+  const { grund: _, ...r } = await c.rufe('icloud', { was, ...d });
+  return r;
+};
 const zugang = { benutzer: ' Ich@iCloud.example', kennwort: 'abcd-efgh ijkl-mnop'.replace(/-/g, '') };
 
 await pruefe('icloud: nicht verbunden, falsches Passwort, Störung bei Apple', async () => {
@@ -306,6 +310,28 @@ await pruefe('icloud: anlegen, holen, ändern, löschen — nie über eine fremd
   assert.deepEqual(await ruf(anna, 'loeschen', { pfad, etag: jetzt[0].etag }), {});
   assert.deepEqual(await ruf(anna, 'schreiben', { pfad, ics: termin('a', 'x'), etag: jetzt[0].etag }), { fehler: 'konflikt' });
   assert.deepEqual(await ruf(anna, 'schreiben', { pfad: `${HEIM}geteilt/x.ics`, ics: termin('x', 'x'), etag: null }), { fehler: 'abgelehnt' });
+});
+await pruefe('icloud: Launen des Servers machen einen vollen Kalender nicht leer', async () => {
+  const home = `${HEIM}home/`;
+  const pfade = [`${home}eins%40example.com.ics`, `${home}zwei.ics`];
+  welt.setze(pfade[0], termin('eins', 'mit \u000b Steuerzeichen'));
+  welt.setze(pfade[1], termin('zwei', 'Zwei'));
+  const alles = async () => {
+    const { da } = await ruf(anna, 'inhalt', { kalender: home });
+    const r = await ruf(anna, 'holen', { pfade: da.map((x) => x.id) });
+    assert.deepEqual(r.offen, []);
+    assert.deepEqual(r.da.map((x) => x.id).sort(), pfade);
+    for (const x of r.da) assert.equal(x.etag, welt.dateien.get(x.id).etag);
+  };
+  await alles();
+  welt.sucheLeer = true;
+  await alles();
+  welt.paketLeer = true;
+  await alles();
+  welt.sucheLeer = false;
+  welt.paketLeer = false;
+  for (const p of pfade) welt.loesche(p);
+  assert.deepEqual((await ruf(anna, 'inhalt', { kalender: home })).da, []);
 });
 await pruefe('icloud: nur im eigenen Kalenderordner, nie ein ganzer Kalender', async () => {
   const vorher = welt.protokoll.length;

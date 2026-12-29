@@ -9,6 +9,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { addDays, parseDateStr } from '@/lib/dates';
 import { hapticSelect } from '@/lib/haptics';
+import { useFeiertag } from '@/lib/useFeiertag';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
 
@@ -33,6 +34,7 @@ export function WeekStrip({
   onSelect: (day: string) => void;
 }) {
   const colors = useColors();
+  const feiertag = useFeiertag();
   const start = weekStart(selected);
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const monthLabel = parseDateStr(selected).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
@@ -66,11 +68,12 @@ export function WeekStrip({
         {days.map((day, i) => {
           const isSelected = day === selected;
           const isToday = day === today;
+          const frei = feiertag(day);
           const dayMarkers = (markers.get(day) ?? []).slice(0, 3);
           return (
             <PressableScale
               key={day}
-              accessibilityLabel={`Tag ${day} wählen`}
+              accessibilityLabel={`Tag ${day}${frei ? `, ${frei},` : ''} wählen`}
               onPress={() => {
                 hapticSelect();
                 onSelect(day);
@@ -84,7 +87,7 @@ export function WeekStrip({
               }}
             >
               <Type variant="caption" tone={isSelected ? 'auf' : isToday ? 'teal' : 'text3'}>{DAY_LABELS[i]}</Type>
-              <Type variant="label" tone={isSelected ? 'auf' : isToday ? 'teal' : 'text'} tabular>
+              <Type variant="label" tone={isSelected ? 'auf' : isToday || frei ? 'teal' : 'text'} tabular style={{ textDecorationLine: frei ? 'underline' : 'none' }}>
                 {String(parseDateStr(day).getDate())}
               </Type>
               <View style={{ flexDirection: 'row', gap: 2, height: 4, marginTop: 2 }}>

@@ -130,6 +130,7 @@ function alsEreignis(t: IcloudTermin): DeviceEvent {
     end: t.end,
     recurring: t.rid !== null,
     ...(t.gaeste ? { gaeste: true } : {}),
+    ...(t.unklar ? { unklar: true } : {}),
     native: {
       iphone: { pfad: t.pfad, rid: t.rid },
       update: async (p: Parameters<DeviceEvent['native']['update']>[0]) => {

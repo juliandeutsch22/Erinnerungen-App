@@ -6,6 +6,7 @@
 // laufenden Kosten, kein Mittelsmann.
 import { type ChatMessage, type List, type Note, newId, normalizePersonName, normalizeTag, type Person, type Rrule, type Subtask, type Task } from '@/data/types';
 import { addDays, anchorWeekdayRrule, isRrule, parseDateStr, rruleLabel, toDateStr } from '@/lib/dates';
+import { feiertagAm, naechsteFeiertage } from '@/lib/feiertage';
 import { checklistItems, noteTitle } from '@/lib/noteLogic';
 import {
   bezugZum,
@@ -1556,11 +1557,12 @@ const zweistellig = (n: number) => String(n).padStart(2, '0');
 export function zeitangabe(now: Date): string {
   const heute = toDateStr(now);
   const tage = Array.from({ length: 15 }, (_, i) => addDays(heute, i)).map(
-    (d, i) => `${WD[parseDateStr(d).getDay()]} ${d}${i === 0 ? ' (heute)' : i === 1 ? ' (morgen)' : ''}`,
+    (d, i) => `${WD[parseDateStr(d).getDay()]} ${d}${i === 0 ? ' (heute)' : i === 1 ? ' (morgen)' : ''}${feiertagAm(d) ? ` (Feiertag: ${feiertagAm(d)})` : ''}`,
   );
   return (
     `Heute ist ${now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ` +
-    `${zweistellig(now.getHours())}:${zweistellig(now.getMinutes())} Uhr.\nKalender: ${tage.join(', ')}.`
+    `${zweistellig(now.getHours())}:${zweistellig(now.getMinutes())} Uhr.\nKalender: ${tage.join(', ')}.\n` +
+    `Feiertage in Österreich: ${naechsteFeiertage(heute, 13).map((f) => `${WD[parseDateStr(f.tag).getDay()]} ${f.tag} ${f.name}`).join(', ')}.`
   );
 }
 

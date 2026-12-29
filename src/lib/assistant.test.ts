@@ -50,6 +50,8 @@ describe('buildRequestBody', () => {
     expect(z).toContain('21:05 Uhr');
     expect(z).toContain('Mo 2026-07-20 (heute), Di 2026-07-21 (morgen)');
     expect(z).toContain('Mo 2026-08-03');
+    expect(z).toContain('Sa 2026-08-15 Mariä Himmelfahrt');
+    expect(zeitangabe(new Date(2026, 11, 24, 9, 0))).toContain('Fr 2026-12-25 (morgen) (Feiertag: Christtag)');
   });
 
   it('eine frühere Karte geht als Hinweis mit, nicht als Block, den das Modell nachschriebe', () => {

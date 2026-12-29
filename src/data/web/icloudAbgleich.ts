@@ -21,7 +21,7 @@ type Art = 'getrennt' | 'kennwort' | 'konflikt' | 'abgelehnt' | 'netz';
 
 type Soll = { ics: string | null; schritte: Schritt[]; nr: string; gesendet?: boolean };
 type Zeile = { id: string; kalender: string; etag: string | null; ics: string | null; soll?: Soll };
-type Kopf = { id: 'icloud'; nr: string; benutzer: string; kalender: IcloudKalender[]; marken: Record<string, string>; zuletzt: number };
+type Kopf = { id: 'icloud'; nr: string; benutzer: string; kalender: IcloudKalender[]; marken: Record<string, string>; zuletzt: number; luecken?: Record<string, string>; fassung?: number };
 
 /** Der Vorgang braucht einen Eingriff oder später einen neuen Versuch. */
 class Halt extends Error {
@@ -29,6 +29,10 @@ class Halt extends Error {
     super(art);
   }
 }
+
+/** Steigt, wenn eine neue Fassung mehr versteht oder holt: dann gilt keine Marke
+ *  mehr, und jeder Kalender wird einmal ganz durchgesehen. */
+const FASSUNG = 2;
 
 const kopf = () => hole<Kopf>('meta', 'icloud');
 const PAKET = 50;
@@ -52,7 +56,7 @@ function buche<R = void>(tun: (zeilen: IDBObjectStore, setzeKopf: (p: Partial<Ko
 async function zeigen(): Promise<void> {
   const k = await kopf();
   const offen = k ? (await alle<Zeile>('icloud')).filter((z) => z.soll).length : 0;
-  useIcloud.setState({ benutzer: k?.benutzer ?? null, kalender: k?.kalender ?? [], zuletzt: k?.zuletzt ?? 0, offen });
+  useIcloud.setState({ benutzer: k?.benutzer ?? null, kalender: k?.kalender ?? [], zuletzt: k?.zuletzt ?? 0, offen, luecken: k?.luecken ?? {} });
 }
 /** Beim Öffnen der App: was beim letzten Mal galt, steht gleich da. */
 export const icloudLaden = zeigen;
@@ -88,6 +92,21 @@ async function bestand(): Promise<typeof gedaechtnis> {
     gelesen.set(z.id, { quelle, termine });
   }
   return (gedaechtnis = { nr: k.nr, benutzer: k.benutzer, zeilen, gelesen });
+}
+
+/** Wie viele Dateien je Kalender hier liegen, und wie viele davon niemand lesen
+ *  konnte. Damit lässt sich sehen, ob ein leerer Kalender bei Apple leer ist. */
+export async function icloudZahlen(): Promise<Record<string, { da: number; unlesbar: number }>> {
+  const b = await bestand();
+  const aus: Record<string, { da: number; unlesbar: number }> = {};
+  for (const z of b?.zeilen ?? []) {
+    const g = b?.gelesen.get(z.id);
+    if (!g) continue;
+    const zahl = (aus[z.kalender] ??= { da: 0, unlesbar: 0 });
+    zahl.da += 1;
+    if (!g.termine) zahl.unlesbar += 1;
+  }
+  return aus;
 }
 
 export async function icloudTermine(from: Date, to: Date, ohne: readonly string[] = []): Promise<IcloudTermin[]> {
@@ -190,8 +209,8 @@ async function icloudAnlegenAlle(kalender: string, neue: { id: string; felder: R
 
 // ─── Schicken ───────────────────────────────────────────────────────────────
 
-async function frage<T extends object>(rufe: Rufen, daten: object): Promise<(T & { fehler?: undefined }) | { fehler: 'konflikt' | 'abgelehnt' }> {
-  let r: T & { fehler?: Art };
+async function frage<T extends object>(rufe: Rufen, daten: object): Promise<(T & { fehler?: undefined }) | { fehler: 'konflikt' | 'abgelehnt'; grund?: string }> {
+  let r: T & { fehler?: Art; grund?: string };
   try {
     r = await rufe<T>(daten);
   } catch (e) {
@@ -305,23 +324,25 @@ async function mehrere<T>(liste: T[], tun: (x: T) => Promise<void>): Promise<voi
 
 // ─── Holen ──────────────────────────────────────────────────────────────────
 
-async function kalenderHolen(rufe: Rufen, kalender: string, marke: string | null, zaehle: (da: number, von: number) => void): Promise<boolean> {
+async function kalenderHolen(rufe: Rufen, kalender: string, marke: string | null, zaehle: (da: number, von: number) => void): Promise<{ neues: boolean; luecke: string | null }> {
   const r = await frage<{ da: { id: string; etag: string }[] }>(rufe, { was: 'inhalt', kalender });
-  if (r.fehler) return false; // Dieser eine gibt gerade nichts her; die anderen schon.
+  // Dieser eine gibt gerade nichts her; die anderen schon. Gesagt wird es trotzdem.
+  if (r.fehler) return { neues: false, luecke: r.grund || r.fehler };
   const hier = new Map((await alle<Zeile>('icloud')).filter((z) => z.kalender === kalender).map((z) => [z.id, z]));
   const dort = new Set(r.da.map((x) => x.id));
-  const fehlt = r.da.filter((x) => !hier.get(x.id)?.soll && hier.get(x.id)?.etag !== x.etag).map((x) => x.id);
+  const fehlt = r.da.filter((x) => !hier.get(x.id)?.soll && (!x.etag || hier.get(x.id)?.etag !== x.etag)).map((x) => x.id);
   const weg = [...hier.values()].filter((z) => !z.soll && !dort.has(z.id)).map((z) => z.id);
   const pakete = Array.from({ length: Math.ceil(fehlt.length / PAKET) }, (_, i) => fehlt.slice(i * PAKET, (i + 1) * PAKET));
   let fertig = 0;
-  let ganz = true;
+  let offen = 0;
   zaehle(0, fehlt.length);
   await mehrere(pakete, async (pfade) => {
-    const p = await frage<{ da: Datei[] }>(rufe, { was: 'holen', pfade });
+    const p = await frage<{ da: Datei[]; offen?: string[] }>(rufe, { was: 'holen', pfade });
     if (p.fehler) {
-      ganz = false;
+      offen += pfade.length;
       return;
     }
+    offen += p.offen?.length ?? 0;
     await buche((s, _, sicher) => {
       for (const d of p.da) {
         const req = s.get(d.id);
@@ -342,11 +363,11 @@ async function kalenderHolen(rufe: Rufen, kalender: string, marke: string | null
       });
     }
   });
-  if (ganz && marke) {
+  if (offen === 0 && marke) {
     const k = await kopf();
     if (k) await buche((_, setze) => setze({ marken: { ...k.marken, [kalender]: marke } }));
   }
-  return fehlt.length > 0 || weg.length > 0;
+  return { neues: fehlt.length > 0 || weg.length > 0, luecke: offen === 0 ? null : offen === 1 ? 'ein Termin fehlt' : `${offen} Termine fehlen` };
 }
 
 async function holen(rufe: Rufen): Promise<void> {
@@ -358,7 +379,11 @@ async function holen(rufe: Rufen): Promise<void> {
   if (vorher?.benutzer !== r.benutzer) await kopfAnlegen(r.benutzer, r.kalender);
   else {
     await buche((s, setze, sicher) => {
-      setze({ kalender: r.kalender, marken: Object.fromEntries(Object.entries(vorher.marken).filter(([id]) => kennt.has(id))) });
+      setze({
+        kalender: r.kalender,
+        fassung: FASSUNG,
+        marken: vorher.fassung === FASSUNG ? Object.fromEntries(Object.entries(vorher.marken).filter(([id]) => kennt.has(id))) : {},
+      });
       const req = s.getAll();
       req.onsuccess = sicher(() => {
         for (const z of req.result as Zeile[]) if (!kennt.has(z.kalender)) s.delete(z.id);
@@ -370,17 +395,19 @@ async function holen(rufe: Rufen): Promise<void> {
   const zahlen = new Map<string, [number, number]>();
   const erstes = Object.keys(marken).length === 0;
   let anders = JSON.stringify(vorher?.kalender.map((k) => [k.id, k.name, k.farbe, k.schreibbar])) !== JSON.stringify(r.kalender.map((k) => [k.id, k.name, k.farbe, k.schreibbar]));
+  const luecken: Record<string, string> = {};
   for (const k of r.kalender) {
     if (k.marke && marken[k.id] === k.marke) continue;
-    const neues = await kalenderHolen(rufe, k.id, k.marke, (da, von) => {
+    const { neues, luecke } = await kalenderHolen(rufe, k.id, k.marke, (da, von) => {
       zahlen.set(k.id, [da, von]);
       const summe = [...zahlen.values()].reduce((s, [a, b]) => [s[0] + a, s[1] + b], [0, 0]);
       if (erstes) useIcloud.setState({ fortschritt: { da: summe[0], von: summe[1] } });
     });
+    if (luecke) luecken[k.id] = luecke;
     if (neues) meldeFremdes();
     anders = anders || neues;
   }
-  await buche((_, setze) => setze({ zuletzt: Date.now() }));
+  await buche((_, setze) => setze({ zuletzt: Date.now(), luecken }));
   if (anders) meldeFremdes();
 }
 
@@ -469,7 +496,7 @@ export async function insIphone(kalender: string): Promise<{ zahl: number; zurue
 const kopfAnlegen = (benutzer: string, kalender: IcloudKalender[]) =>
   transaktion<void>(['icloud', 'meta'], 'readwrite', (s) => {
     s('icloud').clear();
-    s('meta').put({ id: 'icloud', nr: newId(), benutzer, kalender, marken: {}, zuletzt: 0 } satisfies Kopf);
+    s('meta').put({ id: 'icloud', nr: newId(), benutzer, kalender, marken: {}, zuletzt: 0, fassung: FASSUNG } satisfies Kopf);
   });
 
 /** Die Kopie geht; bei Apple bleibt alles, wie es ist. Neues, das noch nicht dort

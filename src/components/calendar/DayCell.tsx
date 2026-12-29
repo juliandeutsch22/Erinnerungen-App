@@ -18,6 +18,7 @@ export function DayCell({
   selected,
   today,
   disabled,
+  feiertag,
   dots,
   size,
   onSelect,
@@ -30,6 +31,8 @@ export function DayCell({
   selected: boolean;
   today: boolean;
   disabled: boolean;
+  /** Name des Feiertags — die Zahl steht dann unterstrichen in Petrol. */
+  feiertag?: string | null;
   /** Punkt-Farben (max. 3). undefined = keine Marker-Zeile (kompakter Editor-Kalender). */
   dots?: string[];
   /** Maximale Kantenlänge in pt (responsiv nach unten). */
@@ -42,7 +45,7 @@ export function DayCell({
   return (
     <View style={{ flex: 1, alignItems: 'center', paddingVertical: 3, gap: 3 }}>
       <PressableScale
-        accessibilityLabel={`${day}. ${monthLabel} auswählen`}
+        accessibilityLabel={`${day}. ${monthLabel}${feiertag ? `, ${feiertag},` : ''} auswählen`}
         accessibilityState={{ selected, disabled }}
         disabled={disabled}
         onPress={() => onSelect(dateStr)}
@@ -64,7 +67,7 @@ export function DayCell({
         <Type
           variant="label"
           tabular
-          style={{ color: selected ? colors.auf : today ? colors.teal : inMonth ? colors.text : colors.text3 }}
+          style={{ color: selected ? colors.auf : today || (feiertag && inMonth) ? colors.teal : inMonth ? colors.text : colors.text3, textDecorationLine: feiertag && inMonth ? 'underline' : 'none' }}
         >
           {day}
         </Type>

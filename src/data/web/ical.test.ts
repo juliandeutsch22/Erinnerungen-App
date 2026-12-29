@@ -148,3 +148,30 @@ it('unterschied nennt nur, was anders ist', () => {
   expect(unterschied(v, gleich)).toEqual({});
   expect(unterschied(v, { ...gleich, notes: '', title: 'neu' })).toEqual({ title: 'neu', notes: null });
 });
+
+// Was in echten Kalendern vorkommt und den Leser früher abbrechen ließ — ein
+// einziger solcher Termin verdeckte dann alle anderen.
+describe('Ungewöhnliches', () => {
+  const roh = (event: string) => datei(`UID:x\nSUMMARY:t\n${event}`).replace(ZONE.replace(/\n/g, '\r\n'), '').replace('\r\n\r\n', '\r\n');
+  const S = 'DTSTART:20270104T100000Z\nDTEND:20270104T110000Z\n';
+  it.each<[string, string, string[]]>([
+    ['Zusatztermin als Zeitspanne', `${S}RDATE;VALUE=PERIOD:20270106T100000Z/PT1H`, ['2027-01-04T10:00', '2027-01-06T10:00']],
+    ['nur Zusatztermine: der erste zählt mit', `${S}RDATE:20270105T100000Z,20270106T100000Z`, ['2027-01-04T10:00', '2027-01-05T10:00', '2027-01-06T10:00']],
+    ['leere Ausnahme', `${S}RRULE:FREQ=DAILY;COUNT=2\nEXDATE:`, ['2027-01-04T10:00', '2027-01-05T10:00']],
+    ['unbekannte Wiederholung: wenigstens das erste Mal', `${S}RRULE:FREQ=QUARTERLY`, ['2027-01-04T10:00']],
+    ['eine Zeile ohne Sinn', `${S}Das ist nichts`, ['2027-01-04T10:00']],
+    ['Zone nur genannt', 'DTSTART;TZID=America/New_York:20270704T100000\nDTEND;TZID=America/New_York:20270704T110000', ['2027-07-04T14:00']],
+    ['Zone mit Vorsatz', 'DTSTART;TZID=/example.org/Europe/Vienna:20270104T100000\nDTEND;TZID=/example.org/Europe/Vienna:20270104T110000', ['2027-01-04T09:00']],
+    ['Zone als Abstand', 'DTSTART;TZID=GMT+0100:20270704T100000\nDTEND;TZID=GMT+0100:20270704T110000', ['2027-07-04T09:00']],
+  ])('%s', (_, event, soll) => {
+    expect(utc(alle(roh(event)))).toEqual(soll);
+  });
+  it('eine Ausnahme ohne Beginn stört die Serie nicht', () => {
+    expect(alle(datei(`UID:x\n${S}RRULE:FREQ=DAILY;COUNT=3`, 'UID:x\nRECURRENCE-ID:20270105T100000Z'))).toHaveLength(3);
+  });
+  it('ein Mal weg bei Zusatzterminen als Zeitspanne', () => {
+    const ics = roh(`${S}RDATE;VALUE=PERIOD:20270106T100000Z/PT1H`);
+    const ohne = anwenden(ics, { art: 'ohne', rid: Date.parse('2027-01-06T10:00:00Z') }) as string;
+    expect(utc(alle(ohne))).toEqual(['2027-01-04T10:00']);
+  });
+});

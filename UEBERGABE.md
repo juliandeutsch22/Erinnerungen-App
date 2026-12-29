@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.89.0 (Build 134)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.90.0 (Build 135)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2437,6 +2437,25 @@ Segment, Kaestchen, Lot, Seitenleiste.
       stehen). Hinweise setzt weiter das iPhone.
     · **Geprüft** gegen `scripts/caldav-nachbau.mjs`. Ein echtes iCloud-Konto und
       Safari am Gerät stehen aus.
+95. **iPhone-Termine fehlten, und Feiertage** (v1.90.0). Meldung des Nutzers mit
+    echtem iCloud-Konto: Schreiben geht, Termine vom iPhone erscheinen nicht. Von
+    hier aus nicht nachzustellen; gefunden und behoben wurde alles, was genau
+    dieses Bild ergibt.
+    · **Ein Termin verdeckte alle:** `bis()` rechnet Serien erst beim Anzeigen aus
+      und warf bei Zusatzterminen als Zeitspanne oder leerem EXDATE. Jetzt räumt
+      `ordnen` auf; was unverständlich bleibt, steht da als `unklar` (nur lesen,
+      nie zurückschreiben).
+    · **Zonen:** eine nur genannte TZID ohne VTIMEZONE galt als Ortszeit. Jetzt
+      kommt die Beschreibung vom Browser (`zonenErgaenzen`).
+    · **Holen:** leere Suche → PROPFIND, fehlt etwas im Paket → einzeln per GET,
+      Steuerzeichen im XML fliegen hinaus. Abgehakt (Marke) wird ein Kalender erst,
+      wenn wirklich alles da ist; `FASSUNG` hochzählen erzwingt eine volle Runde.
+    · **Sichtbar:** die Karte nennt je Kalender die Zahl der Termine und den Grund,
+      wenn etwas fehlt. „Bei iCloud ist er leer“ heißt: die Termine liegen
+      woanders (Gmail, Outlook, „Auf meinem iPhone“).
+    · **Feiertage:** die dreizehn gesetzlichen, gerechnet (`feiertage.ts`), keine
+      Termine: Kalender, „Heute“, Suche, Überblick des Assistenten. Schalter in den
+      Einstellungen. Karfreitag, 24. und 31. Dezember sind keine gesetzlichen.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

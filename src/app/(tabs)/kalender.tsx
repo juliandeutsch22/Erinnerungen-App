@@ -2,7 +2,7 @@
 // ALLER in iOS eingerichteten Kalender (iCloud, Google, Outlook, … via
 // EventKit) UND die eigenen Erinnerungen des Tages. Termine lassen sich
 // anlegen, bearbeiten und löschen; Erinnerungen öffnen ihren Editor.
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Images, Sun, Target } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -39,6 +39,7 @@ import { buildDayTimeline } from '@/lib/dayTimeline';
 import { deadlineLabel, formatDayHeading, parseDateStr } from '@/lib/dates';
 import { deviceCalendarAvailable, type DeviceEvent, ensureCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
+import { useFeiertag } from '@/lib/useFeiertag';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
 import { Spacing } from '@/theme/theme.tokens';
@@ -72,6 +73,16 @@ export default function KalenderScreen() {
     setLetzterTag(today);
     if (selected === letzterTag) selectDay(today);
   }
+  // Von anderswo auf einen bestimmten Tag (Feiertag aus der Suche). `n` macht auch
+  // denselben Wunsch zum neuen, wenn man inzwischen weitergeblättert hat.
+  const { tag, n } = useLocalSearchParams<{ tag?: string; n?: string }>();
+  const wunsch = tag && /^\d{4}-\d\d-\d\d$/.test(tag) ? `${tag} ${n ?? ''}` : null;
+  const [erfuellt, setErfuellt] = useState<string | null>(null);
+  if (wunsch !== erfuellt) {
+    setErfuellt(wunsch);
+    if (wunsch) selectDay(wunsch.slice(0, 10));
+  }
+  const frei = useFeiertag()(selected);
   const [editorEvent, setEditorEvent] = useState<DeviceEvent | null | undefined>(undefined);
 
   // „+" erbt, was in der EINEN Zeile steht (siehe „Heute"). Geleert wird sie
@@ -95,7 +106,7 @@ export default function KalenderScreen() {
   const granted = permission === 'granted';
   const { from, to } = monthGridRange(anchor);
   const { data: calendars } = useDeviceCalendars(granted);
-  const { data: events, isLoading: eventsLoading, isPlaceholderData: blaettert } = useDeviceEvents(from, to, granted);
+  const { data: events, isLoading: eventsLoading, isPlaceholderData: blaettert, isError: nichtLesbar } = useDeviceEvents(from, to, granted);
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const complete = useCompleteTask();
@@ -259,6 +270,7 @@ export default function KalenderScreen() {
             </View>
             {dayCount > 0 && <Type variant="caption" tone="text3" tabular>{dayCount}</Type>}
           </View>
+          {frei && <Type variant="label" tone="teal" style={{ marginTop: Spacing.xs }}>{frei}</Type>}
 
           {/* Inhalt fadet bei jedem Tageswechsel neu ein (Grid ↔ Agenda verbunden). */}
           {/* Erst wenn die Termine da sind — sonst schöben sie die Aufgaben nach unten. */}
@@ -291,8 +303,11 @@ export default function KalenderScreen() {
               Gerätekalender sind nur in der App auf dem iPhone verfügbar.
             </Type>
           )}
+          {granted && nichtLesbar && (
+            <Type variant="caption" tone="warning" style={{ marginTop: Spacing.xs }}>Die Termine ließen sich nicht laden. Öffne Stoa noch einmal.</Type>
+          )}
           {granted && blaettert && dayEvents.length === 0 && <LoadingState label="Termine werden geladen…" />}
-          {granted && !blaettert && dayEvents.length === 0 && dayTasks.length === 0 && dayDeadlines.length === 0 && (
+          {granted && !blaettert && !nichtLesbar && dayEvents.length === 0 && dayTasks.length === 0 && dayDeadlines.length === 0 && (
             <EmptyState icon={<Sun size={20} color={colors.teal} strokeWidth={2} />} body="Nichts geplant an diesem Tag." />
           )}
           {view === 'woche' && (dayEvents.length > 0 || dayTasks.length > 0) ? (

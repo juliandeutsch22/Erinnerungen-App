@@ -3,10 +3,10 @@
 // scripts/server-pruefen.mjs).
 import 'fake-indexeddb/auto';
 
-import { alle, schreibe, setzeKonto } from './idb';
+import { aendere, alle, schreibe, setzeKonto } from './idb';
 import { IdbEventPersonRepository } from './IdbRepositories';
 import {
-  icloudAendern, icloudAnlegen, icloudLoeschen, icloudRunde, icloudTermine, icloudTrennen, icloudVerbinden, insIphone, type Rufen,
+  icloudAendern, icloudAnlegen, icloudLoeschen, icloudRunde, icloudTermine, icloudTrennen, icloudVerbinden, icloudZahlen, insIphone, type Rufen,
 } from './icloudAbgleich';
 import { useIcloud, vorgabe } from './icloudTyp';
 import { anwenden, neu } from './ical';
@@ -26,6 +26,7 @@ class Apple {
   rufe: string[] = [];
   weg = false; // kein Netz
   lehntAb = false;
+  gibtNichtHer: string[] = [];
   danach: (() => void) | null = null;
   setze(id: string, ics: string) {
     this.nr += 1;
@@ -56,8 +57,10 @@ class Apple {
       case 'kalender':
         return { benutzer: 'ich@example.com', kalender: this.kalender() };
       case 'inhalt':
+        if (this.gibtNichtHer.includes(d.kalender)) return { fehler: 'abgelehnt', grund: 'REPORT 403' };
         return { da: [...this.dateien].filter(([id]) => id.startsWith(d.kalender)).map(([id, x]) => ({ id, etag: x.etag })) };
       case 'holen':
+        if (d.pfade.some((id: string) => this.gibtNichtHer.includes(id))) return { da: [], offen: d.pfade };
         return { da: d.pfade.flatMap((id: string) => (this.dateien.has(id) ? [{ id, ...this.dateien.get(id) }] : [])) };
       case 'schreiben':
         if (this.lehntAb) return { fehler: 'abgelehnt' };
@@ -123,6 +126,38 @@ it('verbinden holt alles, danach nur noch, was sich geändert hat', async () => 
   expect(apple.rufe).toEqual(['kalender', 'inhalt', 'holen']);
   expect(await titel()).toEqual(['Sitzung', 'Neu am iPhone']);
   expect(await icloudTermine(VON, BIS, [ARBEIT])).toHaveLength(1);
+});
+
+it('ein unlesbarer oder unausrechenbarer Termin verdeckt die anderen nicht', async () => {
+  const kopf = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:k\r\nSUMMARY:Seltsam\r\nDTSTART:20270203T090000Z\r\n';
+  apple.setze(`${PRIVAT}k.ics`, `${kopf}RRULE:FREQ=WEEKLY;COUNT=1\r\nEXDATE:\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  apple.setze(`${PRIVAT}l.ics`, 'nichts davon ist ein Kalender');
+  await runde();
+  expect(await titel()).toEqual(['Zahnarzt', 'Sitzung', 'Seltsam']);
+  expect(await icloudZahlen()).toEqual({ [PRIVAT]: { da: 3, unlesbar: 1 }, [ARBEIT]: { da: 1, unlesbar: 0 } });
+});
+
+it('was Apple nicht hergibt, wird gesagt und beim nächsten Mal wieder versucht', async () => {
+  apple.setze(`${PRIVAT}c.ics`, neu('c', f('Später', '2027-03-01T09:00:00Z')));
+  apple.setze(`${ARBEIT}d.ics`, neu('d', f('Auch später', '2027-03-02T09:00:00Z')));
+  apple.gibtNichtHer = [`${PRIVAT}c.ics`, ARBEIT];
+  await runde();
+  expect(useIcloud.getState().luecken).toEqual({ [PRIVAT]: 'ein Termin fehlt', [ARBEIT]: 'REPORT 403' });
+  expect(await titel()).toEqual(['Zahnarzt', 'Sitzung']);
+  apple.gibtNichtHer = [];
+  await runde();
+  expect(useIcloud.getState().luecken).toEqual({});
+  expect(await titel()).toEqual(['Zahnarzt', 'Sitzung', 'Später', 'Auch später']);
+});
+
+it('eine neue Fassung der App sieht jeden Kalender einmal ganz durch', async () => {
+  // So hinterließ es 1.89: abgehakt, aber ein Termin fehlt.
+  const { fassung: _, ...alt } = (await alle<any>('meta')).find((m) => m.id === 'icloud');
+  await aendere<any>('icloud', () => ({ loeschen: [`${PRIVAT}a.ics`] }));
+  await schreibe('meta', [{ ...alt, nr: 'alt' }]);
+  expect(await titel()).toEqual(['Sitzung']);
+  await runde();
+  expect(await titel()).toEqual(['Zahnarzt', 'Sitzung']);
 });
 
 it('ein falsches Passwort verbindet nicht, ein widerrufenes behält die Kopie', async () => {

@@ -25,6 +25,8 @@ type SettingsState = {
   recentSearches: string[];
   /** Willkommens-Karte auf Heute wurde weggetippt (Erster-Start-Erlebnis). */
   welcomeDismissed: boolean;
+  /** Österreichische Feiertage im Kalender, auf „Heute“ und in der Suche. */
+  feiertage: boolean;
   /** Nur Web: ausgeblendete iPhone-Kalender (ihre Kennungen). */
   icloudAus: string[];
   /** Nur Web: wohin neue Termine kommen — `stoa`, ein iPhone-Kalender oder leer
@@ -112,6 +114,7 @@ export const useSettings = create<SettingsState>()(
       savedFilters: [],
       recentSearches: [],
       welcomeDismissed: false,
+      feiertage: true,
       icloudAus: [],
       neueTermineIn: '',
       appLockEnabled: false,
@@ -198,6 +201,7 @@ export const useSettings = create<SettingsState>()(
         savedFilters: s.savedFilters,
         recentSearches: s.recentSearches,
         welcomeDismissed: s.welcomeDismissed,
+        feiertage: s.feiertage,
         icloudAus: s.icloudAus,
         neueTermineIn: s.neueTermineIn,
         appLockEnabled: s.appLockEnabled,

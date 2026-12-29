@@ -88,6 +88,7 @@ export default function EinstellungenScreen() {
   const themePref = useSettings((s) => s.themePref);
   const motionPref = useSettings((s) => s.motionPref);
   const defaultDueTime = useSettings((s) => s.defaultDueTime);
+  const feiertage = useSettings((s) => s.feiertage);
   const summaryEnabled = useSettings((s) => s.summaryEnabled);
   const summaryTime = useSettings((s) => s.summaryTime);
   const setThemePref = useSettings((s) => s.setThemePref);
@@ -356,6 +357,16 @@ export default function EinstellungenScreen() {
               <Chip key={t} label={t} active={defaultDueTime === t} onPress={() => setDefaultDueTime(t)} />
             ))}
           </View>
+
+          <Seam />
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
+            <View style={{ flex: 1 }}><Type variant="heading" style={sectionStyle}>Österreichische Feiertage</Type></View>
+            <Schalter an={feiertage} accessibilityLabel="Österreichische Feiertage anzeigen" onWechsel={() => useSettings.setState({ feiertage: !feiertage })} />
+          </View>
+          <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
+            Die gesetzlichen Feiertage im Kalender, auf „Heute“ und in der Suche.
+          </Type>
 
           <Seam />
 

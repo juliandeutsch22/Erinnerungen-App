@@ -14,7 +14,7 @@ import { Seam } from '@/components/Seam';
 import { Type } from '@/components/Type';
 import { Klapp } from '@/components/Zeile';
 import { alleInsIphone, icloudTakt, kalenderZeigen, neuesNach, trennen, verbinden } from '@/data/web/icloud.web';
-import { nurInStoa } from '@/data/web/icloudAbgleich';
+import { icloudZahlen, nurInStoa } from '@/data/web/icloudAbgleich';
 import { type IcloudStand, useIcloud, vorgabe } from '@/data/web/icloudTyp';
 import { hapticSuccess } from '@/lib/haptics';
 import { melde, rememberUndo } from '@/lib/undo';
@@ -39,6 +39,14 @@ export function icloudSatz(s: IcloudStand, jetzt: number): string {
   if (s.offen > 0) return 'Wird übertragen …';
   const min = Math.floor((jetzt - s.zuletzt) / 60_000);
   return `Abgeglichen ${min < 1 ? 'gerade eben' : min === 1 ? 'vor einer Minute' : min < 120 ? `vor ${min} Minuten` : `vor ${Math.round(min / 60)} Stunden`}.`;
+}
+
+/** Eine Zeile je Kalender: ohne sie sähe ein leerer Kalender aus wie ein kaputter. */
+export function kalenderSatz(zahl: { da: number; unlesbar: number } | undefined, luecke: string | undefined): string {
+  const da = zahl?.da ?? 0;
+  const menge = da === 0 ? 'Bei iCloud ist er leer' : da === 1 ? '1 Termin' : `${da.toLocaleString('de-AT')} Termine`;
+  if (luecke) return da === 0 ? `Ließ sich nicht holen (${luecke})` : `${menge}, nicht alles ließ sich holen (${luecke})`;
+  return zahl?.unlesbar ? `${menge}, ${zahl.unlesbar} davon unlesbar` : menge;
 }
 
 function Maske({ benutzer, onFertig, onAbbrechen }: { benutzer: string; onFertig: () => void; onAbbrechen?: () => void }) {
@@ -98,6 +106,7 @@ function Verbunden({ stand }: { stand: IcloudStand }) {
   const aus = useSettings((s) => s.icloudAus);
   const ziel = useSettings((s) => s.neueTermineIn);
   const { data: eigene = [] } = useQuery({ queryKey: ['deviceEvents', 'nurInStoa'], queryFn: nurInStoa });
+  const { data: zahlen } = useQuery({ queryKey: ['deviceEvents', 'zahlen'], queryFn: icloudZahlen });
   const [sicher, setSicher] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
 
@@ -133,11 +142,21 @@ function Verbunden({ stand }: { stand: IcloudStand }) {
       {stand.kalender.map((k) => (
         <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
           <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: ton(k.farbe ?? '#7E8C5C') }} />
-          <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{k.name}</Type>
-          {!k.schreibbar && <Type variant="caption" tone="text3">nur lesen</Type>}
+          <View style={{ flex: 1, paddingVertical: Spacing.xs }}>
+            <Type variant="body" numberOfLines={1}>{k.name}</Type>
+            {zahlen && stand.zuletzt > 0 && (
+              <Type variant="caption" tone={stand.luecken[k.id] ? 'warning' : 'text3'}>
+                {kalenderSatz(zahlen[k.id], stand.luecken[k.id])}{k.schreibbar ? '' : ' · nur lesen'}
+              </Type>
+            )}
+          </View>
           <Schalter an={!aus.includes(k.id)} accessibilityLabel={`Kalender ${k.name} anzeigen`} onWechsel={() => kalenderZeigen(k.id, aus.includes(k.id))} />
         </View>
       ))}
+
+      <Type variant="caption" tone="text3" style={{ marginTop: Spacing.sm, lineHeight: T.xs * 1.5 }}>
+        Fehlt hier etwas? Tippe in der Kalender-App am iPhone unten auf „Kalender“. Was dort unter „iCloud“ steht, kommt hierher. Was unter Gmail, Outlook, „Auf meinem iPhone“ oder „Abonniert“ steht, liegt nicht bei iCloud.
+      </Type>
 
       <Type variant="label" style={{ marginTop: Spacing.md }}>Neue Termine kommen in</Type>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: Spacing.sm }}>

@@ -33,6 +33,17 @@ class Fehler extends Error {
 
 type Knoten = { name: string; text: string; kinder: Knoten[]; /** Das Attribut `name`: `<comp name="VEVENT"/>` */ wert?: string };
 
+/** Steuerzeichen (aus eingefügtem Text in Notizen) verbietet XML. Apple schickt sie
+ *  trotzdem, und eines davon machte die ganze Antwort unlesbar. */
+const ohneSteuerzeichen = (xml: string) =>
+  xml
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+    .replace(/&#(?:x0*([0-9a-f]+)|0*(\d+));/gi, (ganz, hex?: string, zahl?: string) => {
+      const n = hex ? parseInt(hex, 16) : Number(zahl);
+      return n >= 32 || n === 9 || n === 10 || n === 13 ? ganz : '';
+    });
+
 function baum(xml: string): Knoten {
   const wurzel: Knoten = { name: '', text: '', kinder: [] };
   const weg = [wurzel];
@@ -48,7 +59,7 @@ function baum(xml: string): Knoten {
   p.on('error', (e) => {
     throw new Fehler('netz', `unlesbare Antwort: ${e.message}`);
   });
-  p.write(xml).close();
+  p.write(ohneSteuerzeichen(xml)).close();
   return wurzel;
 }
 const alle = (k: Knoten, name: string): Knoten[] => k.kinder.flatMap((x) => (x.name === name ? [x] : alle(x, name)));
@@ -73,7 +84,7 @@ export function istApple(url: URL): boolean {
   return url.protocol === 'https:' && url.port === '' && url.hostname.endsWith('.icloud.com');
 }
 
-async function frage(z: Pick<Zugang, 'benutzer' | 'kennwort'>, methode: string, wohin: string, inhalt?: string, kopf: Record<string, string> = {}): Promise<{ status: number; text: string; url: string }> {
+async function frage(z: Pick<Zugang, 'benutzer' | 'kennwort'>, methode: string, wohin: string, inhalt?: string, kopf: Record<string, string> = {}): Promise<{ status: number; text: string; url: string; etag: string }> {
   let url = new URL(wohin);
   for (let i = 0; i < 5; i += 1) {
     if (!istApple(url)) throw new Fehler('netz', 'fremde Adresse');
@@ -104,7 +115,7 @@ async function frage(z: Pick<Zugang, 'benutzer' | 'kennwort'>, methode: string, 
     }
     if (r.status === 401) throw new Fehler('kennwort');
     if (r.status === 429 || r.status >= 500) throw new Fehler('netz', `Apple antwortet ${r.status}`);
-    return { status: r.status, text, url: url.href };
+    return { status: r.status, text, url: url.href, etag: r.headers.get('etag') ?? '' };
   }
   throw new Fehler('netz', 'zu viele Weiterleitungen');
 }
@@ -171,33 +182,74 @@ async function kalender(z: Zugang) {
 
 const etagVon = (prop: Knoten) => erstes(prop, 'getetag')?.text.trim() ?? '';
 
+/** Der Dateiname, gleich ob Apple ihn mit `%40` oder mit `@` schreibt. */
+const letztes = (pfad: string) => pfad.slice(pfad.lastIndexOf('/') + 1);
+const schluessel = (pfad: string) => {
+  try {
+    return decodeURIComponent(letztes(pfad));
+  } catch {
+    return letztes(pfad);
+  }
+};
+
 /** Alles, was in einem Kalender liegt — nur Pfad und Fassung. */
 async function inhalt(z: Zugang, pfad: string) {
   const filter = '<C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter>';
-  let da: ReturnType<typeof antworten>;
+  // Der Kalender selbst steht bei Apple mit in der Liste.
+  const termine = (da: ReturnType<typeof antworten>) =>
+    da.filter((x) => !x.pfad.endsWith('/') && `${x.pfad}/` !== pfad).map((x) => ({ id: pfad + letztes(x.pfad), etag: etagVon(x.prop) }));
+  let da: { id: string; etag: string }[] = [];
   try {
-    da = await liste(z, 'REPORT', pfad, `<?xml version="1.0" encoding="utf-8"?><C:calendar-query ${NS}><D:prop><D:getetag/></D:prop>${filter}</C:calendar-query>`, '1');
+    da = termine(await liste(z, 'REPORT', pfad, `<?xml version="1.0" encoding="utf-8"?><C:calendar-query ${NS}><D:prop><D:getetag/></D:prop>${filter}</C:calendar-query>`, '1'));
   } catch (e) {
     if (!(e instanceof Fehler) || e.art !== 'abgelehnt') throw e;
-    da = await liste(z, 'PROPFIND', pfad, propfind('<D:getetag/>'), '1');
   }
-  return da.filter((x) => x.pfad !== pfad && etagVon(x.prop)).map((x) => ({ id: x.pfad, etag: etagVon(x.prop) }));
+  // Abgelehnt oder leer: noch einmal schlicht nach dem Inhalt des Ordners fragen,
+  // bevor ein voller Kalender als leer gilt.
+  return da.length > 0 ? da : termine(await liste(z, 'PROPFIND', pfad, propfind('<D:getetag/>'), '1'));
 }
 
-async function holen(z: Zugang, pfade: string[]) {
-  if (pfade.length === 0) return [];
+type Datei = { id: string; etag: string; ics: string };
+
+/** Die Dateien selbst. `offen`: gibt es, ließen sich aber nicht holen — die App
+ *  fragt danach wieder, statt sie für erledigt zu halten. */
+async function holen(z: Zugang, pfade: string[]): Promise<{ da: Datei[]; offen: string[] }> {
+  if (pfade.length === 0) return { da: [], offen: [] };
   const ordner = pfade[0].slice(0, pfade[0].lastIndexOf('/') + 1);
-  const da = await liste(
-    z,
-    'REPORT',
-    ordner,
-    `<?xml version="1.0" encoding="utf-8"?><C:calendar-multiget ${NS}><D:prop><D:getetag/><C:calendar-data/></D:prop>${pfade.map((p) => `<D:href>${maskiert(p)}</D:href>`).join('')}</C:calendar-multiget>`,
-    '1',
-  );
-  return da.flatMap(({ pfad, prop }) => {
-    const ics = erstes(prop, 'calendar-data')?.text;
-    return ics ? [{ id: pfad, etag: etagVon(prop), ics }] : [];
-  });
+  const gefragt = new Map(pfade.map((p) => [schluessel(p), p]));
+  const da: Datei[] = [];
+  try {
+    const antwort = await liste(
+      z,
+      'REPORT',
+      ordner,
+      `<?xml version="1.0" encoding="utf-8"?><C:calendar-multiget ${NS}><D:prop><D:getetag/><C:calendar-data/></D:prop>${pfade.map((p) => `<D:href>${maskiert(p)}</D:href>`).join('')}</C:calendar-multiget>`,
+      '1',
+    );
+    for (const { pfad, prop } of antwort) {
+      const ics = erstes(prop, 'calendar-data')?.text;
+      const id = gefragt.get(schluessel(pfad));
+      if (!ics?.trim() || !id) continue;
+      da.push({ id, etag: etagVon(prop), ics });
+      gefragt.delete(schluessel(pfad));
+    }
+  } catch (e) {
+    // Ein ganzes Paket scheitert auch an einer einzigen Datei darin.
+    if (!(e instanceof Fehler) || (e.art !== 'abgelehnt' && e.art !== 'konflikt')) throw e;
+  }
+  // Was im Paket fehlt, einzeln.
+  const rest = [...gefragt.values()];
+  const offen: string[] = [];
+  await Promise.all(Array.from({ length: Math.min(6, rest.length) }, async () => {
+    for (let p = rest.shift(); p !== undefined; p = rest.shift()) {
+      const r = await frage(z, 'GET', new URL(p, z.heim).href);
+      // Auch Unlesbares geht mit: die App zählt es und fragt nicht jede Minute danach.
+      if (r.status === 200 && r.text.trim()) da.push({ id: p, etag: r.etag, ics: r.text });
+      else if (r.status !== 404 && r.status !== 410) offen.push(p);
+    }
+  }));
+  if (offen.length > 0) console.warn('icloud', 'holen', `${offen.length} von ${pfade.length} offen`);
+  return { da, offen };
 }
 
 /** `etag` null = neu; nie wird etwas überschrieben, das die App nicht kennt. */
@@ -209,7 +261,7 @@ async function schreiben(z: Zugang, pfad: string, ics: string, etag: string | nu
   if ([404, 409, 410, 412].includes(r.status)) throw new Fehler('konflikt', `PUT ${r.status}`);
   if (r.status >= 300) throw new Fehler('abgelehnt', `PUT ${r.status}`);
   // Apple schreibt manches um: gelten soll, was wirklich dort liegt.
-  return { da: (await holen(z, [pfad]))[0] ?? null };
+  return { da: (await holen(z, [pfad])).da[0] ?? null };
 }
 
 async function loeschen(z: Zugang, pfad: string, etag: string | null) {
@@ -258,7 +310,7 @@ async function tun(uid: string, d: Bitte): Promise<object> {
       return { da: await inhalt(z, pfad(d.kalender)) };
     case 'holen':
       if (!Array.isArray(d.pfade) || d.pfade.length > 100) throw new Unzulaessig('höchstens 100 Pfade');
-      return { da: await holen(z, d.pfade.map(pfad)) };
+      return holen(z, d.pfade.map(termin));
     case 'schreiben':
       if (typeof d.ics !== 'string' || d.ics.length > MAX_ICS) throw new Unzulaessig('kein Termin');
       return schreiben(z, termin(d.pfad), d.ics, etag);
@@ -278,7 +330,7 @@ export async function icloud(uid: string, d: Bitte): Promise<object> {
   } catch (e) {
     if (!(e instanceof Fehler)) throw e;
     if (e.art === 'netz' || e.art === 'abgelehnt') console.warn('icloud', d?.was, e.message);
-    return { fehler: e.art };
+    return { fehler: e.art, ...(e.message ? { grund: e.message } : {}) };
   }
 }
 

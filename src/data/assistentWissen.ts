@@ -32,7 +32,7 @@ export async function sichtTermine(events: DeviceEvent[]): Promise<(DeviceEvent 
   const name = new Map(people.map((p) => [p.id, p.name]));
   return events.map((e) => ({
     ...e,
-    nurLesen: nurLesen.has(e.calendarId) || e.gaeste === true,
+    nurLesen: nurLesen.has(e.calendarId) || e.gaeste === true || e.unklar === true,
     personen: dabei.filter((l) => l.eventId === e.id).flatMap((l) => name.get(l.personId) ?? []),
   }));
 }

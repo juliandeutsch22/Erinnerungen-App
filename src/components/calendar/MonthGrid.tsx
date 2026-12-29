@@ -6,6 +6,7 @@ import { View } from 'react-native';
 
 import { Type } from '@/components/Type';
 import { toDateStr } from '@/lib/dates';
+import { useFeiertag } from '@/lib/useFeiertag';
 
 import { DayCell } from './DayCell';
 import { MONTHS, type MonthAnchor, monthWeeks, WEEKDAYS } from './monthMatrix';
@@ -33,6 +34,7 @@ export function MonthGrid({
   /** Langes Drücken auf einen Tag. */
   onDayLongPress?: (date: string) => void;
 }) {
+  const feiertag = useFeiertag();
   const weeks = monthWeeks(anchor);
   const size = compact ? 36 : 44;
   return (
@@ -58,6 +60,7 @@ export function MonthGrid({
                 selected={selected === dateStr}
                 today={today === dateStr}
                 disabled={minDate !== undefined && dateStr < minDate}
+                feiertag={feiertag(dateStr)}
                 dots={markers ? (markers.get(dateStr) ?? []) : undefined}
                 size={size}
                 onSelect={onSelect}
