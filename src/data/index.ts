@@ -3,6 +3,7 @@
 // IndexedDB bleibt der Bestand nur im Arbeitsspeicher).
 import { Platform } from 'react-native';
 
+import { type BuchungRepository, InMemoryBuchungRepository } from './BuchungRepository';
 import { ChatRepository, InMemoryChatRepository } from './ChatRepository';
 import { DocumentRepository, InMemoryDocumentRepository } from './DocumentRepository';
 import { type FolderRepository, InMemoryFolderRepository } from './FolderRepository';
@@ -21,6 +22,7 @@ let taskSingleton: TaskRepository | null = null;
 let photoSingleton: PhotoRepository | null = null;
 let noteSingleton: NoteRepository | null = null;
 let folderSingleton: FolderRepository | null = null;
+let buchungSingleton: BuchungRepository | null = null;
 let chatSingleton: ChatRepository | null = null;
 let documentSingleton: DocumentRepository | null = null;
 let journalSingleton: JournalRepository | null = null;
@@ -81,6 +83,17 @@ export function getFolderRepository(): FolderRepository {
     folderSingleton = new SqliteFolderRepository();
   }
   return folderSingleton;
+}
+
+export function getBuchungRepository(): BuchungRepository {
+  if (buchungSingleton) return buchungSingleton;
+  if (Platform.OS === 'web') {
+    buchungSingleton = idbVerfuegbar() ? new web.IdbBuchungRepository() : new InMemoryBuchungRepository();
+  } else {
+    const { SqliteBuchungRepository } = require('./SqliteBuchungRepository') as typeof import('./SqliteBuchungRepository');
+    buchungSingleton = new SqliteBuchungRepository();
+  }
+  return buchungSingleton;
 }
 
 export function getChatRepository(): ChatRepository {
@@ -154,6 +167,9 @@ export function __setNoteRepositoryForTests(repo: NoteRepository | null) {
 export function __setFolderRepositoryForTests(repo: FolderRepository | null) {
   folderSingleton = repo;
 }
+export function __setBuchungRepositoryForTests(repo: BuchungRepository | null) {
+  buchungSingleton = repo;
+}
 export function __setChatRepositoryForTests(repo: ChatRepository | null) {
   chatSingleton = repo;
 }
@@ -175,6 +191,7 @@ export type { TaskRepository } from './TaskRepository';
 export type { PhotoRepository } from './PhotoRepository';
 export type { NoteRepository } from './NoteRepository';
 export type { FolderRepository } from './FolderRepository';
+export type { BuchungRepository } from './BuchungRepository';
 export type { ChatRepository } from './ChatRepository';
 export type { DocumentRepository } from './DocumentRepository';
 export type { JournalRepository } from './JournalRepository';

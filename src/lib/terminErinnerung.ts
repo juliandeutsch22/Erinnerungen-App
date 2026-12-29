@@ -123,7 +123,15 @@ export function erinnerungText(minuten: number, ganztags: boolean): string {
   return v === null ? 'ohne Erinnerung' : `Erinnerung: ${vorlaufText(v)}`;
 }
 
-export type TerminFuerMitteilung = Erinnerbar & { key: string; title: string; location: string | null; start: Date; end: Date };
+export type TerminFuerMitteilung = Erinnerbar & {
+  key: string;
+  title: string;
+  location: string | null;
+  start: Date;
+  end: Date;
+  /** Wohin das Antippen führt, wenn nicht zum Termin (Geburtstage). */
+  url?: string;
+};
 export type TerminMitteilung = { at: number; tag: string; title: string; body: string; url: string };
 
 /** Länger nimmt der Server keine Adresse an; abgeschnitten führte sie ins Leere. */
@@ -142,7 +150,7 @@ export function terminMitteilungen(termine: readonly TerminFuerMitteilung[], wah
     da.add(gleich);
     const tag = eventDays(e)[0];
     const wann = formatDueDate(tag, toDateStr(new Date(at)));
-    const url = terminWeg(e.id, tag);
+    const url = e.url ?? terminWeg(e.id, tag);
     out.push({
       at,
       tag: `termin-${e.key.slice(0, 240)}-${at}`,

@@ -31,6 +31,7 @@ async function frisch() {
   const { SqliteListRepository } = require('./SqliteListRepository');
   const { SqliteNoteRepository } = require('./SqliteNoteRepository');
   const { SqliteFolderRepository } = require('./SqliteFolderRepository');
+  const { SqliteBuchungRepository } = require('./SqliteBuchungRepository');
   const { SqliteJournalRepository } = require('./SqliteJournalRepository');
   const { SqliteChatRepository } = require('./SqliteChatRepository');
   const { SqlitePhotoRepository } = require('./SqlitePhotoRepository');
@@ -46,6 +47,7 @@ async function frisch() {
     lists: new SqliteListRepository(),
     notes: new SqliteNoteRepository(),
     folders: new SqliteFolderRepository(),
+    buchungen: new SqliteBuchungRepository(),
     journal: new SqliteJournalRepository(),
     chats: new SqliteChatRepository(),
     photos: new SqlitePhotoRepository(),
@@ -413,6 +415,29 @@ describe('SqliteFolderRepository', () => {
     expect((await notes.getAll())[0].folderId).toBeNull();
     await folders.remove('s');
     expect(await folders.getAll()).toEqual([f]);
+  });
+});
+
+describe('SqliteBuchungRepository', () => {
+  it('trägt eine Buchung mit allem, was an ihr hängt, und Personen ihren Geburtstag', async () => {
+    const { buchungen, people } = await frisch();
+    const b = {
+      id: 'b', betrag: 1250, art: 'aus', titel: "Billa's", kategorie: 'lebensmittel', datum: '2026-12-31', rrule: 'monthly', bis: null, ausnahmen: { '2027-01-31': null },
+      notiz: null, personId: null, listId: null, taskId: null, createdAt: 'A', deletedAt: null,
+    };
+    await buchungen.create(b);
+    await buchungen.create({ ...b, id: 'c', createdAt: 'B' });
+    await buchungen.update('b', { betrag: 5, ausnahmen: {} });
+    await buchungen.update('gibt-es-nicht', { betrag: 1 });
+    expect(await buchungen.getAll()).toEqual([{ ...b, id: 'c', createdAt: 'B' }, { ...b, betrag: 5, ausnahmen: {} }]);
+    await buchungen.remove('c');
+    await buchungen.clearAll();
+    expect(await buchungen.getAll()).toEqual([]);
+
+    await people.create({ id: 'p', name: 'Anna', note: null, geburtstag: '--05-12', sort: 1, createdAt: 'A' });
+    expect((await people.getAll())[0].geburtstag).toBe('--05-12');
+    await people.update('p', { geburtstag: null });
+    expect((await people.getAll())[0].geburtstag).toBeNull();
   });
 });
 

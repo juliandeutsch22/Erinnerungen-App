@@ -1,6 +1,7 @@
 // backup.test.ts — Export/Import-Roundtrip (Fahrplan §3.8) über die InMemory-Repos.
 import { type BackupBundle, describeSummary, exportToJsonString, importBackup, summarizeBundle } from './backup';
 import {
+  __setBuchungRepositoryForTests,
   __setChatRepositoryForTests,
   __setDocumentRepositoryForTests,
   __setJournalRepositoryForTests,
@@ -11,7 +12,8 @@ import {
   __setPersonRepositoryForTests,
   __setPhotoRepositoryForTests,
   __setTaskRepositoryForTests,
- getChatRepository, getDocumentRepository, getEventPersonRepository, getFolderRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
+ getBuchungRepository, getChatRepository, getDocumentRepository, getEventPersonRepository, getFolderRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
+import { InMemoryBuchungRepository } from './BuchungRepository';
 import { InMemoryChatRepository } from './ChatRepository';
 import { InMemoryDocumentRepository } from './DocumentRepository';
 import { InMemoryFolderRepository } from './FolderRepository';
@@ -46,7 +48,7 @@ function task(overrides: Partial<Task>): Task {
   };
 }
 
-const noPhotos = { savedFilters: [] as SavedFilter[], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '' };
+const noPhotos = { savedFilters: [] as SavedFilter[], dayIntentions: {}, terminErinnerungen: {}, haushaltKategorien: [], assistantMemory: '' };
 
 describe('Backup', () => {
   beforeEach(() => {
@@ -55,6 +57,7 @@ describe('Backup', () => {
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
     __setFolderRepositoryForTests(new InMemoryFolderRepository());
+    __setBuchungRepositoryForTests(new InMemoryBuchungRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     __setDocumentRepositoryForTests(new InMemoryDocumentRepository());
     __setJournalRepositoryForTests(new InMemoryJournalRepository());
@@ -68,6 +71,7 @@ describe('Backup', () => {
     __setPhotoRepositoryForTests(null);
     __setNoteRepositoryForTests(null);
     __setFolderRepositoryForTests(null);
+    __setBuchungRepositoryForTests(null);
     __setChatRepositoryForTests(null);
     __setDocumentRepositoryForTests(null);
     __setJournalRepositoryForTests(null);
@@ -106,10 +110,11 @@ describe('Backup', () => {
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
     __setFolderRepositoryForTests(new InMemoryFolderRepository());
+    __setBuchungRepositoryForTests(new InMemoryBuchungRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
 
     const result = await importBackup(json);
-    expect(result).toEqual({ lists: 2, tasks: 3, notes: 1, filters: 0, photos: 0, chats: 1, documents: 0, journal: 0, termine: 0, ohneInhalt: 0 }); // Standardliste + Einkauf
+    expect(result).toEqual({ lists: 2, tasks: 3, notes: 1, filters: 0, photos: 0, chats: 1, documents: 0, journal: 0, buchungen: 0, termine: 0, ohneInhalt: 0 }); // Standardliste + Einkauf
 
     // Chat samt Verlauf und Kontext überlebt den Roundtrip.
     const restoredChats = await getChatRepository().getAll();
@@ -170,7 +175,7 @@ describe('Backup', () => {
     const bytes: Record<string, string> = { 'file:///old/a.png': 'AAAA', 'file:///old/b.jpg': 'BBBB' };
     const written: { ext: string; data: string }[] = [];
     const json = await exportToJsonString(
-      { savedFilters: [filter], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '', readPhotoBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
+      { savedFilters: [filter], dayIntentions: {}, terminErinnerungen: {}, haushaltKategorien: [], assistantMemory: '', readPhotoBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
       new Date('2026-07-03T12:00:00.000Z'),
     );
 
@@ -212,7 +217,7 @@ describe('Backup', () => {
     // Fake-IO: das große Dokument liefert null (Limit) → nur Verknüpfung im Export.
     const bytes: Record<string, string | null> = { 'file:///old/t.pdf': 'PDFDATA', 'file:///old/big.zip': null };
     const json = await exportToJsonString(
-      { savedFilters: [], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '', readDocumentBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
+      { savedFilters: [], dayIntentions: {}, terminErinnerungen: {}, haushaltKategorien: [], assistantMemory: '', readDocumentBase64: async (uri) => bytes[uri] ?? null, extFromUri: (uri) => uri.split('.').pop()! },
       new Date('2026-07-03T12:00:00.000Z'),
     );
 
@@ -242,7 +247,7 @@ describe('Backup', () => {
     await getPhotoRepository().restore([
       { id: 'p1', eventId: 'ev-9', uri: 'file:///old/a.png', addedAt: '2026-07-02T10:00:00.000Z' },
     ]);
-    const json = await exportToJsonString({ savedFilters: [], dayIntentions: {}, terminErinnerungen: {}, assistantMemory: '', readPhotoBase64: async () => 'AAAA' });
+    const json = await exportToJsonString({ savedFilters: [], dayIntentions: {}, terminErinnerungen: {}, haushaltKategorien: [], assistantMemory: '', readPhotoBase64: async () => 'AAAA' });
 
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     const result = await importBackup(json); // keine Senken
@@ -259,7 +264,7 @@ describe('Backup', () => {
       tasks: [{ id: 'x', listId: 'default', title: 'Alt' }],
     });
     const result = await importBackup(json);
-    expect(result).toEqual({ lists: 0, tasks: 1, notes: 0, filters: 0, photos: 0, chats: 0, documents: 0, journal: 0, termine: 0, ohneInhalt: 0 });
+    expect(result).toEqual({ lists: 0, tasks: 1, notes: 0, filters: 0, photos: 0, chats: 0, documents: 0, journal: 0, buchungen: 0, termine: 0, ohneInhalt: 0 });
   });
 
   it('Aufgaben mit unbekannter Liste fallen in die Standardliste', async () => {
@@ -290,6 +295,7 @@ describe('Backup', () => {
     __setListRepositoryForTests(new InMemoryListRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
     __setFolderRepositoryForTests(new InMemoryFolderRepository());
+    __setBuchungRepositoryForTests(new InMemoryBuchungRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     await importBackup(json);
 
@@ -311,6 +317,38 @@ describe('Backup', () => {
     await importBackup(json);
     expect(await getFolderRepository().getAll()).toEqual([k, f, s]);
     expect(Object.fromEntries((await getNoteRepository().getAll()).map((x) => [x.id, x.folderId]))).toEqual({ n1: 'k', n2: null });
+  });
+
+  it('sichert das Haushaltsbuch, Geburtstage und den Soll-Tag einer Serie', async () => {
+    const b = {
+      id: 'b1', betrag: 80000, art: 'aus' as const, titel: 'Miete', kategorie: 'wohnen', datum: '2026-07-31', rrule: 'monthly' as const, bis: '2027-06-30',
+      ausnahmen: { '2026-09-30': null, '2026-10-31': 70000 }, notiz: 'Dauerauftrag', personId: 'p1', listId: 'default', taskId: 't1', createdAt: '2026-07-01T08:00:00.000Z', deletedAt: null,
+    };
+    await getPersonRepository().create({ id: 'p1', name: 'Anna', note: null, geburtstag: '--02-29', sort: 1, createdAt: b.createdAt });
+    await getTaskRepository().create(task({ id: 't1', dueDate: '2026-09-30', serienTag: '2026-09-31', rrule: 'monthly' }));
+    await getBuchungRepository().create(b);
+    await getBuchungRepository().create({ ...b, id: 'b2', personId: 'weg', listId: 'weg', taskId: 'weg', deletedAt: b.createdAt });
+    const kategorien = [{ id: 'hund', name: 'Hund', icon: 'punkte', art: 'aus' as const, budget: 5000 }];
+    const json = await exportToJsonString({ ...noPhotos, haushaltKategorien: kategorien }, new Date('2026-07-03T12:00:00.000Z'));
+    expect(describeSummary(summarizeBundle(JSON.parse(json) as BackupBundle))).toContain('1 Buchungen');
+
+    const kaputt = [{ ...b, id: 'x', betrag: -5 }, { ...b, id: 'y', datum: 'bald' }, { ...b, id: 'z', rrule: 'after:m:1', bis: 'nie', ausnahmen: { '2026-09-30': 'viel', egal: 1 } }];
+    const roh = JSON.parse(json) as BackupBundle;
+    let da: unknown = null;
+    const { buchungen } = await importBackup(JSON.stringify({ ...roh, buchungen: [...roh.buchungen!, ...kaputt] }), { setHaushaltKategorien: (k) => { da = k; } });
+    expect(buchungen).toBe(3);
+    const alle = Object.fromEntries((await getBuchungRepository().getAll()).map((x) => [x.id, x]));
+    expect(alle.b1).toEqual(b);
+    expect(alle.b2).toEqual({ ...b, id: 'b2', personId: null, listId: null, taskId: null, deletedAt: b.createdAt });
+    expect(alle.z).toMatchObject({ rrule: null, bis: null, ausnahmen: {} });
+    expect((da as { id: string }[]).map((k) => k.id)).toEqual(['hund', 'sonstiges', 'einnahme']);
+    expect((await getPersonRepository().getAll())[0].geburtstag).toBe('--02-29');
+    expect((await getTaskRepository().getAll())[0].serienTag).toBe('2026-09-31');
+
+    // Ein älteres Backup kennt keine Kategorien: die eigenen bleiben.
+    da = 'unberührt';
+    await importBackup(JSON.stringify({ ...roh, buchungen: undefined, haushaltKategorien: undefined }), { setHaushaltKategorien: (k) => { da = k; } });
+    expect([da, await getBuchungRepository().getAll()]).toEqual(['unberührt', []]);
   });
 
   it('wirft eine Zuordnung weg, deren Liste im Backup fehlt — sonst hinge sie an einem Projekt, das nie aufgeht', async () => {
@@ -474,6 +512,7 @@ describe('Papierkorb im Backup', () => {
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
     __setFolderRepositoryForTests(new InMemoryFolderRepository());
+    __setBuchungRepositoryForTests(new InMemoryBuchungRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     __setDocumentRepositoryForTests(new InMemoryDocumentRepository());
     __setJournalRepositoryForTests(new InMemoryJournalRepository());
@@ -494,7 +533,7 @@ describe('Papierkorb im Backup', () => {
   it('Roundtrip: die Tages-Sätze des Bogens werden gesichert und zurückgespielt', async () => {
     const json = await exportToJsonString({
       savedFilters: [],
-      dayIntentions: { '2026-07-27': { text: 'Ruhig bleiben', done: true }, '2026-07-26': { text: 'Zuhören', done: false } }, terminErinnerungen: {},
+      dayIntentions: { '2026-07-27': { text: 'Ruhig bleiben', done: true }, '2026-07-26': { text: 'Zuhören', done: false } }, terminErinnerungen: {}, haushaltKategorien: [],
       assistantMemory: '',
     });
     expect(JSON.parse(json).dayIntentions['2026-07-27'].text).toBe('Ruhig bleiben');
@@ -508,7 +547,7 @@ describe('Papierkorb im Backup', () => {
   });
 
   it('eigene Erinnerungen an Terminen kommen wieder, Unsinn nicht', async () => {
-    const json = await exportToJsonString({ savedFilters: [], dayIntentions: {}, assistantMemory: '', terminErinnerungen: { a: 60, b: null, c: '1@18:00' } });
+    const json = await exportToJsonString({ savedFilters: [], dayIntentions: {}, assistantMemory: '', terminErinnerungen: { a: 60, b: null, c: '1@18:00' }, haushaltKategorien: [] });
     let da: unknown = null;
     const lesen = (j: string) => importBackup(j, { setTerminErinnerungen: (v) => { da = v; } });
     await lesen(json);
@@ -529,7 +568,7 @@ describe('Papierkorb im Backup', () => {
   it('Roundtrip: der Merkzettel des Assistenten wird gesichert', async () => {
     const json = await exportToJsonString({
       savedFilters: [],
-      dayIntentions: {}, terminErinnerungen: {},
+      dayIntentions: {}, terminErinnerungen: {}, haushaltKategorien: [],
       assistantMemory: 'Besorgungen kommen in die Liste Erledigungen.',
     });
     let restored: string | null = null;
@@ -555,6 +594,7 @@ describe('summarizeBundle / describeSummary — ehrlicher Bericht', () => {
     __setPhotoRepositoryForTests(new InMemoryPhotoRepository());
     __setNoteRepositoryForTests(new InMemoryNoteRepository());
     __setFolderRepositoryForTests(new InMemoryFolderRepository());
+    __setBuchungRepositoryForTests(new InMemoryBuchungRepository());
     __setChatRepositoryForTests(new InMemoryChatRepository());
     __setDocumentRepositoryForTests(new InMemoryDocumentRepository());
     __setJournalRepositoryForTests(new InMemoryJournalRepository());
@@ -568,7 +608,7 @@ describe('summarizeBundle / describeSummary — ehrlicher Bericht', () => {
     await getDocumentRepository().add({ id: 'd1', eventId: 'e1', name: 'Vertrag.pdf', uri: 'file:///x.pdf', addedAt: '2026-07-01T08:00:00.000Z' });
     const json = await exportToJsonString({
       savedFilters: [],
-      dayIntentions: {}, terminErinnerungen: {},
+      dayIntentions: {}, terminErinnerungen: {}, haushaltKategorien: [],
       assistantMemory: '',
       // Reader vorhanden, liefert aber null → „zu groß/nicht lesbar".
       readDocumentBase64: async () => null,
@@ -584,7 +624,7 @@ describe('summarizeBundle / describeSummary — ehrlicher Bericht', () => {
   });
 
   it('ohne Lücken bleibt der Bericht ein einziger ruhiger Satz', () => {
-    const text = describeSummary({ lists: 2, tasks: 5, notes: 1, folders: 0, chats: 0, people: 2, journal: 3, photos: 4, documents: 0, skippedDocuments: [] });
+    const text = describeSummary({ lists: 2, tasks: 5, notes: 1, folders: 0, buchungen: 0, chats: 0, people: 2, journal: 3, photos: 4, documents: 0, skippedDocuments: [] });
     expect(text).toBe('Gesichert: 5 Aufgaben, 2 Listen, 1 Notizen, 0 Chats, 2 Personen, 3 Betrachtungen, 4 Fotos, 0 Dokumente.');
   });
 

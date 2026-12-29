@@ -124,6 +124,12 @@ await pruefe('Ordner reisen mit, auch intelligente', async () => {
   assert.deepEqual(z.map((x) => x.ablage), ['folders', 'notes']);
   assert.deepEqual([z[0].daten.smart, z[1].daten.folderId], [smart, 'o']);
 });
+await pruefe('Haushaltsbuch reist mit, auch gestrichene Male', async () => {
+  const vorher = (await lies(anna)).at(-1).stand;
+  const felder = { titel: 'Miete', betrag: 80000, rrule: 'monthly', ausnahmen: { '2027-02-01': null, '2027-03-01': 70000 } };
+  await sende(anna, { ablage: 'buchungen', id: 'b', neu: true, felder });
+  assert.deepEqual((await lies(anna, vorher)).map((z) => [z.ablage, z.daten]), [['buchungen', felder]]);
+});
 await pruefe('gleichzeitiges Schreiben: kein Stand doppelt, keiner fehlt', async () => {
   const vorher = (await lies(anna)).at(-1).stand;
   await Promise.all(Array.from({ length: 12 }, (_, i) => sende(anna, { ablage: 'tasks', id: `t${i}`, neu: true, felder: { i } }, { ablage: 'tasks', id: `u${i}`, neu: true, felder: { i } })));

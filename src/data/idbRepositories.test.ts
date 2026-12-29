@@ -4,6 +4,7 @@
 // der Bestand überlebt ein Neuladen.
 import 'fake-indexeddb/auto';
 
+import { InMemoryBuchungRepository } from './BuchungRepository';
 import { InMemoryChatRepository } from './ChatRepository';
 import { InMemoryDocumentRepository } from './DocumentRepository';
 import { InMemoryEventPersonRepository } from './EventPersonRepository';
@@ -14,7 +15,7 @@ import { InMemoryNoteRepository } from './NoteRepository';
 import { InMemoryPersonRepository } from './PersonRepository';
 import { InMemoryPhotoRepository } from './PhotoRepository';
 import { InMemoryTaskRepository } from './TaskRepository';
-import type { Chat, ChatMessage, List, Note, NoteFolder, Person, Task } from './types';
+import type { Buchung, Chat, ChatMessage, List, Note, NoteFolder, Person, Task } from './types';
 import * as idb from './web/IdbRepositories';
 import { abfallEntsorgen, alleTermine, terminAendern, terminAnlegen, termineErsetzen, termineImFenster, terminLoeschen } from './web/termine';
 import { parseWebEvents } from './backup';
@@ -85,6 +86,15 @@ it('Ordner: Platz, dann Name', async () => {
     return r.getAll();
   });
   expect(namen.map((f) => f.name)).toEqual(['Reisen', 'Äpfel', 'Zebra']);
+});
+
+it('Haushaltsbuch: zuletzt Eingetragenes zuerst', async () => {
+  await beide(new idb.IdbBuchungRepository(), new InMemoryBuchungRepository(), async (r) => {
+    for (const n of [1, 3, 2]) await r.create({ id: `${n}`, betrag: n, ausnahmen: {}, createdAt: zeit(n) } as Buchung);
+    await r.update('1', { ausnahmen: { '2026-01-01': null } });
+    await r.remove('2');
+    return r.getAll();
+  });
 });
 
 it('Chats: Löschen nimmt genau die eigenen Nachrichten mit', async () => {

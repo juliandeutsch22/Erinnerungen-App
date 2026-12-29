@@ -52,6 +52,13 @@ it('stellt Ordner samt ihren Notizen wieder her', async () => {
   expect((await new idb.IdbNoteRepository().getAll())[0].folderId).toBe('f');
 });
 
+it('stellt das Haushaltsbuch wieder her und leert, was das Backup nicht kennt', async () => {
+  await importBackup(paket({ buchungen: [{ id: 'b', titel: 'Billa', betrag: 1250, datum: '2026-12-01' }] }));
+  expect((await new idb.IdbBuchungRepository().getAll()).map((b) => [b.id, b.art, b.rrule])).toEqual([['b', 'aus', null]]);
+  await importBackup(paket({}));
+  expect(await new idb.IdbBuchungRepository().getAll()).toEqual([]);
+});
+
 it('legt die Standardliste an und lässt Betrachtungen im Papierkorb', async () => {
   await importBackup(paket({ journal: [{ id: 'j', date: '2026-01-01', text: 'x', deletedAt: z }] }));
   expect((await new idb.IdbListRepository().getAll()).map((l) => l.id)).toEqual(['default']);

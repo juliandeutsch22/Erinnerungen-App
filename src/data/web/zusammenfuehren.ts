@@ -23,6 +23,7 @@ const FLIESSTEXT: Record<string, readonly string[]> = {
   people: ['note'],
   lists: ['goal'],
   events: ['notes'],
+  buchungen: ['notiz'],
   einstellungen: ['assistantMemory'],
 };
 export const istFliesstext = (ablage: string, feld: string): boolean => FLIESSTEXT[ablage]?.includes(feld) ?? false;

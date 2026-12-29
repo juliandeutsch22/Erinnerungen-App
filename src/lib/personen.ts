@@ -97,5 +97,6 @@ export function personNachtrag(vorhanden: Person, input: NewPerson): Partial<Omi
   if (!vorhanden.email && input.email) nachtrag.email = input.email;
   if (!vorhanden.contactId && input.contactId) nachtrag.contactId = input.contactId;
   if (!vorhanden.note && input.note) nachtrag.note = input.note;
+  if (!vorhanden.geburtstag && input.geburtstag) nachtrag.geburtstag = input.geburtstag;
   return nachtrag;
 }

@@ -5,7 +5,7 @@ import type { Person } from './types';
 
 type PersonRow = {
   id: string; name: string; note: string | null;
-  phone: string | null; email: string | null; contact_id: string | null;
+  phone: string | null; email: string | null; contact_id: string | null; geburtstag: string | null;
   sort: number; created_at: string;
 };
 
@@ -18,6 +18,7 @@ function toPerson(r: PersonRow): Person {
     phone: r.phone ?? null,
     email: r.email ?? null,
     contactId: r.contact_id ?? null,
+    geburtstag: r.geburtstag ?? null,
     sort: r.sort,
     createdAt: r.created_at,
   };
@@ -36,8 +37,8 @@ export class SqlitePersonRepository implements PersonRepository {
   async create(person: Person): Promise<void> {
     const db = await getDb();
     await db.runAsync(
-      'INSERT OR REPLACE INTO people (id, name, note, phone, email, contact_id, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [person.id, person.name, person.note, person.phone ?? null, person.email ?? null, person.contactId ?? null, person.sort, person.createdAt],
+      'INSERT OR REPLACE INTO people (id, name, note, phone, email, contact_id, geburtstag, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [person.id, person.name, person.note, person.phone ?? null, person.email ?? null, person.contactId ?? null, person.geburtstag ?? null, person.sort, person.createdAt],
     );
   }
 
@@ -50,6 +51,7 @@ export class SqlitePersonRepository implements PersonRepository {
     if (patch.phone !== undefined) { sets.push('phone = ?'); args.push(patch.phone ?? null); }
     if (patch.email !== undefined) { sets.push('email = ?'); args.push(patch.email ?? null); }
     if (patch.contactId !== undefined) { sets.push('contact_id = ?'); args.push(patch.contactId ?? null); }
+    if (patch.geburtstag !== undefined) { sets.push('geburtstag = ?'); args.push(patch.geburtstag ?? null); }
     if (patch.sort !== undefined) { sets.push('sort = ?'); args.push(patch.sort); }
     if (sets.length === 0) return;
     args.push(id);

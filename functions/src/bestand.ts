@@ -9,7 +9,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 export const ABLAGEN = [
   'lists', 'tasks', 'notes', 'chats', 'chatMessages', 'documents', 'journal',
-  'people', 'eventPeople', 'photos', 'events', 'einstellungen', 'schlummer', 'folders',
+  'people', 'eventPeople', 'photos', 'events', 'einstellungen', 'schlummer', 'folders', 'buchungen',
 ];
 
 /** Dieser Inhalt geht nie durch, auch nicht beim nächsten Versuch. */

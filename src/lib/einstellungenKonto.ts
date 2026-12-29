@@ -19,6 +19,7 @@ const FELDER = [
   'recentSearches', 'welcomeDismissed', 'journalReminderEnabled', 'journalReminderTime',
   'journalCardOpen', 'assistantContextEnabled', 'assistantMemory', 'lastAutoBackupAt', 'antwortStand',
   'icloudAus', 'neueTermineIn', 'feiertage', 'notizAnsicht', 'terminVorgabe', 'terminVorgabeGanztags', 'terminStill',
+  'haushalt', 'haushaltKategorien',
 ] as const;
 
 type Zustand = ReturnType<typeof useSettings.getState>;

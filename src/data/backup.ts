@@ -11,19 +11,21 @@
 // (siehe backupFile.ts, settings.store.ts), damit dieses Modul testbar bleibt.
 import { Platform, Share } from 'react-native';
 
-import { isRrule } from '@/lib/dates';
+import { isAfterCompletionRule, isRrule } from '@/lib/dates';
+import { type Kategorie, leseKategorien } from '@/lib/haushalt';
+import { istGeburtstag } from '@/lib/geburtstage';
 import type { FilterRange, SavedFilter } from '@/lib/taskFilters';
 import { istVorlauf, type Vorlauf } from '@/lib/terminErinnerung';
 import { remapListColor } from './colorRebrand';
 import type { EventDocument } from './DocumentRepository';
 import type { EventPerson } from './EventPersonRepository';
-import { getChatRepository, getDocumentRepository, getEventPersonRepository, getFolderRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
+import { getBuchungRepository, getChatRepository, getDocumentRepository, getEventPersonRepository, getFolderRepository, getJournalRepository, getListRepository, getNoteRepository, getPersonRepository, getPhotoRepository, getTaskRepository } from './index';
 import type { JournalEntry } from './JournalRepository';
 import { DEFAULT_LIST_ID, defaultList } from './ListRepository';
 import type { EventPhoto } from './PhotoRepository';
 import { ersetzeZusammen } from './web/idb';
 import { alleTermine, type WebTermin } from './web/termine';
-import type { Chat, ChatMessage, List, Note, NoteFolder, OrdnerRegeln, Person, Task } from './types';
+import type { Buchung, Chat, ChatMessage, List, Note, NoteFolder, OrdnerRegeln, Person, Task } from './types';
 import { newId, normalizePersonName } from './types';
 
 /** Ein Foto im Backup: Verknüpfung + eingebettete Bilddaten (Base64). */
@@ -59,6 +61,9 @@ export type BackupBundle = {
   notes: Note[];
   /** Ordner der Notizen (v1.94.0) — ältere Backups haben das Feld nicht. */
   folders?: NoteFolder[];
+  /** Haushaltsbuch (v1.98.0). */
+  buchungen?: Buchung[];
+  haushaltKategorien?: Kategorie[];
   /** Personen (v1.73.0) — ältere Backups haben das Feld nicht. */
   people: Person[];
   /** Wer bei welchem Termin dabei ist (v1.74.0). */
@@ -93,6 +98,8 @@ export type BackupStoreSlice = {
   assistantMemory: string;
   /** Je Termin gewählt, hängt wie die Personen an seiner Kennung. */
   terminErinnerungen: Record<string, Vorlauf>;
+  /** Kategorien des Haushaltsbuchs samt Budgets. */
+  haushaltKategorien: Kategorie[];
 };
 
 /** Quellen, die nur zur Laufzeit verfügbar sind (Store, Datei-IO). */
@@ -107,11 +114,12 @@ export type BackupSources = BackupStoreSlice & {
 };
 
 export async function buildBackup(sources: BackupSources, now: Date = new Date()): Promise<BackupBundle> {
-  const [lists, tasks, notes, folders, people, eventPeople, photoLinks, chats, chatMessages, docLinks, journal] = await Promise.all([
+  const [lists, tasks, notes, folders, buchungen, people, eventPeople, photoLinks, chats, chatMessages, docLinks, journal] = await Promise.all([
     getListRepository().getAll(),
     getTaskRepository().getAll(),
     getNoteRepository().getAll(),
     getFolderRepository().getAll(),
+    getBuchungRepository().getAll(),
     getPersonRepository().getAll(),
     getEventPersonRepository().getAll(),
     getPhotoRepository().getAll(),
@@ -144,6 +152,8 @@ export async function buildBackup(sources: BackupSources, now: Date = new Date()
     tasks,
     notes,
     folders,
+    buchungen,
+    haushaltKategorien: sources.haushaltKategorien,
     people,
     eventPeople,
     savedFilters: sources.savedFilters,
@@ -169,6 +179,7 @@ export type BackupSummary = {
   tasks: number;
   notes: number;
   folders: number;
+  buchungen: number;
   chats: number;
   /** Personen (v1.74.0) — der Bericht soll nennen, was er wirklich sichert. */
   people: number;
@@ -188,6 +199,7 @@ export function summarizeBundle(bundle: BackupBundle): BackupSummary {
     tasks: bundle.tasks.filter((t) => !t.deletedAt).length,
     notes: bundle.notes.filter((n) => n.deletedAt === null).length,
     folders: (bundle.folders ?? []).length,
+    buchungen: (bundle.buchungen ?? []).filter((b) => b.deletedAt === null).length,
     chats: bundle.chats.filter((c) => c.deletedAt === null).length,
     people: (bundle.people ?? []).length,
     journal: bundle.journal.length,
@@ -205,6 +217,7 @@ export function describeSummary(s: BackupSummary): string {
     `${s.lists} Listen`,
     `${s.notes} Notizen`,
     ...(s.folders > 0 ? [`${s.folders} Ordner`] : []),
+    ...(s.buchungen > 0 ? [`${s.buchungen} Buchungen`] : []),
     `${s.chats} Chats`,
     `${s.people} Personen`,
     `${s.journal} Betrachtungen`,
@@ -301,6 +314,37 @@ function parseDayIntentions(raw: unknown): BackupDayIntentions {
 const parseTerminErinnerungen = (raw: unknown): Record<string, Vorlauf> =>
   isRecord(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, Vorlauf] => istVorlauf(e[1]))) : {};
 
+const TAG = /^\d{4}-\d{2}-\d{2}$/;
+const istCent = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
+
+/** Buchungen; was keinen Betrag oder Tag hat, lässt sich nicht verbuchen. */
+function parseBuchungen(raw: unknown, gibts: { person: Set<string>; liste: Set<string>; aufgabe: Set<string> }): Buchung[] {
+  const out: Buchung[] = [];
+  const oder = (v: unknown, da: Set<string>) => (str(v) && da.has(v) ? v : null);
+  for (const b of Array.isArray(raw) ? raw : []) {
+    if (!isRecord(b) || !str(b.id) || !str(b.titel) || !istCent(b.betrag) || !str(b.datum) || !TAG.test(b.datum)) continue;
+    const rrule = isRrule(b.rrule) && !isAfterCompletionRule(b.rrule) ? b.rrule : null;
+    out.push({
+      id: b.id,
+      betrag: b.betrag,
+      art: b.art === 'ein' ? 'ein' : 'aus',
+      titel: b.titel,
+      kategorie: str(b.kategorie) ? b.kategorie : '',
+      datum: b.datum,
+      rrule,
+      bis: rrule && str(b.bis) && TAG.test(b.bis) ? b.bis : null,
+      ausnahmen: isRecord(b.ausnahmen) ? Object.fromEntries(Object.entries(b.ausnahmen).filter((e): e is [string, number | null] => TAG.test(e[0]) && (e[1] === null || istCent(e[1])))) : {},
+      notiz: str(b.notiz) ? b.notiz : null,
+      personId: oder(b.personId, gibts.person),
+      listId: oder(b.listId, gibts.liste),
+      taskId: oder(b.taskId, gibts.aufgabe),
+      createdAt: str(b.createdAt) ? b.createdAt : new Date().toISOString(),
+      deletedAt: str(b.deletedAt) ? b.deletedAt : null,
+    });
+  }
+  return out;
+}
+
 /** Termine der Web-App — Einträge ohne lesbare Zeiten fallen weg. */
 export function parseWebEvents(raw: unknown[]): WebTermin[] {
   const out: WebTermin[] = [];
@@ -327,13 +371,14 @@ export type ImportSinks = {
   setDayIntentions?: (intentions: BackupDayIntentions) => void;
   setAssistantMemory?: (memory: string) => void;
   setTerminErinnerungen?: (wahl: Record<string, Vorlauf>) => void;
+  setHaushaltKategorien?: (kategorien: Kategorie[]) => void;
   /** Schreibt Base64-Bilddaten als Datei und gibt die neue URI zurück (nativ). */
   writePhotoFromBase64?: (ext: string, base64: string) => Promise<string | null>;
   /** Schreibt Base64-Dokumentdaten als Datei und gibt die neue URI zurück (nativ). */
   writeDocumentFromBase64?: (ext: string, base64: string) => Promise<string | null>;
 };
 
-export type ImportResult = { lists: number; tasks: number; notes: number; filters: number; photos: number; chats: number; documents: number; journal: number; termine: number; /** Fotos und Dokumente, deren Datei im Backup fehlte. */ ohneInhalt: number };
+export type ImportResult = { lists: number; tasks: number; notes: number; filters: number; photos: number; chats: number; documents: number; journal: number; buchungen: number; termine: number; /** Fotos und Dokumente, deren Datei im Backup fehlte. */ ohneInhalt: number };
 
 /**
  * Validiert + importiert ein Backup. Ersetzt den kompletten Bestand
@@ -381,6 +426,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
       // aber nichts — genau deshalb liegen Name, Nummer und E-Mail als eigene
       // Felder daneben (siehe `Person.contactId`).
       contactId: str(p.contactId) ? p.contactId : null,
+      geburtstag: istGeburtstag(p.geburtstag) ? p.geburtstag : null,
       sort: typeof p.sort === 'number' ? p.sort : 0,
       createdAt: str(p.createdAt) ? p.createdAt : new Date().toISOString(),
     });
@@ -482,6 +528,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
   // Notizen: taskId nur behalten, wenn die Aufgabe im Backup existiert;
   // eventId zeigt auf den Gerätekalender und bleibt wie bei Fotos erhalten.
   const taskIds = new Set(tasks.map((t) => t.id));
+  const buchungen = parseBuchungen(parsed.buchungen, { person: personIds, liste: listIds, aufgabe: taskIds });
   const notes: Note[] = [];
   for (const n of rawNotes) {
     if (!isRecord(n) || !str(n.id) || !str(n.body)) continue;
@@ -597,6 +644,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
       tasks,
       notes,
       folders,
+      buchungen,
       chats,
       chatMessages,
       documents,
@@ -622,6 +670,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
     await photoRepo.clearAll();
     await noteRepo.clearAll();
     await folderRepo.clearAll();
+    await getBuchungRepository().clearAll();
     await chatRepo.clearAll();
     await docRepo.clearAll();
     await journalRepo.clearAll();
@@ -634,6 +683,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
     for (const t of tasks) await taskRepo.create(t);
     for (const f of folders) await folderRepo.create(f);
     for (const n of notes) await noteRepo.create(n);
+    for (const b of buchungen) await getBuchungRepository().create(b);
     for (const c of chats) await chatRepo.create(c);
     for (const m of chatMessages) await chatRepo.addMessage(m);
     await photoRepo.restore(photos);
@@ -643,8 +693,10 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
   sinks.setSavedFilters?.(filters);
   sinks.setDayIntentions?.(parseDayIntentions(parsed.dayIntentions));
   sinks.setTerminErinnerungen?.(parseTerminErinnerungen(parsed.terminErinnerungen));
+  // Ein älteres Backup weiß nichts davon: dann bleiben die eigenen stehen.
+  if (parsed.haushaltKategorien !== undefined) sinks.setHaushaltKategorien?.(leseKategorien(parsed.haushaltKategorien));
   sinks.setAssistantMemory?.(str(parsed.assistantMemory) ? parsed.assistantMemory.trim() : '');
 
   const anhaenge = rawPhotos.length + rawDocuments.length;
-  return { termine: webEvents?.length ?? 0, ohneInhalt: anhaenge - photos.length - documents.length, lists: lists.length, tasks: tasks.length, notes: notes.length, filters: filters.length, photos: photos.length, chats: chats.length, documents: documents.length, journal: journal.length };
+  return { termine: webEvents?.length ?? 0, ohneInhalt: anhaenge - photos.length - documents.length, lists: lists.length, tasks: tasks.length, notes: notes.length, filters: filters.length, photos: photos.length, chats: chats.length, documents: documents.length, journal: journal.length, buchungen: buchungen.length };
 }

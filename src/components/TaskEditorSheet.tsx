@@ -4,7 +4,7 @@
 // die erst beim Antippen ihre Chips aufklappen — keine Chip-Wand. Der
 // Primär-Button sitzt fest im Sheet-Footer. Löschen zweistufig.
 import { useRouter } from 'expo-router';
-import { CalendarDays, CalendarX2, ChevronRight, Clock, Flag, Hourglass, Link2, ListChecks, Minus, Moon, MoreHorizontal, PauseCircle, Plus, Repeat, Tag as TagIcon, Trash2, UserRound, X, type LucideIcon } from 'lucide-react-native';
+import { CalendarDays, CalendarX2, Clock, Flag, Hourglass, Link2, ListChecks, Moon, MoreHorizontal, PauseCircle, Plus, Repeat, Tag as TagIcon, Trash2, UserRound, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -21,19 +21,20 @@ import { MiniCalendar } from '@/components/MiniCalendar';
 import { PersonWahl } from '@/components/PersonWahl';
 import { SchalterBild } from '@/components/Schalter';
 import { PressableScale } from '@/components/PressableScale';
-import { Expanded, Group, RowDivider } from '@/components/SheetParts';
+import { ChipWrap, DetailRow, Expanded, Group, RowDivider, Weg } from '@/components/SheetParts';
 import { TaskCheck } from '@/components/TaskCheck';
 import { TimeField } from '@/components/TimeField';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useStrich } from '@/components/DurchStrich';
+import { WiederholungWahl } from '@/components/WiederholungWahl';
 import { Klapp, Zeile } from '@/components/Zeile';
 import { useTermin } from '@/data/calendarQueries';
 import { usePeople } from '@/data/personQueries';
 import { useCreateTask, useDeleteTask, useLists, useTasks, useUpdateTask } from '@/data/queries';
-import type { Rrule, RruleUnit, Subtask, Task } from '@/data/types';
+import type { Rrule, Subtask, Task } from '@/data/types';
 import { newId, normalizeTag } from '@/data/types';
-import { addMonths, anchorWeekdayRrule, buildRrule, buildWeekdayRrule, formatDueDate, isWeekdayRule, rruleLabel, rruleParts, toDateStr, weekdaysOf, WEEKDAY_ORDER, WEEKDAY_SHORT } from '@/lib/dates';
+import { anchorWeekdayRrule, formatDatum, formatDueDate, rruleLabel, toDateStr } from '@/lib/dates';
 import { tagCounts } from '@/lib/taskFilters';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { terminWeg } from '@/lib/terminWeg';
@@ -44,20 +45,6 @@ import { useListenTon } from '@/theme/useListenTon';
 import { useSettings } from '@/theme/settings.store';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
-
-const UNITS: { value: RruleUnit; label: string }[] = [
-  { value: 'd', label: 'Tage' },
-  { value: 'w', label: 'Wochen' },
-  { value: 'm', label: 'Monate' },
-  { value: 'y', label: 'Jahre' },
-];
-// Serienende, relativ gerechnet — kein Datumswähler nötig.
-const ENDS: { label: string; months: number | null }[] = [
-  { label: 'Ohne Ende', months: null },
-  { label: 'Nach 1 Monat', months: 1 },
-  { label: 'Nach 3 Monaten', months: 3 },
-  { label: 'Nach 1 Jahr', months: 12 },
-];
 
 type Section = 'list' | 'due' | 'repeat' | 'span' | 'waiting' | 'person';
 
@@ -114,12 +101,6 @@ export function TaskEditorSheet({
   const [eventId, setEventId] = useState<string | null>(task?.eventId ?? null);
   const { data: termin } = useTermin(eventId, task?.dueDate ?? undefined);
   const router = useRouter();
-  // Bausteine des Satzes „Alle [n] [Einheit], gezählt ab [Fälligkeit|Erledigen]".
-  // Startwerte aus einer bestehenden Regel; 'weekdays' hat keine → Vorgabe.
-  const initialParts = rruleParts(task?.rrule ?? null);
-  const [count, setCount] = useState(String(initialParts?.n ?? 1));
-  const [unit, setUnit] = useState<RruleUnit>(initialParts?.unit ?? 'w');
-  const [afterDone, setAfterDone] = useState(initialParts?.after ?? false);
   // Fällig, Start und Verfall dürfen sich nicht widersprechen — sonst wäre die
   // Aufgabe gleich nach dem Sichern verschwunden. Das zuletzt Gewählte gilt.
   const waehleFaellig = (d: string) => {
@@ -136,13 +117,6 @@ export function TaskEditorSheet({
     setExpiresOn(d);
     if (dueDate && dueDate > d) setDueDate(d);
     if (startDate && startDate > d) setStartDate(null);
-  };
-  /** Übernimmt die Bausteine in die Regel (n wird beim Bauen geklemmt). */
-  const applyParts = (n: string, u: RruleUnit, after: boolean) => {
-    setCount(n);
-    setUnit(u);
-    setAfterDone(after);
-    setRrule(buildRrule(Number(n), u, after));
   };
   const [flagged, setFlagged] = useState(task?.flagged ?? false);
   const [tags, setTags] = useState<string[]>(task?.tags ?? []);
@@ -692,116 +666,22 @@ export function TaskEditorSheet({
             icon={Repeat}
             iconColor={rrule ? colors.teal : colors.text3}
             label="Wiederholung"
-            value={rrule ? rruleLabel(rrule) + (rruleUntil ? ' · endet' : '') : 'Nie'}
+            value={rrule ? rruleLabel(rrule) + (rruleUntil ? ` bis ${formatDatum(rruleUntil, today)}` : '') : 'Nie'}
             valueTone={rrule ? 'teal' : 'text3'}
             expanded={section === 'repeat'}
             onPress={() => toggleSection('repeat')}
           />
           <Klapp offen={section === 'repeat'}><Expanded>
-              {/* Ein Satz statt einer Chip-Liste: „Alle [n] [Einheit]" — damit ist
-                  JEDER Zeitraum möglich, nicht nur vorgedachte. */}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-                <Type variant="body" tone="text2">Alle</Type>
-                <PressableScale
-                  accessibilityLabel="Weniger"
-                  onPress={() => applyParts(String(Math.max(1, Number(count) - 1)), unit, afterDone)}
-                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.chip, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Minus size={16} color={colors.text2} strokeWidth={2.4} />
-                </PressableScale>
-                <TextInput
-                  value={count}
-                  onChangeText={(t) => applyParts(t.replace(/[^0-9]/g, '').slice(0, 3), unit, afterDone)}
-                  keyboardType="number-pad"
-                  accessibilityLabel="Anzahl"
-                  selectTextOnFocus
-                  {...keyboardDoneProps}
-                  style={[
-                    { width: 56, textAlign: 'center', paddingVertical: 6, borderRadius: R.md, backgroundColor: colors.chip, color: colors.text, fontSize: T.md, fontVariant: ['tabular-nums'] },
-                    webNoOutline,
-                  ]}
-                />
-                <PressableScale
-                  accessibilityLabel="Mehr"
-                  onPress={() => applyParts(String(Math.min(999, Number(count) + 1)), unit, afterDone)}
-                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.chip, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Plus size={16} color={colors.text2} strokeWidth={2.4} />
-                </PressableScale>
-              </View>
-              <ChipWrap>
-                {UNITS.map((u) => (
-                  <Chip
-                    key={u.value}
-                    label={u.label}
-                    active={rrule !== null && !isWeekdayRule(rrule) && unit === u.value}
-                    onPress={() => applyParts(count, u.value, afterDone)}
-                  />
-                ))}
-              </ChipWrap>
-
-              {/* Der eigentliche Unterschied — in einem Satz erklärt. */}
-              <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.md, marginBottom: Spacing.xs }}>Gezählt ab</Type>
-              <ChipWrap>
-                <Chip
-                  label="Fälligkeit"
-                  active={rrule !== null && !isWeekdayRule(rrule) && !afterDone}
-                  onPress={() => applyParts(count, unit, false)}
-                />
-                <Chip
-                  label="Erledigen"
-                  active={afterDone}
-                  onPress={() => applyParts(count, unit, true)}
-                />
-              </ChipWrap>
-              <Type variant="caption" tone="text3" style={{ marginTop: Spacing.xs }}>
-                {afterDone
-                  ? 'Der nächste Termin zählt ab dem Tag, an dem du abhakst.'
-                  : 'Der nächste Termin folgt dem Kalender, unabhängig vom Abhaken.'}
-              </Type>
-
-              {/* Feste Tage: „jeden Montag und Donnerstag" lässt sich als „alle n
-                  Wochen" nicht ausdrücken. Mo–Fr ergibt automatisch das
-                  bestehende Preset „Werktags" (buildWeekdayRrule) — deshalb
-                  braucht es dafür keinen eigenen Knopf mehr. */}
-              <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.md, marginBottom: Spacing.xs }}>An festen Tagen</Type>
-              <ChipWrap>
-                {WEEKDAY_ORDER.map((tag) => {
-                  const gewaehlt = weekdaysOf(rrule);
-                  const an = gewaehlt.includes(tag);
-                  return (
-                    <Chip
-                      key={tag}
-                      label={WEEKDAY_SHORT[tag]}
-                      active={an}
-                      onPress={() => {
-                        const naechste = an ? gewaehlt.filter((t) => t !== tag) : [...gewaehlt, tag];
-                        const gebaut = buildWeekdayRrule(naechste);
-                        setRrule(gebaut);
-                        if (!gebaut) setRruleUntil(null);
-                      }}
-                    />
-                  );
-                })}
-              </ChipWrap>
-
-              <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.md, marginBottom: Spacing.xs }}>Sonderfall</Type>
-              <ChipWrap>
-                <Chip label="Nie" active={rrule === null} onPress={() => { setRrule(null); setRruleUntil(null); }} />
-              </ChipWrap>
-
-              {rrule && (
-                <>
-                  <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.md, marginBottom: Spacing.xs }}>Endet</Type>
-                  <ChipWrap>
-                    {ENDS.map((e) => {
-                      const date = e.months === null ? null : addMonths(today, e.months);
-                      const active = e.months === null ? rruleUntil === null : rruleUntil === date;
-                      return <Chip key={e.label} label={e.label} active={active} onPress={() => setRruleUntil(date)} />;
-                    })}
-                  </ChipWrap>
-                </>
-              )}
+              <WiederholungWahl
+                rrule={rrule}
+                until={rruleUntil}
+                ab={dueDate ?? today}
+                fuer="aufgabe"
+                onWahl={(r, bis) => {
+                  setRrule(r);
+                  setRruleUntil(bis);
+                }}
+              />
             </Expanded></Klapp>
         </Klapp>
 
@@ -876,55 +756,4 @@ export function TaskEditorSheet({
       <KeyboardDoneBar />
     </BottomSheet>
   );
-}
-
-/** Kompakte Detail-Zeile: Icon · Label · aktueller Wert · Chevron. */
-function DetailRow({
-  icon: Icon,
-  iconColor,
-  label,
-  value,
-  valueTone,
-  expanded,
-  onPress,
-}: {
-  icon: LucideIcon;
-  iconColor: string;
-  label: string;
-  value: string;
-  valueTone: 'teal' | 'text2' | 'text3';
-  expanded: boolean;
-  onPress: () => void;
-}) {
-  const colors = useColors();
-  return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityState={{ expanded }}
-      accessibilityLabel={`${label}: ${value}`}
-      onPress={onPress}
-      pressedScale={0.99}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.md }}
-    >
-      <Icon size={18} color={iconColor} strokeWidth={2} />
-      <Type variant="body" style={{ flex: 1 }}>{label}</Type>
-      <Type variant="label" tone={valueTone} numberOfLines={1} style={{ maxWidth: 170 }}>{value}</Type>
-      <DisclosureChevron open={expanded} color={colors.text3} />
-    </PressableScale>
-  );
-}
-
-/** Der Weg zu dem, was in der Zeile darüber gewählt ist. */
-function Weg({ label, onPress }: { label: string; onPress: () => void }) {
-  const colors = useColors();
-  return (
-    <PressableScale accessibilityLabel={label} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingTop: Spacing.sm, alignSelf: 'flex-start' }}>
-      <Type variant="label" tone="teal">{label}</Type>
-      <ChevronRight size={15} color={colors.teal} strokeWidth={2} />
-    </PressableScale>
-  );
-}
-
-function ChipWrap({ children }: { children: React.ReactNode }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>{children}</View>;
 }

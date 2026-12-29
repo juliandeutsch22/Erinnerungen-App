@@ -110,8 +110,13 @@ export function getDb(): Promise<SQLiteDatabase> {
           phone TEXT,
           email TEXT,
           contact_id TEXT,
+          geburtstag TEXT,
           sort INTEGER NOT NULL,
           created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS buchungen (
+          id TEXT PRIMARY KEY NOT NULL,
+          daten TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS event_photos (
           id TEXT PRIMARY KEY NOT NULL,
@@ -158,9 +163,9 @@ export function getDb(): Promise<SQLiteDatabase> {
           /* Spalte existiert bereits */
         }
       }
-      // Telefon, E-Mail und Adressbuch-Herkunft (v1.75.0). Wer die Tabelle
+      // Telefon, E-Mail und Adressbuch-Herkunft (v1.75.0), Geburtstag (v1.98.0). Wer die Tabelle
       // schon aus v1.73 hat, bekommt die Spalten hier nachgereicht.
-      for (const col of ['phone TEXT', 'email TEXT', 'contact_id TEXT']) {
+      for (const col of ['phone TEXT', 'email TEXT', 'contact_id TEXT', 'geburtstag TEXT']) {
         try {
           await db.execAsync(`ALTER TABLE people ADD COLUMN ${col};`);
         } catch {

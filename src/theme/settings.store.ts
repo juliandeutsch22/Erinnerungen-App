@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { BackupStoreSlice } from '@/data/backup';
 import { kvStorage } from '@/data/kvStorage';
+import { type Kategorie, KATEGORIEN_VORGABE } from '@/lib/haushalt';
 import { ANSICHT_VORGABE, type NotizAnsicht } from '@/lib/ordnerLogic';
 import type { SavedFilter } from '@/lib/taskFilters';
 import { ERINNERUNG_VORGABE, type ErinnerungsWahl, type Vorlauf } from '@/lib/terminErinnerung';
@@ -33,6 +34,9 @@ type SettingsState = ErinnerungsWahl & {
   notizAnsicht: NotizAnsicht;
   /** Österreichische Feiertage im Kalender, auf „Heute“ und in der Suche. */
   feiertage: boolean;
+  /** Haushaltsbuch an? Aus heißt: nirgends zu sehen, die Einträge bleiben. */
+  haushalt: boolean;
+  haushaltKategorien: Kategorie[];
   /** Nur Web: ausgeblendete iPhone-Kalender (ihre Kennungen). */
   icloudAus: string[];
   /** Nur Web: wohin neue Termine kommen — `stoa`, ein iPhone-Kalender oder leer
@@ -124,6 +128,8 @@ export const useSettings = create<SettingsState>()(
       welcomeDismissed: false,
       notizAnsicht: ANSICHT_VORGABE,
       feiertage: true,
+      haushalt: true,
+      haushaltKategorien: KATEGORIEN_VORGABE,
       icloudAus: [],
       neueTermineIn: '',
       appLockEnabled: false,
@@ -218,6 +224,8 @@ export const useSettings = create<SettingsState>()(
         recentSearches: s.recentSearches,
         welcomeDismissed: s.welcomeDismissed,
         feiertage: s.feiertage,
+        haushalt: s.haushalt,
+        haushaltKategorien: s.haushaltKategorien,
         notizAnsicht: s.notizAnsicht,
         icloudAus: s.icloudAus,
         terminVorgabe: s.terminVorgabe,
@@ -253,5 +261,5 @@ export const useSettings = create<SettingsState>()(
  */
 export function backupSlice(): BackupStoreSlice {
   const s = useSettings.getState();
-  return { savedFilters: s.savedFilters, dayIntentions: s.dayIntentions, assistantMemory: s.assistantMemory, terminErinnerungen: s.terminErinnerungen };
+  return { savedFilters: s.savedFilters, dayIntentions: s.dayIntentions, assistantMemory: s.assistantMemory, terminErinnerungen: s.terminErinnerungen, haushaltKategorien: s.haushaltKategorien };
 }

@@ -1,10 +1,11 @@
 // SheetParts.tsx — geteilte Bausteine der Editor-Sheets, damit alle Sheets
 // dieselbe Sprache sprechen (iOS-Grouped-Look): die gerundete Sammel-Karte,
 // ihr an der Textkante eingerückter Trenner und der aufgeklappte Zeilen-Inhalt.
-import type { LucideIcon } from 'lucide-react-native';
+import { ChevronRight, type LucideIcon } from 'lucide-react-native';
 import React from 'react';
 import { View } from 'react-native';
 
+import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { hapticSelect } from '@/lib/haptics';
@@ -66,4 +67,55 @@ export function Aktionen({ children }: { children: React.ReactNode }) {
       ))}
     </Group>
   );
+}
+
+/** Kompakte Detail-Zeile: Icon · Label · aktueller Wert · Chevron. */
+export function DetailRow({
+  icon: Icon,
+  iconColor,
+  label,
+  value,
+  valueTone,
+  expanded,
+  onPress,
+}: {
+  icon: LucideIcon;
+  iconColor: string;
+  label: string;
+  value: string;
+  valueTone: 'teal' | 'text2' | 'text3';
+  expanded: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      accessibilityLabel={`${label}: ${value}`}
+      onPress={onPress}
+      pressedScale={0.99}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingHorizontal: Spacing.md }}
+    >
+      <Icon size={18} color={iconColor} strokeWidth={2} />
+      <Type variant="body" style={{ flex: 1 }}>{label}</Type>
+      <Type variant="label" tone={valueTone} numberOfLines={1} style={{ maxWidth: 170 }}>{value}</Type>
+      <DisclosureChevron open={expanded} color={colors.text3} />
+    </PressableScale>
+  );
+}
+
+/** Der Weg zu dem, was in der Zeile darüber gewählt ist. */
+export function Weg({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <PressableScale accessibilityLabel={label} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingTop: Spacing.sm, alignSelf: 'flex-start' }}>
+      <Type variant="label" tone="teal">{label}</Type>
+      <ChevronRight size={15} color={colors.teal} strokeWidth={2} />
+    </PressableScale>
+  );
+}
+
+export function ChipWrap({ children }: { children: React.ReactNode }) {
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>{children}</View>;
 }

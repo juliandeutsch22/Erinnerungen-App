@@ -212,11 +212,12 @@ export default function EinstellungenScreen() {
       const alteDateien = web
         ? [...(await getPhotoRepository().getAll()), ...(await getDocumentRepository().getAll())].map((x) => x.uri)
         : [];
-      const { lists, tasks, filters, photos, documents, termine, ohneInhalt } = await importBackup(json, {
+      const { lists, tasks, filters, photos, documents, termine, buchungen, ohneInhalt } = await importBackup(json, {
         setSavedFilters,
         setDayIntentions,
         setAssistantMemory,
         setTerminErinnerungen: (terminErinnerungen) => useSettings.setState({ terminErinnerungen }),
+        setHaushaltKategorien: (haushaltKategorien) => useSettings.setState({ haushaltKategorien }),
         writePhotoFromBase64: (ext, daten) => merken(writePhotoFromBase64(ext, daten)),
         writeDocumentFromBase64: (ext, daten) => merken(writeDocumentFromBase64(ext, daten)),
       });
@@ -226,7 +227,7 @@ export default function EinstellungenScreen() {
       hapticSuccess();
       setImportText('');
       setConfirmImport(false);
-      const extras = [filters ? `${filters} Filter` : '', photos ? `${photos} Fotos` : '', documents ? `${documents} Dokumente` : '', termine ? `${termine} Termine` : ''].filter(Boolean);
+      const extras = [filters ? `${filters} Filter` : '', photos ? `${photos} Fotos` : '', documents ? `${documents} Dokumente` : '', termine ? `${termine} Termine` : '', buchungen ? `${buchungen} Buchungen` : ''].filter(Boolean);
       setFeedback(`Wiederhergestellt: ${lists} Listen, ${tasks} Aufgaben${extras.length ? ', ' + extras.join(', ') : ''}.${ohneInhalt ? ` ${ohneInhalt} Anhänge fehlen — ihre Dateien waren nicht im Backup.` : ''}`);
     } catch (e) {
       // Abgebrochen, bevor der alte Bestand angefasst wurde: die schon

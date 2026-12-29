@@ -1,6 +1,7 @@
 // IdbRepositories.ts — die Repositories der Web-App über IndexedDB.
 // Sortierung und Sonderfälle folgen den InMemory-Varianten Zeile für Zeile;
 // `idbRepositories.test.ts` lässt beide gegeneinander laufen.
+import { type BuchungRepository, nachEintrag } from '../BuchungRepository';
 import type { ChatRepository } from '../ChatRepository';
 import type { DocumentRepository, EventDocument } from '../DocumentRepository';
 import type { EventPerson, EventPersonRepository } from '../EventPersonRepository';
@@ -11,7 +12,7 @@ import type { NoteRepository } from '../NoteRepository';
 import type { PersonRepository } from '../PersonRepository';
 import { type EventPhoto, makePhotos, type PhotoRepository } from '../PhotoRepository';
 import type { TaskRepository } from '../TaskRepository';
-import { type Chat, type ChatMessage, type List, type Note, type NoteFolder, type Person, type Task } from '../types';
+import { type Buchung, type Chat, type ChatMessage, type List, type Note, type NoteFolder, type Person, type Task } from '../types';
 import { aendere, alle, ersetze, flicke, loesche, schreibe } from './idb';
 
 export class IdbListRepository implements ListRepository {
@@ -95,6 +96,24 @@ export class IdbFolderRepository implements FolderRepository {
   }
   clearAll() {
     return ersetze('folders', []);
+  }
+}
+
+export class IdbBuchungRepository implements BuchungRepository {
+  async getAll(): Promise<Buchung[]> {
+    return (await alle<Buchung>('buchungen')).sort(nachEintrag);
+  }
+  create(buchung: Buchung) {
+    return schreibe('buchungen', [buchung]);
+  }
+  update(id: string, patch: Partial<Omit<Buchung, 'id'>>) {
+    return flicke<Buchung>('buchungen', id, patch);
+  }
+  remove(id: string) {
+    return loesche('buchungen', id);
+  }
+  clearAll() {
+    return ersetze('buchungen', []);
   }
 }
 

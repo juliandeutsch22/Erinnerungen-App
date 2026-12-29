@@ -182,6 +182,8 @@ export type Person = {
    * „Aus Kontakten aktualisieren".
    */
   contactId?: string | null;
+  /** 'YYYY-MM-DD', ohne Jahr '--MM-DD' (siehe lib/geburtstage.ts). */
+  geburtstag?: string | null;
   sort: number;
   createdAt: string; // ISO
 };
@@ -192,6 +194,7 @@ export type NewPerson = {
   phone?: string | null;
   email?: string | null;
   contactId?: string | null;
+  geburtstag?: string | null;
 };
 
 /** Namen vergleichbar machen — „anna" und „Anna " sind dieselbe Person. */
@@ -298,6 +301,39 @@ export type ChatMessage = {
   content: string;
   createdAt: string; // ISO
 };
+
+/**
+ * Ein Eintrag im Haushaltsbuch. Wiederkehrendes liegt als EIN Eintrag da; die
+ * einzelnen Male rechnet `vorkommen` (lib/haushalt.ts) aus.
+ */
+export type Buchung = {
+  id: string;
+  /** In Cent und immer positiv; die Richtung sagt `art`. */
+  betrag: number;
+  art: 'aus' | 'ein';
+  titel: string;
+  /** Kennung einer Kategorie. Gibt es sie nicht mehr, zählt „Sonstiges“. */
+  kategorie: string;
+  /** Tag bzw. erstes Mal. Bei „am 31.“ kann das ein Soll-Tag sein, den es nicht
+   *  gibt (siehe `Task.serienTag`) — zum Anzeigen gehört `echterTag` darum. */
+  datum: string;
+  /** Nie `after:` — Geld fließt nach dem Kalender. */
+  rrule: Rrule | null;
+  /** Letzter Tag der Serie, einschließlich. */
+  bis: string | null;
+  /** Einzelne Male einer Serie: anderer Betrag, null = entfällt. */
+  ausnahmen: Record<string, number | null>;
+  notiz: string | null;
+  personId: string | null;
+  /** Zu welchem Projekt sie gehört. */
+  listId: string | null;
+  /** Aus welcher Aufgabe sie entstand. */
+  taskId: string | null;
+  createdAt: string;
+  deletedAt: string | null;
+};
+
+export type NeueBuchung = Pick<Buchung, 'betrag' | 'art' | 'titel' | 'kategorie' | 'datum'> & Partial<Omit<Buchung, 'id' | 'createdAt' | 'deletedAt'>>;
 
 /** Dependency-freier ID-Generator (ein Nutzer, ein Gerät — kein UUID nötig). */
 export function newId(): string {

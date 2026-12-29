@@ -11,8 +11,9 @@ import { rememberUndo } from '@/lib/undo';
 import { useToday } from '@/lib/useToday';
 
 import { eventPeopleKey } from './eventPersonQueries';
-import { getChatRepository, getEventPersonRepository, getNoteRepository, getPersonRepository, getTaskRepository } from './index';
-import { queryKeys, useTasks } from './queries';
+import { getBuchungRepository, getChatRepository, getEventPersonRepository, getNoteRepository, getPersonRepository, getTaskRepository } from './index';
+import { buchungenKey } from './haushaltQueries';
+import { neuPlanen, queryKeys, useTasks } from './queries';
 import type { NewPerson, Person } from './types';
 import { newId } from './types';
 
@@ -24,7 +25,11 @@ export function usePeople() {
 
 function useInvalidatePeople() {
   const qc = useQueryClient();
-  return () => void qc.invalidateQueries({ queryKey: peopleKey });
+  return () => {
+    void qc.invalidateQueries({ queryKey: peopleKey });
+    // Geburtstage melden sich.
+    neuPlanen();
+  };
 }
 
 /**
@@ -61,6 +66,7 @@ export function useCreatePerson() {
         phone: input.phone ?? null,
         email: input.email ?? null,
         contactId: input.contactId ?? null,
+        geburtstag: input.geburtstag ?? null,
         sort: Date.now(),
         createdAt: new Date().toISOString(),
       };
@@ -91,22 +97,25 @@ export function useUpdatePerson() {
 export function useDeletePerson() {
   const qc = useQueryClient();
   const neuLesen = () => {
-    for (const queryKey of [peopleKey, queryKeys.tasks, ['notes'], ['chats'], eventPeopleKey]) void qc.invalidateQueries({ queryKey });
+    for (const queryKey of [peopleKey, queryKeys.tasks, ['notes'], ['chats'], eventPeopleKey, buchungenKey]) void qc.invalidateQueries({ queryKey });
+    neuPlanen();
   };
   return useMutation({
     mutationFn: async (id: string) => {
-      const [tasks, notes, chats] = await Promise.all([
+      const [tasks, notes, chats, buchungen] = await Promise.all([
         getTaskRepository().getAll(),
         getNoteRepository().getAll(),
         getChatRepository().getAll(),
+        getBuchungRepository().getAll(),
       ]);
       const person = (await getPersonRepository().getAll()).find((p) => p.id === id);
       const termine = (await getEventPersonRepository().getAll()).filter((l) => l.personId === id);
-      const [ta, na, ca] = [tasks, notes, chats].map((xs) => (xs as { id: string; personId?: string | null }[]).filter((x) => x.personId === id));
+      const [ta, na, ca, ba] = [tasks, notes, chats, buchungen].map((xs) => (xs as { id: string; personId?: string | null }[]).filter((x) => x.personId === id));
       const haengen = async (personId: string | null) => {
         for (const t of ta) await getTaskRepository().update(t.id, { personId });
         for (const n of na) await getNoteRepository().update(n.id, { personId });
         for (const c of ca) await getChatRepository().update(c.id, { personId });
+        for (const b of ba) await getBuchungRepository().update(b.id, { personId });
       };
       await haengen(null);
       // Termin-Verknüpfungen liegen in einer eigenen Tabelle — sie müssen
