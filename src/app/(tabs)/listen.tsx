@@ -3,9 +3,10 @@
 // JEDE Kachel hier ist gleich gebaut: nacktes Zeichen auf der Platte, Zahl
 // rechts, Beschriftung darunter — getoente Flaechen bedeuten in dieser App
 // „aktiv" und haben unter einem Symbol nichts verloren (siehe unten).
-// Darüber die Smart-Ansichten Geplant / Alle (Fahrplan §3.3).
+// Zuerst die Ansichten über alle Listen (Geplant, Alle, Warten auf), dann die Listen.
+// Darunter Filter und Personen als `Marke`: Wege, keine Behälter.
 import { useRouter } from 'expo-router';
-import { CalendarClock, CalendarDays, ChevronRight, Filter as FilterIcon, Layers, PauseCircle, Plus, SlidersHorizontal, Trash2, UserRound, Users } from 'lucide-react-native';
+import { CalendarClock, CalendarDays, Filter as FilterIcon, Layers, type LucideIcon, PauseCircle, Plus, SlidersHorizontal, Trash2, UserRound, Users } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -14,7 +15,6 @@ import { Glass } from '@/components/Glass';
 import { GlassPanel } from '@/components/GlassPanel';
 import { NeuLink } from '@/components/NeuKnopf';
 import { PersonEditorSheet } from '@/components/PersonEditorSheet';
-import { PersonZeile } from '@/components/PersonZeile';
 import { ListEditorSheet } from '@/components/ListEditorSheet';
 import { listIcon } from '@/components/listMeta';
 import { PressableScale } from '@/components/PressableScale';
@@ -50,7 +50,7 @@ import { R, Spacing } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 /** So viele Personen stehen im Listen-Tab; der Rest liegt hinter „Alle Personen“. */
-const PERSONEN_KURZ = 3;
+const PERSONEN_KURZ = 8;
 
 export default function ListenScreen() {
   const colors = useColors();
@@ -95,8 +95,7 @@ export default function ListenScreen() {
   const personenLast = usePersonenLast();
   // Erst die, bei denen etwas liegt — der Abschnitt beantwortet „was liegt bei
   // wem?", und wer nichts offen hat, ist darauf keine Antwort. Gekürzt wird
-  // danach: bis v1.77 wuchs das Panel unbegrenzt und schob ausgerechnet das
-  // Listen-Gitter unter den Rand, nach dem der Tab benannt ist.
+  // danach.
   const gezeigtePersonen = useMemo(
     () =>
       ordnePersonen(people ?? [], personenLast).slice(0, PERSONEN_KURZ),
@@ -135,110 +134,20 @@ export default function ListenScreen() {
             icon={<Layers size={20} color={colors.teal} strokeWidth={2} />}
             onPress={() => router.push('/liste/alle')}
           />
+          {/* Zählt bewusst nicht in „Alle“ hinein: es liegt bei anderen. */}
+          <SmartCard
+            title="Warten auf"
+            count={wartend.length}
+            icon={<PauseCircle size={20} color={colors.teal} strokeWidth={2} />}
+            onPress={() => router.push('/liste/warten')}
+          />
         </View>
-      </Reveal>
-
-      {/* Filter — gespeicherte Smart-Ansichten + neuer Filter. */}
-      <Reveal delay={90}>
-        <View style={{ gap: Spacing.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Type variant="eyebrow" tone="text3">Filter</Type>
-            {/* Gehört zum ABSCHNITT „Filter", nicht zum Bildschirm — deshalb
-                ein Link neben der Eyebrow und kein Plus in der Kopfzeile. */}
-            <NeuLink label="Neuer Filter" icon={SlidersHorizontal} onPress={() => router.push('/filter')} />
-          </View>
-          {savedFilters.length > 0 && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
-              {savedFilters.map((f) => {
-                const count = applyFilter(tasks ?? [], f, today).length;
-                return (
-                  <PressableScale
-                    key={f.id}
-                    accessibilityLabel={`Filter ${f.name} öffnen`}
-                    onPress={() => router.push(`/filter?id=${f.id}`)}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, minHeight: 40, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
-                  >
-                    <FilterIcon size={13} color={colors.teal} strokeWidth={2} />
-                    <Type variant="label">{f.name}</Type>
-                    <Type variant="caption" tone="text3" tabular>{count}</Type>
-                  </PressableScale>
-                );
-              })}
-            </View>
-          )}
-        </View>
-      </Reveal>
-
-      {/* Personen — der Ort, an dem „was liegt bei wem?" beantwortet wird.
-          Der Zugang zu „Warten auf" steht bewusst HIER und nicht als eigene
-          Smart-Karte oben: es ist keine Sicht auf den Kalender, sondern die
-          Gegenfrage zu allem, was man selbst tut.
-
-          Der Abschnitt steht IMMER da — genau wie „Filter" darüber, das seine
-          Überschrift und seinen Link auch ohne gespeicherte Filter zeigt. Bis
-          v1.74 erschien er erst, WENN es Personen gab; angelegt werden konnten
-          sie aber nur nebenbei in einer Aufgabe. Wer nie eine Aufgabe jemandem
-          zuordnete, hatte keinen Weg zu diesem Teil der App. */}
-      <Reveal delay={105}>
-          <View style={{ gap: Spacing.sm }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Type variant="eyebrow" tone="text3">Personen</Type>
-              <NeuLink label="Neue Person" icon={UserRound} onPress={() => setEditorPerson(null)} />
-            </View>
-            {((people ?? []).length > 0 || wartend.length > 0) && (
-            <GlassPanel>
-              <PressableScale
-                accessibilityLabel="Warten auf öffnen"
-                onPress={() => router.push('/liste/warten')}
-                pressedScale={0.99}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm }}
-              >
-                <PauseCircle size={18} color={colors.teal} strokeWidth={2} />
-                <Type variant="body" style={{ flex: 1 }}>Warten auf</Type>
-                <Type variant="caption" tone="text3" tabular>{wartend.length}</Type>
-                <ChevronRight size={15} color={colors.text3} strokeWidth={2} />
-              </PressableScale>
-              {gezeigtePersonen.map((p) => (
-                <Zeile key={p.id}>
-                  <Seam marginVertical={2} />
-                  <PersonZeile
-                    person={p}
-                    wartend={personenLast.get(p.id)?.wartend ?? 0}
-                    offen={personenLast.get(p.id)?.offen ?? 0}
-                    onPress={() => router.push(`/person/${p.id}`)}
-                    onLongPress={() => {
-                      hapticSelect();
-                      setEditorPerson(p);
-                    }}
-                  />
-                </Zeile>
-              ))}
-              {/* Der Überlauf ist kein Rest, sondern ein Weg: alle Personen,
-                  mit Suchfeld, auf einem eigenen Bildschirm. */}
-              {restPersonen > 0 && (
-                <View>
-                  <Seam marginVertical={2} />
-                  <PressableScale
-                    accessibilityLabel="Alle Personen ansehen"
-                    onPress={() => router.push('/personen')}
-                    pressedScale={0.99}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm }}
-                  >
-                    <Users size={18} color={colors.text3} strokeWidth={2} />
-                    <Type variant="body" tone="text2" style={{ flex: 1 }}>Alle Personen</Type>
-                    <Type variant="caption" tone="text3" tabular>{(people ?? []).length}</Type>
-                    <ChevronRight size={15} color={colors.text3} strokeWidth={2} />
-                  </PressableScale>
-                </View>
-              )}
-            </GlassPanel>
-            )}
-          </View>
       </Reveal>
 
       {/* Listen-Grid */}
-      <Reveal delay={120}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md }}>
+      <Reveal delay={90}>
+        {/* Halbe Breite über Innenabstand: so bleibt auch eine einzelne Karte halb. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -Spacing.md / 2 }}>
           {(lists ?? []).map((l) => {
             const Icon = listIcon(l.icon);
             const isProject = !!(l.goal || l.deadline);
@@ -254,7 +163,7 @@ export default function ListenScreen() {
                   hapticSelect();
                   setEditorList(l);
                 }}
-                style={{ width: '47%', flexGrow: 1 }}
+                style={{ width: '50%', padding: Spacing.md / 2 }}
               >
                 <Glass variant="card" contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -293,7 +202,7 @@ export default function ListenScreen() {
           <PressableScale
             accessibilityLabel="Neue Liste anlegen"
             onPress={() => setEditorList(null)}
-            style={{ width: '47%', flexGrow: 1 }}
+            style={{ width: '50%', padding: Spacing.md / 2 }}
           >
             <Glass variant="card" contentStyle={{ padding: Spacing.md, gap: Spacing.xs }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -307,6 +216,64 @@ export default function ListenScreen() {
               <Type variant="label" tone="text3" numberOfLines={1}>Neue Liste</Type>
             </Glass>
           </PressableScale>
+        </View>
+      </Reveal>
+
+      {/* Filter — gespeicherte Smart-Ansichten + neuer Filter. */}
+      <Reveal delay={120}>
+        <View style={{ gap: Spacing.sm }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Type variant="eyebrow" tone="text3">Filter</Type>
+            {/* Gehört zum ABSCHNITT „Filter", nicht zum Bildschirm — deshalb
+                ein Link neben der Eyebrow und kein Plus in der Kopfzeile. */}
+            <NeuLink label="Neuer Filter" icon={SlidersHorizontal} onPress={() => router.push('/filter')} />
+          </View>
+          {savedFilters.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
+              {savedFilters.map((f) => {
+                const count = applyFilter(tasks ?? [], f, today).length;
+                return (
+                  <Marke key={f.id} Icon={FilterIcon} name={f.name} zahl={count} label={`Filter ${f.name} öffnen`} onPress={() => router.push(`/filter?id=${f.id}`)} />
+                );
+              })}
+            </View>
+          )}
+        </View>
+      </Reveal>
+
+      {/* Personen — „was liegt bei wem?“. Steht immer da, auch ohne Personen: sonst
+          gäbe es außerhalb einer Aufgabe keinen Weg, eine anzulegen. */}
+      <Reveal delay={140}>
+        <View style={{ gap: Spacing.sm }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Type variant="eyebrow" tone="text3">Personen</Type>
+            <NeuLink label="Neue Person" icon={UserRound} onPress={() => setEditorPerson(null)} />
+          </View>
+          {gezeigtePersonen.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
+              {gezeigtePersonen.map((p) => {
+                const { wartend: w = 0, offen = 0 } = personenLast.get(p.id) ?? {};
+                return (
+                  <Marke
+                    key={p.id}
+                    Icon={UserRound}
+                    name={p.name}
+                    // Was bei ihr liegt, geht vor; sonst, was man selbst mit ihr vorhat.
+                    zahl={w > 0 ? `${w} wartet` : offen > 0 ? `${offen} offen` : undefined}
+                    label={`Alles zu ${p.name} ansehen`}
+                    onPress={() => router.push(`/person/${p.id}`)}
+                    onLongPress={() => {
+                      hapticSelect();
+                      setEditorPerson(p);
+                    }}
+                  />
+                );
+              })}
+              {restPersonen > 0 && (
+                <Marke Icon={Users} name="Alle Personen" zahl={(people ?? []).length} label="Alle Personen ansehen" onPress={() => router.push('/personen')} />
+              )}
+            </View>
+          )}
         </View>
       </Reveal>
 
@@ -330,8 +297,25 @@ function SmartCard({ title, count, icon, onPress }: { title: string; count: numb
           {icon}
           <Type variant="heading" tabular tone="text2">{count}</Type>
         </View>
-        <Type variant="label">{title}</Type>
+        <Type variant="label" numberOfLines={1}>{title}</Type>
       </Glass>
+    </PressableScale>
+  );
+}
+
+/** Ein Filter oder eine Person: klein und antippbar, mit leiser Zahl dahinter. */
+function Marke({ Icon, name, zahl, label, onPress, onLongPress }: { Icon: LucideIcon; name: string; zahl?: number | string; label: string; onPress: () => void; onLongPress?: () => void }) {
+  const colors = useColors();
+  return (
+    <PressableScale
+      accessibilityLabel={label}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, maxWidth: '100%', minHeight: 40, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
+    >
+      <Icon size={14} color={colors.teal} strokeWidth={2} />
+      <Type variant="label" numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Type>
+      {zahl !== undefined && <Type variant="caption" tone="text3" tabular>{zahl}</Type>}
     </PressableScale>
   );
 }
@@ -368,7 +352,7 @@ function TrashSection() {
   if (count === 0) return null;
 
   return (
-    <Reveal delay={140}>
+    <Reveal delay={160}>
       <GlassPanel>
         <PressableScale
           accessibilityLabel={show ? 'Zuletzt gelöschte ausblenden' : 'Zuletzt gelöschte anzeigen'}

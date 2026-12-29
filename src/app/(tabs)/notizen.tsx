@@ -1,4 +1,4 @@
-// notizen.tsx — Notizen-Tab: oben die Ordner und Tags, darunter alle Notizen in
+// notizen.tsx — Notizen-Tab: oben die Ordner und Tags, darunter die Notizen ohne Ordner in
 // Datumsgruppen (Angeheftet · Heute · Gestern · Letzte 7 Tage …). Liste, Galerie,
 // Auswählen und Aktionen kommen aus components/notiz/NotizListe.
 // „Zuletzt gelöscht" (30 Tage) unten: Tippen stellt wieder her,
@@ -25,11 +25,13 @@ import { EmptyState, LoadingState } from '@/components/StateView';
 import { Type } from '@/components/Type';
 import { Wischzeile } from '@/components/Wischzeile';
 import { Klapp, Zeile } from '@/components/Zeile';
-import { useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
+import { useFolders } from '@/data/folderQueries';
+import { useDeleteNote, useNotes, useNotizenAendern, useUpdateNote } from '@/data/noteQueries';
 import type { Note } from '@/data/types';
 import { formatDueDate, toDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { activeNotes, expiredTrash, noteTitle, trashedNotes } from '@/lib/noteLogic';
+import { ohneOrdner } from '@/lib/ordnerLogic';
 import { alleTags } from '@/lib/tags';
 import { useToday } from '@/lib/useToday';
 import { useColors } from '@/theme/ThemeProvider';
@@ -43,6 +45,8 @@ export default function NotizenScreen() {
   const today = useToday();
 
   const active = useMemo(() => activeNotes(notes ?? []), [notes]);
+  const { data: folders } = useFolders();
+  const lose = useMemo(() => ohneOrdner(active, folders), [active, folders]);
   const tags = useMemo(() => alleTags(active), [active]);
   const trash = useMemo(() => trashedNotes(notes ?? [], today), [notes, today]);
   const [showTrash, setShowTrash] = useState(false);
@@ -72,6 +76,7 @@ export default function NotizenScreen() {
           unter={
             <Type variant="caption" tone="text3" style={{ marginTop: Spacing.xs }} tabular>
               {active.length === 1 ? '1 Notiz' : `${active.length} Notizen`}
+              {lose.length < active.length && ` · ${lose.length} ohne Ordner`}
             </Type>
           }
           aktionen={
@@ -127,7 +132,15 @@ export default function NotizenScreen() {
             />
           ) : (
             <>
-              <NotizListe notes={active} mitOrdner auswahl={auswahl} onAuswahl={setAuswahl} />
+              {lose.length === 0 && active.length > 0 ? (
+                <EmptyState
+                  icon={<NotebookPen size={20} color={colors.teal} strokeWidth={2} />}
+                  title="Alles in Ordnern"
+                  body="Jede Notiz hat ihren Platz. Was du hier neu schreibst, steht hier, bis du es verschiebst."
+                />
+              ) : (
+                <NotizListe notes={lose} auswahl={auswahl} onAuswahl={setAuswahl} />
+              )}
 
               {/* Zuletzt gelöscht — einklappbar, 30-Tage-Fenster wie Erledigt. */}
               {trash.length > 0 && (
@@ -149,7 +162,7 @@ export default function NotizenScreen() {
                         Tippen stellt wieder her · nach 30 Tagen endgültig gelöscht.
                       </Type>
                       {trash.map((n) => (
-                        <Zeile key={n.id}><TrashRow note={n} today={today} /></Zeile>
+                        <Zeile key={n.id}><TrashRow note={n} today={today} ordner={folders?.find((f) => f.id === n.folderId)?.name} /></Zeile>
                       ))}
                     </View></Klapp>
                 </>
@@ -159,9 +172,9 @@ export default function NotizenScreen() {
         </GlassPanel>
       </Reveal>
     </Screen>
-    {auswahl ? <AuswahlLeiste notes={active} auswahl={auswahl} onAuswahl={setAuswahl} /> : <QuickAdd />}
+    {auswahl ? <AuswahlLeiste notes={lose} auswahl={auswahl} onAuswahl={setAuswahl} /> : <QuickAdd />}
     {fenster === 'ansicht' && (
-      <AnsichtSheet onClose={() => setFenster(null)} onAuswaehlen={active.length > 0 ? () => setAuswahl(new Set()) : undefined}>
+      <AnsichtSheet onClose={() => setFenster(null)} onAuswaehlen={lose.length > 0 ? () => setAuswahl(new Set()) : undefined}>
         <AktionsZeile Icon={FolderPlus} label="Neuer Ordner" onPress={() => setFenster('ordner')} />
       </AnsichtSheet>
     )}
@@ -171,8 +184,9 @@ export default function NotizenScreen() {
 }
 
 /** Papierkorb-Zeile: Tippen stellt wieder her, Swipe links löscht endgültig. */
-function TrashRow({ note, today }: { note: Note; today: string }) {
+function TrashRow({ note, today, ordner }: { note: Note; today: string; ordner?: string }) {
   const updateNote = useUpdateNote();
+  const aendern = useNotizenAendern();
   const deleteNote = useDeleteNote();
 
   const deletedLabel = note.deletedAt ? formatDueDate(toDateStr(new Date(note.deletedAt)), today) : '';
@@ -182,13 +196,15 @@ function TrashRow({ note, today }: { note: Note; today: string }) {
       accessibilityLabel={`Notiz „${noteTitle(note.body)}" wiederherstellen`}
       onPress={() => {
         hapticSuccess();
-        updateNote.mutate({ id: note.id, patch: { deletedAt: null } });
+        // Sie kehrt in ihren Ordner zurück, also nicht in die Liste darüber.
+        if (ordner) aendern.mutate({ ids: [note.id], patch: { deletedAt: null }, label: `Notiz in „${ordner}“ wiederhergestellt` });
+        else updateNote.mutate({ id: note.id, patch: { deletedAt: null } });
       }}
       pressedScale={0.99}
       style={{ paddingVertical: Spacing.sm, gap: 2, backgroundColor: 'transparent' }}
     >
       <Type variant="body" tone="text2" numberOfLines={1}>{noteTitle(note.body)}</Type>
-      <Type variant="caption" tone="text3" tabular>Gelöscht: {deletedLabel}</Type>
+      <Type variant="caption" tone="text3" tabular>Gelöscht: {deletedLabel}{ordner ? ` · ${ordner}` : ''}</Type>
     </PressableScale>
   );
 

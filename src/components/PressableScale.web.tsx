@@ -18,7 +18,33 @@ const BREIT = 220;
  *  zeigt den Druck trotzdem. */
 const WARTET_MS = 90;
 
-export function PressableScale({ pressedScale = 0.96, style, children, onPressIn, ...rest }: PressableScaleProps) {
+/** Langes Drücken öffnet ein Fenster unter dem Finger. Das Loslassen gehört noch
+ *  zu dieser Berührung: als Tipp gewertet, schlösse es das Fenster gleich wieder
+ *  oder löste aus, was dort gerade steht. */
+function schluckeLoslassen(): void {
+  const halt = (e: Event) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const ende = (e: TouchEvent) => {
+    if (e.cancelable) e.preventDefault();
+    // Manche Browser schicken den Klick trotzdem, gleich danach.
+    setTimeout(weg, 350);
+  };
+  const weg = () => {
+    window.removeEventListener('click', halt, true);
+    window.removeEventListener('touchend', ende, true);
+    window.removeEventListener('touchcancel', ende, true);
+    window.removeEventListener('touchstart', weg, true);
+  };
+  window.addEventListener('click', halt, true);
+  window.addEventListener('touchend', ende, { capture: true, passive: false });
+  window.addEventListener('touchcancel', ende, { capture: true, passive: false });
+  // Eine neue Berührung ist wieder eine eigene.
+  window.addEventListener('touchstart', weg, true);
+}
+
+export function PressableScale({ pressedScale = 0.96, style, children, onPressIn, onLongPress, ...rest }: PressableScaleProps) {
   const reduced = useReducedMotion();
   const [breit, setBreit] = useState(false);
   return (
@@ -30,6 +56,14 @@ export function PressableScale({ pressedScale = 0.96, style, children, onPressIn
         setBreit((e.currentTarget as unknown as HTMLElement).offsetWidth >= BREIT);
         onPressIn?.(e);
       }}
+      onLongPress={
+        onLongPress &&
+        ((e: GestureResponderEvent) => {
+          // Mit der Maus trifft das Loslassen nichts Neues.
+          if ((e.nativeEvent as { touches?: unknown[] }).touches?.length) schluckeLoslassen();
+          onLongPress(e);
+        })
+      }
       style={({ pressed }): StyleProp<ViewStyle> => [
         style,
         {

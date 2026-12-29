@@ -1,7 +1,6 @@
 // personen.tsx — alle Personen, vollständig.
 //
-// Der Listen-Tab zeigt seit v1.78.0 nur noch DREI — die, bei denen am meisten
-// liegt. Er beantwortet „was liegt bei wem?", und dafür braucht es keine
+// Der Listen-Tab zeigt nur ein paar — die, bei denen am meisten liegt. Er beantwortet „was liegt bei wem?", und dafür braucht es keine
 // vollständige Liste. Hier ist der Ort für die vollständige, mit einem
 // Suchfeld, damit man bei vielen Namen nicht scrollen muss.
 //

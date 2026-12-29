@@ -93,6 +93,14 @@ export const regelnLeer = (r: OrdnerRegeln): boolean => !r.tags?.length && !r.li
 export const notizenIn = (f: NoteFolder, notes: Note[], u: Umfeld): Note[] =>
   notes.filter((n) => n.deletedAt === null && (f.smart ? passtRegeln(n, f.smart, u) : n.folderId === f.id));
 
+/** Was in keinem Ordner liegt: nur das steht im Tab „Notizen“ selbst. Gibt es den
+ *  Ordner nicht mehr, gehört die Notiz wieder hierher — sonst wäre sie nirgends.
+ *  Solange die Ordner noch laden, gilt jeder als vorhanden. */
+export function ohneOrdner(notes: Note[], folders: NoteFolder[] | undefined): Note[] {
+  const da = folders && new Set(folders.map((f) => f.id));
+  return notes.filter((n) => !n.folderId || (da !== undefined && !da.has(n.folderId)));
+}
+
 /** Womit eine neue Notiz beginnt, damit sie in diesem Ordner auch zu sehen ist. */
 export function neueNotizIn(f: NoteFolder): { body: string; folderId: string | null; listId: string | null; personId: string | null; pinned: boolean } {
   const r = f.smart;

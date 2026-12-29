@@ -4,7 +4,7 @@ import { __setFolderRepositoryForTests, __setNoteRepositoryForTests, getFolderRe
 import { InMemoryNoteRepository } from '@/data/NoteRepository';
 import type { Note, NoteFolder, OrdnerRegeln } from '@/data/types';
 
-import { ANSICHT_VORGABE, darunter, gruppiert, moeglicheOrte, neueNotizIn, notizenIn, ordnerBaum, ordnerPfad, passtRegeln, regelnText } from './ordnerLogic';
+import { ANSICHT_VORGABE, darunter, gruppiert, moeglicheOrte, neueNotizIn, notizenIn, ohneOrdner, ordnerBaum, ordnerPfad, passtRegeln, regelnText } from './ordnerLogic';
 
 const z = '2026-12-20T10:00:00.000Z';
 const ord = (id: string, parentId: string | null = null, smart: OrdnerRegeln | null = null): NoteFolder => ({ id, name: id.toUpperCase(), parentId, smart, sort: 0, createdAt: z });
@@ -62,6 +62,23 @@ it('Ansicht: sortiert, gruppiert, Angeheftetes zuerst', () => {
   expect(form({})).toEqual(['Angeheftet:c', 'Heute:b', 'Letzte 30 Tage:a']);
   expect(form({ gruppen: false, sort: 'erstellt' })).toEqual(['Angeheftet:c', 'Weitere:ab']);
   expect(form({ sort: 'titel' })).toEqual(['Angeheftet:c', 'Weitere:ab']);
+});
+
+describe('außerhalb der Ordner', () => {
+  const lose = notiz('a', { folderId: null });
+  const drin = notiz('b', { folderId: 'o1' });
+  const verwaist = notiz('c', { folderId: 'fort' });
+  const o1 = ord('o1');
+
+  it('steht nur, was in keinem Ordner liegt', () => {
+    expect(ohneOrdner([lose, drin], [o1])).toEqual([lose]);
+  });
+  it('gehört eine Notiz wieder dazu, wenn es ihren Ordner nicht mehr gibt', () => {
+    expect(ohneOrdner([lose, drin, verwaist], [o1])).toEqual([lose, verwaist]);
+  });
+  it('blitzt nichts auf, solange die Ordner noch laden', () => {
+    expect(ohneOrdner([lose, drin, verwaist], undefined)).toEqual([lose]);
+  });
 });
 
 describe('Ordner löschen', () => {

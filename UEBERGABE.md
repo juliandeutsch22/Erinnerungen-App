@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.95.0 (Build 140)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.96.0 (Build 141)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2573,6 +2573,21 @@ Segment, Kaestchen, Lot, Seitenleiste.
     · **Gemessen** (Chromium, 4× gedrosselt, 300 Aufgaben, 200 Notizen, ms bis zur
       Antwort): Notizen öffnen 1648 → 512, Heute 496 → 136, Abhaken 512 → 136, je
       Buchstabe in der Suche 1056 → 48 bis 152. Safari nicht geprüft.
+
+101. **Notizen nur im Ordner, Personen als Marken** (v1.96.0). Feedback des Nutzers vom
+    29.12.2026, mit Screenshot des Listen-Tabs.
+    · **Notizen:** Was in einem Ordner liegt, steht nur dort. Der Tab zeigt den Rest
+      (`ohneOrdner`); die Zahl oben zählt weiter alle. Fehlt der Ordner, kehrt die Notiz
+      in den Tab zurück. Intelligente Ordner sammeln nur, ihre Notizen bleiben stehen.
+      Der Papierkorb nennt den Ordner, in den eine Notiz zurückkehrt.
+    · **„Warten auf“** ist die dritte Karte neben „Geplant“ und „Alle“: dieselbe Art
+      Ansicht, vorher eine große Zeile über den Personen.
+    · **Personen** sind kleine Marken wie die Filter (`Marke` in `listen.tsx`), bis zu
+      acht, danach „Alle Personen“. Die Notiz zur Person steht auf `/personen`.
+    · **Reihenfolge:** Ansichten, Listen, Filter, Personen. So stehen Karten bei Karten.
+    · **Langes Drücken** öffnete ein Fenster, und das Loslassen schloss es gleich wieder:
+      der Browser wertet es als Tipp auf das, was jetzt unter dem Finger liegt.
+      `PressableScale.web.tsx` verschluckt diesen einen Klick (`schluckeLoslassen`).
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

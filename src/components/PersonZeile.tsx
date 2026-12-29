@@ -1,8 +1,6 @@
 // PersonZeile.tsx — eine Person als Zeile, mit dem, was gerade bei ihr liegt.
 //
-// Ausgelagert, weil es sie seit v1.78.0 an ZWEI Orten gibt: gekürzt im
-// Listen-Tab und vollständig auf `/personen`. Zwei Kopien derselben Zeile
-// wären zwei Orte, an denen man eine Änderung vergessen kann.
+// Steht auf `/personen`; im Listen-Tab ist jede Person eine kleine Marke.
 import { ChevronRight, UserRound } from 'lucide-react-native';
 import React from 'react';
 import { View } from 'react-native';
