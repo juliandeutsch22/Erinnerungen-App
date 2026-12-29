@@ -4,16 +4,42 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { deleteStoredDocument } from '@/lib/documents';
 import { deleteStoredPhoto } from '@/lib/photos';
+import { rememberUndo } from '@/lib/undo';
+import { mitAufgabenStand } from '@/lib/notizForm';
 import { anhangVon } from '@/lib/ordnerLogic';
 
 import { getDocumentRepository, getNoteRepository, getPhotoRepository } from './index';
-import type { Note } from './types';
+import { useTasks } from './queries';
+import type { Note, Task } from './types';
 import { newId } from './types';
 
 export const notesKey = ['notes'] as const;
 
+// Jede Zeile einer Liste fragt nach den Notizen: gerechnet wird je Stand einmal.
+const abgeleitet = new WeakMap<Note[], WeakMap<Task[], Note[]>>();
+
+/** Ein Punkt, der eine Aufgabe ist, hat genau dann seinen Haken, wenn die Aufgabe
+ *  erledigt ist — egal, wo sie abgehakt wurde. */
+export function mitStand(notes: Note[], tasks: Task[]): Note[] {
+  const je = abgeleitet.get(notes) ?? new WeakMap<Task[], Note[]>();
+  abgeleitet.set(notes, je);
+  let out = je.get(tasks);
+  if (!out) {
+    const stand = new Map(tasks.map((t) => [t.id, t.completedAt !== null]));
+    out = notes.map((n) => {
+      const body = mitAufgabenStand(n.body, (id) => stand.get(id));
+      return body === n.body ? n : { ...n, body };
+    });
+    if (out.every((n, i) => n === notes[i])) out = notes;
+    je.set(tasks, out);
+  }
+  return out;
+}
+
 export function useNotes() {
-  return useQuery<Note[]>({ queryKey: notesKey, queryFn: () => getNoteRepository().getAll() });
+  const q = useQuery<Note[]>({ queryKey: notesKey, queryFn: () => getNoteRepository().getAll() });
+  const { data: tasks } = useTasks();
+  return { data: q.data && tasks ? mitStand(q.data, tasks) : q.data, isLoading: q.isLoading, isFetching: q.isFetching };
 }
 
 function useInvalidateNotes() {
@@ -26,7 +52,7 @@ function useInvalidateNotes() {
 export function useCreateNote() {
   const invalidate = useInvalidateNotes();
   return useMutation({
-    mutationFn: async (input: { body?: string; taskId?: string | null; eventId?: string | null; listId?: string | null; personId?: string | null; folderId?: string | null }) => {
+    mutationFn: async (input: { body?: string; taskId?: string | null; eventId?: string | null; listId?: string | null; personId?: string | null; folderId?: string | null; pinned?: boolean }) => {
       const now = new Date().toISOString();
       const note: Note = {
         id: newId(),
@@ -36,7 +62,7 @@ export function useCreateNote() {
         listId: input.listId ?? null,
         personId: input.personId ?? null,
         folderId: input.folderId ?? null,
-        pinned: false,
+        pinned: input.pinned ?? false,
         deletedAt: null,
         createdAt: now,
         updatedAt: now,
@@ -62,7 +88,26 @@ export function useUpdateNote() {
   });
 }
 
+/** Mehrere auf einmal ändern (verschieben, anheften, löschen) — ein Schritt, der
+ *  sich als Ganzes zurücknehmen lässt, wenn `label` ihn benennt. */
+export function useNotizenAendern() {
+  const invalidate = useInvalidateNotes();
+  return useMutation({
+    mutationFn: async ({ ids, patch, label }: { ids: string[]; patch: Partial<Pick<Note, 'folderId' | 'pinned' | 'deletedAt' | 'listId' | 'personId'>>; label?: string }) => {
+      const repo = getNoteRepository();
+      const vorher = (await repo.getAll()).filter((n) => ids.includes(n.id));
+      for (const n of vorher) await repo.update(n.id, patch);
+      if (label) rememberUndo(label, async () => {
+        for (const n of vorher) await repo.update(n.id, Object.fromEntries(Object.keys(patch).map((k) => [k, n[k as keyof Note] ?? null])) as Partial<Note>);
+        invalidate();
+      });
+    },
+    onSuccess: invalidate,
+  });
+}
+
 export function useDeleteNote() {
+  const qc = useQueryClient();
   const invalidate = useInvalidateNotes();
   return useMutation({
     // Endgültig weg: dann auch, was daran hing.
@@ -78,6 +123,10 @@ export function useDeleteNote() {
         deleteStoredDocument(d.uri);
       }
     },
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ['photos'] });
+      void qc.invalidateQueries({ queryKey: ['event-documents'] });
+    },
   });
 }

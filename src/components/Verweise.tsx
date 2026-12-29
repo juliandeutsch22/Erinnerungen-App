@@ -1,14 +1,15 @@
-// Verweise.tsx — woran eine Notiz oder ein Chat hängt: Liste, Person, Aufgabe,
+// Verweise.tsx — woran eine Notiz oder ein Chat hängt: Ordner, Liste, Person, Aufgabe,
 // Notiz, Termin. Antippen führt hin; nur das ✕ löst (früher löste der ganze
 // Chip, und wer nachsehen wollte, verlor die Verknüpfung).
 import { useRouter } from 'expo-router';
-import { CalendarDays, ListTodo, NotebookPen, UserRound, X } from 'lucide-react-native';
+import { CalendarDays, Folder, ListTodo, NotebookPen, UserRound, X } from 'lucide-react-native';
 import React from 'react';
 import { View } from 'react-native';
 
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import { useTermin } from '@/data/calendarQueries';
+import { useFolders } from '@/data/folderQueries';
 import { useNotes } from '@/data/noteQueries';
 import { usePeople } from '@/data/personQueries';
 import { useLists, useTasks } from '@/data/queries';
@@ -21,6 +22,7 @@ import { R, Spacing } from '@/theme/theme.tokens';
 import { useListenTon } from '@/theme/useListenTon';
 
 export type Bezuege = {
+  folderId?: string | null;
   listId?: string | null;
   personId?: string | null;
   taskId?: string | null;
@@ -47,14 +49,18 @@ export function Verweise({
   const { data: people } = usePeople();
   const { data: tasks } = useTasks();
   const { data: notes } = useNotes();
+  const { data: folders } = useFolders();
   const termin = useTermin(bezuege.eventId);
 
+  const ordner = (folders ?? []).find((f) => f.id === bezuege.folderId);
   const liste = (lists ?? []).find((l) => l.id === bezuege.listId);
   const person = (people ?? []).find((p) => p.id === bezuege.personId);
   const aufgabe = (tasks ?? []).find((t) => t.id === bezuege.taskId && !t.deletedAt);
   const notiz = (notes ?? []).find((n) => n.id === bezuege.noteId && !n.deletedAt);
 
   const alle: { feld: Feld; name: string; symbol: React.ReactNode; weg: string }[] = [];
+  if (ordner)
+    alle.push({ feld: 'folderId', name: ordner.name, symbol: <Folder size={13} color={colors.text2} strokeWidth={2} />, weg: `/ordner/${ordner.id}` });
   if (liste)
     alle.push({
       feld: 'listId',

@@ -3,12 +3,11 @@
 // Zauber, keine App-internen Verknüpfungen — nur der lesbare Inhalt.
 import { deadlineLabel } from '@/lib/dates';
 import { noteTitle } from '@/lib/noteLogic';
+import { klartext } from '@/lib/notizForm';
 import type { List, Task } from '@/data/types';
 
-/** Eine Notiz als Text: der Body ist schon der Text — nur sauber getrimmt. */
-export function noteToShareText(body: string): string {
-  return body.replace(/\s+$/g, '').replace(/^\s+/g, '');
-}
+/** Eine Notiz als lesbarer Text: Kästchen und Punkte, keine Formatzeichen. */
+export const noteToShareText = (body: string): string => klartext(body).trim();
 
 /** Titel für das Share-Sheet (iOS zeigt ihn z. B. als Mail-Betreff). */
 export function noteShareTitle(body: string): string {

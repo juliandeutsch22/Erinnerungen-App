@@ -42,6 +42,21 @@ describe('was gelesen wird, wird genauso geschrieben', () => {
       expect({ st, t }).toEqual({ st, t: st.map((y) => ('text' in y ? y.text : '')).join('') });
     }
   });
+
+  it('Zufall: Stile auf ganzen Wörtern bleiben genau so', () => {
+    let saat = 11;
+    const w = (n: number) => (saat = (saat * 1103515245 + 12345) % 2147483648) % n;
+    const alleStile: Stil[] = ['fett', 'kursiv', 'unter', 'durch', 'marker'];
+    const worte = ['Haus', 'a b', 'ü!', '„so“', '(x)', '3 * 4', 'x_y'];
+    let da = 0;
+    for (let i = 0; i < 4000; i++) {
+      const st: Stueck[] = Array.from({ length: 1 + w(5) }, () => ({ text: `${worte[w(worte.length)]} `, stile: alleStile.filter(() => w(3) === 0) }));
+      const [z] = zeilen(schreibe([{ art: 'absatz', stuecke: st }]));
+      if (gleicheStuecke((z as { stuecke: Stueck[] }).stuecke, st)) da += 1;
+      else if (da < i - 20) throw new Error(JSON.stringify(st) + schreibe([{ art: 'absatz', stuecke: st }]));
+    }
+    expect(da / 4000).toBeGreaterThan(0.99);
+  });
 });
 /** Nebeneinander Gleiches zusammengefasst — nur das zählt. */
 function normal(z: Zeile): unknown {

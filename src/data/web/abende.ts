@@ -17,7 +17,7 @@ export async function abendeOhneDoppelte(): Promise<void> {
       const lebend = tag.filter((e) => !e.deletedAt);
       schreiben.push({
         ...erster,
-        text: (lebend.length > 0 ? lebend : tag).map((e) => e.text).reduce(beideTexte),
+        text: (lebend.length > 0 ? lebend : tag).map((e) => e.text).reduce((a, b) => beideTexte(a, b)),
         deletedAt: lebend.length > 0 ? null : erster.deletedAt,
         updatedAt: tag.map((e) => e.updatedAt).sort().at(-1) as string,
       });

@@ -27,7 +27,7 @@ export function LinkedChats({
   noteId?: string;
   taskId?: string;
   eventId?: string;
-  /** Zugehörige Liste/Projekt — Stoas Ordner-Ersatz (siehe `Note.listId`). */
+  /** Zugehörige Liste/Projekt — siehe `Note.listId`. */
   listId?: string;
   personId?: string;
   /** Titel für einen NEUEN Chat (z. B. Aufgaben-/Termin-Titel). */

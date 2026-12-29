@@ -52,7 +52,7 @@ export function einarbeiten(z: ServerZeile, v: Vermerk | null): { zeile: Zeile |
     vermerk = {
       ...vermerk,
       nr: `${vermerk.nr}+`,
-      felder: { ...vermerk.felder, [feld]: beideTexte(typeof meins === 'string' ? meins : '', ihres) },
+      felder: { ...vermerk.felder, [feld]: beideTexte(typeof meins === 'string' ? meins : '', ihres, v.basis[feld]) },
       basis: { ...vermerk.basis, [feld]: ihres },
     };
   }

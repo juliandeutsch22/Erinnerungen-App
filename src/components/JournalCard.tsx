@@ -86,7 +86,7 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
         const basis = gesichert.current ?? todayEntry?.text;
         if (!e || e.text === basis) return;
         gesichert.current = e.text;
-        setText((da) => (timer.current && da ? beideTexte(da, e.text) : e.text));
+        setText((da) => (timer.current && da ? beideTexte(da, e.text, basis) : e.text));
       });
   });
 

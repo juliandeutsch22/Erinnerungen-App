@@ -1,14 +1,14 @@
-// NoteLinkSheet.tsx — „Zuweisen"-Sheet einer Notiz: an EINE Liste (Projekt),
-// EINE Erinnerung und/oder EINEN Termin hängen (Tippen wählt/löst, Sheet bleibt
-// offen — man sieht sofort, was verknüpft ist).
+// NoteLinkSheet.tsx — wohin eine Notiz gehört: in EINEN Ordner, zu EINER Liste
+// (Projekt), Person, Aufgabe und/oder EINEM Termin (Tippen wählt/löst, das Fenster
+// bleibt offen — man sieht sofort, was verknüpft ist).
 //
-// Die Liste steht zuoberst: sie ist der ORT der Notiz (Stoas Ordner-Ersatz,
-// siehe `Note.listId`), die anderen beiden sind Bezüge auf einzelne Dinge.
+// Der Ordner steht zuoberst: er ist der ORT der Notiz. Alles andere sind Bezüge.
 import { Check } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
+import { OrdnerWahl } from '@/components/notiz/OrdnerWahl';
 import { PressableScale } from '@/components/PressableScale';
 import { Group, RowDivider } from '@/components/SheetParts';
 import { Type } from '@/components/Type';
@@ -93,7 +93,16 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
 
   return (
     <BottomSheet visible title="Notiz zuweisen" onClose={onClose}>
-      <Type variant="eyebrow" tone="text3" style={{ marginBottom: Spacing.xs }}>Liste</Type>
+      <Type variant="eyebrow" tone="text3" style={{ marginBottom: Spacing.xs }}>Ordner</Type>
+      <OrdnerWahl
+        gewaehlt={note.folderId ?? null}
+        onWahl={(folderId) => {
+          hapticSelect();
+          updateNote.mutate({ id: note.id, patch: { folderId } });
+        }}
+      />
+
+      <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Liste</Type>
       {(lists ?? []).length === 0 ? (
         <Type variant="caption" tone="text3">Keine Listen.</Type>
       ) : (
@@ -102,7 +111,7 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
             <React.Fragment key={l.id}>
               {i > 0 && <RowDivider />}
               <PressableScale
-                accessibilityLabel={note.listId === l.id ? `„${l.name}" lösen` : `In „${l.name}" ablegen`}
+                accessibilityLabel={note.listId === l.id ? `„${l.name}" lösen` : `Zu „${l.name}" hängen`}
                 onPress={() => toggleList(l.id)}
                 pressedScale={0.99}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2, paddingHorizontal: Spacing.md }}

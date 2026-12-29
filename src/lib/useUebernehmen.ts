@@ -20,6 +20,8 @@ export type Herkunft = {
   personId?: string | null;
   eventId?: string | null;
   taskId?: string | null;
+  /** Ordner für neue Notizen. */
+  folderId?: string | null;
 };
 
 const zahl = (n: number, eins: string, viele: string) => (n > 0 ? [`${n} ${n === 1 ? eins : viele}`] : []);
@@ -78,7 +80,7 @@ export function useUebernehmen() {
       createPerson: (input) => createPerson.mutateAsync(input),
       createTask: (input) => createTask.mutateAsync({ ...input, personId: input.personId ?? her.personId ?? null }),
       createNote: (body) =>
-        createNote.mutateAsync({ body, listId, personId: her.personId, eventId: her.eventId, taskId: her.taskId }),
+        createNote.mutateAsync({ body, listId, personId: her.personId, eventId: her.eventId, taskId: her.taskId, folderId: her.folderId }),
       updateTask: (id, patch) => updateTask.mutateAsync({ id, patch }),
       completeTask: (t) => completeTask.mutateAsync(t),
       trashTask: (id) => deleteTask.mutateAsync(id),

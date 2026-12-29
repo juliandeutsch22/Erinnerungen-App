@@ -32,8 +32,9 @@ const WORT = /[\p{L}\p{N}]/u;
 
 function schluss(s: string, ab: number, z: string): number {
   for (let i = s.indexOf(z, ab); i !== -1; i = s.indexOf(z, i + 1)) {
-    if (s[i - 1] === '\\' || /\s/.test(s[i - 1])) continue;
+    if (s[i - 1] === '\\') continue;
     if (z === '*' && s[i + 1] === '*') { i += 1; continue; }
+    if (/\s/.test(s[i - 1])) continue;
     // „***a***“: das letzte Paar schließt fett.
     if (z === '**' && s[i + 2] === '*') i += 1;
     if (i >= ab && !WORT.test(s[i + z.length] ?? '')) return i;
@@ -71,8 +72,14 @@ export function stuecke(s: string, stile: Stil[] = []): Stueck[] {
       i += adresse[0].length;
       continue;
     }
-    const paar = ZEICHEN.find(([stil, z]) => s.startsWith(z, i) && !stile.includes(stil) && !WORT.test(s[i - 1] ?? '') && /\S/.test(s[i + z.length] ?? ' '));
-    const ende = paar ? schluss(s, i + paar[1].length + 1, paar[1]) : -1;
+    const moeglich = ZEICHEN.filter(([stil, z]) => s.startsWith(z, i) && !stile.includes(stil) && !WORT.test(s[i - 1] ?? '') && /\S/.test(s[i + z.length] ?? ' '));
+    let paar = moeglich[0];
+    let ende = paar ? schluss(s, i + paar[1].length + 1, paar[1]) : -1;
+    // „***a** b*“: außen steht, was später schließt.
+    if (paar?.[1] === '**' && moeglich[1] && s[i + 2] === '*') {
+      const kursiv = schluss(s, i + 4, '*');
+      if (kursiv > ende) [paar, ende] = [moeglich[1], kursiv];
+    }
     if (paar && ende !== -1) {
       leeren();
       out.push(...stuecke(s.slice(i + paar[1].length, ende), [...stile, paar[0]]));
@@ -98,7 +105,10 @@ function verdichtet(alle: Stueck[]): Stueck[] {
   }
   return out;
 }
-export const gleicheStuecke = (a: Stueck[], b: Stueck[]): boolean => JSON.stringify(verdichtet(a)) === JSON.stringify(verdichtet(b));
+/** Ob ein Leerzeichen fett ist, sieht niemand: es trägt in jedem Vergleich keinen Stil. */
+const ohneLeerstil = (alle: Stueck[]): Stueck[] =>
+  verdichtet(alle.flatMap((x): Stueck[] => ('text' in x && x.stile?.length ? (x.text.match(/\s+|\S+/g) ?? []).map((text) => (/\s/.test(text) ? { text, ...(x.link ? { link: x.link } : {}) } : { ...x, text })) : [x])));
+export const gleicheStuecke = (a: Stueck[], b: Stueck[]): boolean => JSON.stringify(ohneLeerstil(a)) === JSON.stringify(ohneLeerstil(b));
 
 const maske = (t: string) => t.replace(/[\\*_~=[\]]/g, '\\$&');
 
@@ -134,7 +144,7 @@ function setze(alle: Stueck[], geschuetzt: boolean): string {
       out += text;
       continue;
     }
-    zu(vor ? [] : offen.filter((s) => stile.includes(s)));
+    zu(offen.filter((s) => stile.includes(s)));
     out += vor;
     // Was länger gilt, öffnet zuerst.
     const reicht = (s: Stil) => {
@@ -150,7 +160,9 @@ function setze(alle: Stueck[], geschuetzt: boolean): string {
       offen = [...offen, s];
     }
     out += kern;
-    if (nach) zu([]);
+    // Ein Stil reicht über das Leerzeichen, wenn es dahinter mit ihm weitergeht.
+    const naechstes = alle[i + 1];
+    if (nach) zu(naechstes && 'text' in naechstes && !naechstes.link && /^\S/.test(naechstes.text) ? offen.filter((s) => naechstes.stile?.includes(s)) : []);
     out += nach;
   }
   zu([]);
@@ -348,7 +360,7 @@ export function klartext(body: string): string {
 export function alsMarkdown(body: string): string {
   const inline = (alle: Stueck[]) =>
     setzeSicher(alle.map((x) => ('verweis' in x ? { text: x.titel } : x)))
-      .replace(/(?<!\\)__(.+?)(?<!\\)__/g, '<u>$1</u>');
+      .replace(/(^|[^\\])__((?:\\.|[^\\])+?)__/g, '$1<u>$2</u>');
   const alle = zeilen(body);
   let ersteOffen = true;
   const ohneVerweise = (s: Stueck[]) => stuecke(inline(s));

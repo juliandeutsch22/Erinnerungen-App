@@ -1,56 +1,49 @@
-// notizen.tsx — Notizen-Tab: Liste aller Notizen in Datumsgruppen wie iOS Notes
-// (Angeheftet · Heute · Gestern · Letzte 7 Tage · Letzte 30 Tage · Älter).
-// Titel = erste Zeile, Vorschau darunter, Tippen öffnet den Vollbild-Editor,
-// Plus legt sofort eine leere Notiz an und springt hinein.
-// Swipe rechts = anheften/lösen, Swipe links = in den Papierkorb.
+// notizen.tsx — Notizen-Tab: oben die Ordner und Tags, darunter alle Notizen in
+// Datumsgruppen (Angeheftet · Heute · Gestern · Letzte 7 Tage …). Liste, Galerie,
+// Auswählen und Aktionen kommen aus components/notiz/NotizListe.
 // „Zuletzt gelöscht" (30 Tage) unten: Tippen stellt wieder her,
 // Swipe links löscht endgültig; Abgelaufenes wird beim Öffnen entfernt.
 import { useRouter } from 'expo-router';
-import { ListChecks, NotebookPen, Pin, Trash2 } from 'lucide-react-native';
+import { FolderPlus, MoreHorizontal, NotebookPen, Trash2 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
+import { Chip } from '@/components/Chip';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { GlassPanel } from '@/components/GlassPanel';
-import { NeuKnopf, ScreenKopf } from '@/components/NeuKnopf';
-import { useZeileDraft } from '@/lib/zeileDraft';
+import { NeuKnopf, NeuLink, ScreenKopf } from '@/components/NeuKnopf';
+import { AnsichtSheet, AuswahlLeiste, NotizListe, useNeueNotiz } from '@/components/notiz/NotizListe';
+import { OrdnerSheet } from '@/components/notiz/OrdnerSheet';
+import { OrdnerZeilen } from '@/components/notiz/OrdnerZeilen';
 import { PressableScale } from '@/components/PressableScale';
-import { Reveal } from '@/components/Reveal';
 import { QuickAdd } from '@/components/QuickAdd';
+import { Reveal } from '@/components/Reveal';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
+import { AktionsZeile } from '@/components/SheetParts';
 import { EmptyState, LoadingState } from '@/components/StateView';
-import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
+import { Wischzeile } from '@/components/Wischzeile';
 import { Klapp, Zeile } from '@/components/Zeile';
-import { useCreateNote, useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
-import { useLists } from '@/data/queries';
+import { useDeleteNote, useNotes, useUpdateNote } from '@/data/noteQueries';
 import type { Note } from '@/data/types';
 import { formatDueDate, toDateStr } from '@/lib/dates';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
-import { activeNotes, checklistProgress, expiredTrash, groupNotes, notePreview, noteTitle, trashedNotes } from '@/lib/noteLogic';
-import { useColors } from '@/theme/ThemeProvider';
-import { useListenTon } from '@/theme/useListenTon';
-import { Spacing, T } from '@/theme/theme.tokens';
-import { rememberUndo } from '@/lib/undo';
+import { activeNotes, expiredTrash, noteTitle, trashedNotes } from '@/lib/noteLogic';
+import { alleTags } from '@/lib/tags';
 import { useToday } from '@/lib/useToday';
+import { useColors } from '@/theme/ThemeProvider';
+import { Spacing } from '@/theme/theme.tokens';
 
 export default function NotizenScreen() {
   const colors = useColors();
-  const ton = useListenTon();
   const router = useRouter();
   const { data: notes, isLoading } = useNotes();
-  const createNote = useCreateNote();
   const deleteNote = useDeleteNote();
   const today = useToday();
 
-  // Nur die FARBE je Liste — mehr braucht die Zeile nicht, und eine gelöschte
-  // Liste steht nicht in `lists`, also verschwindet ihr Punkt von selbst.
-  const { data: lists } = useLists();
-  const listFarbe = useMemo(() => new Map((lists ?? []).map((l) => [l.id, ton(l.color)])), [lists, ton]);
-
   const active = useMemo(() => activeNotes(notes ?? []), [notes]);
-  const groups = useMemo(() => groupNotes(active, today), [active, today]);
+  const tags = useMemo(() => alleTags(active), [active]);
   const trash = useMemo(() => trashedNotes(notes ?? [], today), [notes, today]);
   const [showTrash, setShowTrash] = useState(false);
 
@@ -65,20 +58,9 @@ export default function NotizenScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notes, today]);
 
-  // „+" erbt, was in der EINEN Zeile steht: eine Notiz entsteht sofort, also
-  // wandert der Entwurf mit hinein und die Zeile wird geleert. Anders als bei
-  // Aufgabe und Termin gibt es hier kein „abbrechen" — die Notiz ist da.
-  const zeileText = useZeileDraft((s) => s.text);
-  const zeileLeeren = useZeileDraft((s) => s.leeren);
-  const openNew = () => {
-    hapticSuccess();
-    const anfang = zeileText.trim();
-    createNote.mutate(
-      anfang.length > 0 ? { body: anfang } : {},
-      { onSuccess: (note) => router.push(`/notiz/${note.id}`) },
-    );
-    if (anfang.length > 0) zeileLeeren();
-  };
+  const neueNotiz = useNeueNotiz();
+  const [fenster, setFenster] = useState<'ansicht' | 'ordner' | null>(null);
+  const [auswahl, setAuswahl] = useState<Set<string> | null>(null);
 
   return (
     <View style={{ flex: 1 }}>
@@ -92,8 +74,45 @@ export default function NotizenScreen() {
               {active.length === 1 ? '1 Notiz' : `${active.length} Notizen`}
             </Type>
           }
-          aktionen={<NeuKnopf label="Neue Notiz" onPress={openNew} />}
+          aktionen={
+            <>
+              <PressableScale
+                accessibilityLabel="Ansicht"
+                onPress={() => {
+                  hapticSelect();
+                  setFenster('ansicht');
+                }}
+                style={{ padding: Spacing.sm }}
+              >
+                <MoreHorizontal size={20} color={colors.text3} strokeWidth={2} />
+              </PressableScale>
+              <NeuKnopf label="Neue Notiz" onPress={() => neueNotiz()} />
+            </>
+          }
         />
+      </Reveal>
+
+      <Reveal delay={60}>
+        <GlassPanel>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Type variant="eyebrow" tone="text3">Ordner</Type>
+            <NeuLink label="Neuer Ordner" onPress={() => setFenster('ordner')} />
+          </View>
+          <OrdnerZeilen />
+          {tags.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              // Bis an den Rand des Blatts, sonst endet die Reihe mitten im Leeren.
+              style={{ marginHorizontal: -Spacing.lg, marginTop: Spacing.sm }}
+              contentContainerStyle={{ gap: Spacing.sm, paddingHorizontal: Spacing.lg }}
+            >
+              {tags.map(({ tag, zahl }) => (
+                <Chip key={tag} label={`#${tag} ${zahl}`} accessibilityLabel={`Alles mit #${tag}`} onPress={() => router.push(`/tag/${encodeURIComponent(tag)}`)} />
+              ))}
+            </ScrollView>
+          )}
+        </GlassPanel>
       </Reveal>
 
       <Reveal delay={90}>
@@ -104,37 +123,16 @@ export default function NotizenScreen() {
             <EmptyState
               icon={<NotebookPen size={20} color={colors.teal} strokeWidth={2} />}
               title="Noch keine Notizen"
-              body="Gedanken, Ideen, Mitschriften — alles, was keine Aufgabe ist. Tippe auf „Neue Notiz“."
+              body="Gedanken, Ideen, Mitschriften — alles, was keine Aufgabe ist. Mit dem Plus oben beginnt eine."
             />
           ) : (
             <>
-              {groups.map((g, gi) => (
-                <Zeile key={g.key}>
-                  {gi > 0 && <Zeile><Seam marginVertical={Spacing.md} /></Zeile>}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
-                    {g.key === 'pinned' && <Pin size={11} color={colors.teal} strokeWidth={2.2} />}
-                    <Type variant="eyebrow" tone={g.key === 'pinned' ? 'teal' : 'text3'}>{g.title}</Type>
-                  </View>
-                  <View style={{ marginTop: Spacing.xs }}>
-                    {g.notes.map((n, i) => (
-                      <Zeile key={n.id}>
-                        {i > 0 && <Zeile><Seam marginVertical={2} /></Zeile>}
-                        <NoteRow
-                          note={n}
-                          today={today}
-                          listColor={n.listId ? listFarbe.get(n.listId) : undefined}
-                          onPress={() => router.push(`/notiz/${n.id}`)}
-                        />
-                      </Zeile>
-                    ))}
-                  </View>
-                </Zeile>
-              ))}
+              <NotizListe notes={active} mitOrdner auswahl={auswahl} onAuswahl={setAuswahl} />
 
               {/* Zuletzt gelöscht — einklappbar, 30-Tage-Fenster wie Erledigt. */}
               {trash.length > 0 && (
                 <>
-                  {groups.length > 0 && <Seam marginVertical={Spacing.md} />}
+                  {active.length > 0 && <Seam marginVertical={Spacing.md} />}
                   <PressableScale
                     accessibilityLabel={showTrash ? 'Zuletzt gelöschte ausblenden' : 'Zuletzt gelöschte anzeigen'}
                     onPress={() => {
@@ -161,81 +159,14 @@ export default function NotizenScreen() {
         </GlassPanel>
       </Reveal>
     </Screen>
-    <QuickAdd />
+    {auswahl ? <AuswahlLeiste notes={active} auswahl={auswahl} onAuswahl={setAuswahl} /> : <QuickAdd />}
+    {fenster === 'ansicht' && (
+      <AnsichtSheet onClose={() => setFenster(null)} onAuswaehlen={active.length > 0 ? () => setAuswahl(new Set()) : undefined}>
+        <AktionsZeile Icon={FolderPlus} label="Neuer Ordner" onPress={() => setFenster('ordner')} />
+      </AnsichtSheet>
+    )}
+    {fenster === 'ordner' && <OrdnerSheet ordner={null} onClose={() => setFenster(null)} />}
     </View>
-  );
-}
-
-/** Eine Notiz-Zeile: Titel (Antiqua) + Datum · Vorschau.
- *  Swipe rechts = anheften/lösen, Swipe links = Papierkorb.
- *
- *  `listColor` ist der Punkt vor dem Titel: gehört die Notiz zu einer Liste,
- *  sieht man es hier — sonst hätte das Zuordnen an ihrem eigenen Ort gar keine
- *  sichtbare Folge. Kein Name, nur die Farbe; der Stapel bleibt ruhig. */
-function NoteRow({ note, today, listColor, onPress }: { note: Note; today: string; listColor?: string; onPress: () => void }) {
-  const colors = useColors();
-  const updateNote = useUpdateNote();
-
-  const dateLabel = formatDueDate(toDateStr(new Date(note.updatedAt)), today);
-  const preview = notePreview(note.body);
-
-  const row = (
-    <PressableScale
-      accessibilityLabel={`Notiz „${noteTitle(note.body)}" öffnen`}
-      onPress={onPress}
-      pressedScale={0.99}
-      style={{ paddingVertical: Spacing.sm, gap: 2, backgroundColor: 'transparent' }}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs }}>
-        {listColor && <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: listColor }} />}
-        <Type variant="heading" numberOfLines={1} style={{ flex: 1, fontSize: T.lg, lineHeight: T.lg * 1.3 }}>
-          {noteTitle(note.body)}
-        </Type>
-      </View>
-      {/* Vorschau links in voller Breite, Checklisten-Stand + Datum rechts. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
-        <Type variant="caption" tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {preview || ' '}
-        </Type>
-        {(() => {
-          const p = checklistProgress(note.body);
-          if (p.total === 0) return null;
-          return (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-              <ListChecks size={11} color={p.done === p.total ? colors.teal : colors.text3} strokeWidth={2} />
-              <Type variant="caption" tone={p.done === p.total ? 'teal' : 'text3'} tabular>{p.done}/{p.total}</Type>
-            </View>
-          );
-        })()}
-        <Type variant="caption" tone="text3" tabular>{dateLabel}</Type>
-      </View>
-    </PressableScale>
-  );
-
-  return (
-    <Wischzeile
-      nachRechts={{
-        label: note.pinned ? 'Lösen' : 'Anheften',
-        Icon: Pin,
-        onAktion: () => {
-          hapticSelect();
-          updateNote.mutate({ id: note.id, patch: { pinned: !note.pinned } });
-        },
-      }}
-      nachLinks={{
-        label: 'Löschen',
-        Icon: Trash2,
-        gefahr: true,
-        entfernt: true,
-        onAktion: () => {
-          hapticSelect();
-          updateNote.mutate({ id: note.id, patch: { deletedAt: new Date().toISOString() } });
-          rememberUndo('Notiz in den Papierkorb gelegt', () => updateNote.mutate({ id: note.id, patch: { deletedAt: null } }));
-        },
-      }}
-    >
-      {row}
-    </Wischzeile>
   );
 }
 

@@ -171,7 +171,7 @@ export function TaskRow({
                   accessibilityLabel={`Alle Aufgaben mit #${tag} anzeigen`}
                   onPress={() => {
                     hapticSelect();
-                    router.push(`/filter?tag=${encodeURIComponent(tag)}`);
+                    router.push(`/tag/${encodeURIComponent(tag)}`);
                   }}
                   style={{ paddingVertical: 1, paddingHorizontal: Spacing.xs + 1, borderRadius: R.pill, backgroundColor: colors.chip, borderWidth: 1, borderColor: colors.chipBorder }}
                 >

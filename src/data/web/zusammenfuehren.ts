@@ -1,4 +1,5 @@
 // zusammenfuehren.ts — zwei Geräte haben denselben Text geändert.
+import { dreiWege } from '@/lib/dreiWege';
 
 /** Gleicher Inhalt? Die Reihenfolge der Schlüssel zählt nicht: Postgres
  *  sortiert sie beim Ablegen um. */
@@ -26,8 +27,12 @@ const FLIESSTEXT: Record<string, readonly string[]> = {
 };
 export const istFliesstext = (ablage: string, feld: string): boolean => FLIESSTEXT[ablage]?.includes(feld) ?? false;
 
-/** Beide Fassungen behalten. Enthält eine die andere schon, genügt sie. */
-export function beideTexte(meiner: string, anderer: string): string {
+/** Beide Fassungen behalten. Enthält eine die andere schon, genügt sie. Mit dem
+ *  letzten gemeinsamen Stand (`basis`) kommen Änderungen an verschiedenen Stellen
+ *  still zusammen; nebeneinander stehen nur zwei Fassungen DERSELBEN Zeile. */
+export function beideTexte(meiner: string, anderer: string, basis?: unknown): string {
+  const zusammen = typeof basis === 'string' ? dreiWege(basis, meiner, anderer) : null;
+  if (zusammen !== null) return zusammen;
   if (anderer.trim() === '' || meiner.includes(anderer)) return meiner;
   if (meiner.trim() === '' || anderer.includes(meiner)) return anderer;
   return `${meiner}\n\n— Fassung vom anderen Gerät —\n${anderer}`;

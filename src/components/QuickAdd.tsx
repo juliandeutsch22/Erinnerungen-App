@@ -87,8 +87,11 @@ export function QuickAdd({
   /** Schwebt hier eine Tab-Bar darunter? In geschobenen Routen (Listen-Detail)
    *  nicht — dort säße die Zeile sonst 64 px über dem Nichts. */
   ueberTabBar = true,
+  /** Der Ordner, in dem man steht: Notizen des Assistenten kommen hinein. */
+  folderId = null,
 }: {
   listId?: string;
+  folderId?: string | null;
   basisDatum?: string;
   zeigtTag?: string;
   ueberTabBar?: boolean;
@@ -370,7 +373,7 @@ export function QuickAdd({
     let res;
     try {
       // Der Bildschirm ist der Kontext — sonst löge der „→ Liste"-Chip.
-      res = await uebernehmeVorschlaege(gewaehlt, { listId });
+      res = await uebernehmeVorschlaege(gewaehlt, { listId, folderId });
     } catch (e) {
       failRun(RUN_ZEILE, `Konnte es nicht übernehmen: ${e instanceof Error ? e.message : 'Unbekannter Fehler.'}`);
       return;

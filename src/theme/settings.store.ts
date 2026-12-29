@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import type { BackupStoreSlice } from '@/data/backup';
 import { kvStorage } from '@/data/kvStorage';
+import { ANSICHT_VORGABE, type NotizAnsicht } from '@/lib/ordnerLogic';
 import type { SavedFilter } from '@/lib/taskFilters';
 
 export type ThemePref = 'system' | 'light' | 'dark';
@@ -25,6 +26,8 @@ type SettingsState = {
   recentSearches: string[];
   /** Willkommens-Karte auf Heute wurde weggetippt (Erster-Start-Erlebnis). */
   welcomeDismissed: boolean;
+  /** Wie Notizen aufgelistet werden (Reihenfolge, Galerie, Datumsgruppen). */
+  notizAnsicht: NotizAnsicht;
   /** Österreichische Feiertage im Kalender, auf „Heute“ und in der Suche. */
   feiertage: boolean;
   /** Nur Web: ausgeblendete iPhone-Kalender (ihre Kennungen). */
@@ -114,6 +117,7 @@ export const useSettings = create<SettingsState>()(
       savedFilters: [],
       recentSearches: [],
       welcomeDismissed: false,
+      notizAnsicht: ANSICHT_VORGABE,
       feiertage: true,
       icloudAus: [],
       neueTermineIn: '',
@@ -202,6 +206,7 @@ export const useSettings = create<SettingsState>()(
         recentSearches: s.recentSearches,
         welcomeDismissed: s.welcomeDismissed,
         feiertage: s.feiertage,
+        notizAnsicht: s.notizAnsicht,
         icloudAus: s.icloudAus,
         neueTermineIn: s.neueTermineIn,
         appLockEnabled: s.appLockEnabled,

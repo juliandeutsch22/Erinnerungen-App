@@ -29,9 +29,11 @@ export function PhotoStrip({
    * weil nur DER sein Padding kennt; im Sheet sind es `Spacing.lg`.
    */
   randAusgleich = 0,
+  titel = 'Rückblick',
 }: {
   eventId: string;
   randAusgleich?: number;
+  titel?: string;
 }) {
   const colors = useColors();
   const { data: photos } = useEventPhotos(eventId);
@@ -65,7 +67,7 @@ export function PhotoStrip({
 
   return (
     <View style={{ gap: Spacing.sm }}>
-      <Type variant="caption" tone="text3">Rückblick</Type>
+      <Type variant="caption" tone="text3">{titel}</Type>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
