@@ -39,6 +39,7 @@ export function OmniResult({
   onToggle,
   onEdit,
   onApply,
+  onNochmal,
   onDismiss,
 }: {
   run: AssistantRun;
@@ -50,6 +51,8 @@ export function OmniResult({
   onToggle: (key: string) => void;
   onEdit: (key: string) => void;
   onApply: () => void;
+  /** Dieselbe Frage noch einmal, nach einem Fehler. */
+  onNochmal: () => void;
   onDismiss: () => void;
 }) {
   const colors = useColors();
@@ -89,7 +92,13 @@ export function OmniResult({
           {/* Sagt die Meldung „Schlüssel", muss von hier ein Weg dorthin gehen —
               sonst steht der Nutzer mit einem Auftrag ohne Adresse da. Die Karte
               geht dabei zu: sie läge sonst über dem neuen Bildschirm. */}
-          {betrifftSchluessel(run.error) && <SchluesselWeg onWeg={onDismiss} />}
+          {betrifftSchluessel(run.error) ? (
+            <SchluesselWeg onWeg={onDismiss} />
+          ) : (
+            <PressableScale accessibilityLabel="Erneut versuchen" onPress={onNochmal} style={{ alignSelf: 'flex-start', paddingVertical: Spacing.xs }}>
+              <Type variant="label" tone="teal">Erneut versuchen</Type>
+            </PressableScale>
+          )}
         </>
       )}
 

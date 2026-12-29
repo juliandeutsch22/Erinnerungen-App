@@ -164,3 +164,14 @@ describe('zeileVorschlaege', () => {
     expect(zeileVorschlaege(voll, today)).toHaveLength(3);
   });
 });
+
+describe('routeInput — was nur mit dem Kalender geht', () => {
+  it('Listen für einen Anlass und Fristen vor einem Termin gehen an den Assistenten', () => {
+    for (const s of ['Einkaufsliste für den Brunch', 'Erstell eine Packliste', 'Erinnere mich vor dem Zahnarzt an die Karte', 'Unterlagen für den Termin richten'])
+      expect([s, route(s).ziel]).toEqual([s, 'assistent']);
+  });
+  it('gewöhnliches Erinnern und Einkaufen bleibt lokal', () => {
+    for (const s of ['Erinnere mich morgen an den Müll', 'Einkaufsliste schreiben', 'Einkaufsliste für Oma schreiben', 'Geschenk für Oma kaufen', 'Termin beim Friseur ausmachen'])
+      expect([s, route(s).ziel]).toEqual([s, 'lokal']);
+  });
+});

@@ -27,6 +27,10 @@ import {
   type TerminAenderung,
   type TerminBezug,
   terminKuerzel,
+  type TerminZiel,
+  terminTitel,
+  type NeuerTermin,
+  findeTerminZiel,
   vorkommen,
 } from '@/lib/aenderungen';
 import type { DeviceEvent } from '@/lib/deviceCalendar';
@@ -68,8 +72,13 @@ const P_REISE =
 
 const P_SORTIEREN =
   'SO SORTIERST DU:\n' +
-  '- Etwas zu TUN (anrufen, kaufen, vorbereiten) ist eine Aufgabe; Datum und Uhrzeit nur, wenn sie genannt sind.\n' +
+  '- Etwas zu TUN (anrufen, kaufen, vorbereiten) ist eine Aufgabe. „datum“ und „zeit“ sind ihre Frist: setze sie, wenn sie ' +
+  'genannt ist („bis Freitag“) oder sich aus dem Termin ergibt, zu dem die Aufgabe gehört — sonst lass sie weg.\n' +
   '- Eine Verabredung zu einem festen Zeitpunkt (Arzt, Treffen, Zug, Kino, Reise) ist ein Termin und braucht ein Datum.\n' +
+  '- Gehört eine Aufgabe zu einem Termin (Einkauf für den Brunch, Unterlagen für den Arzt), häng sie mit „termin“ daran und ' +
+  'gib ihr eine passende Frist DAVOR: Einkauf und Vorbereitung am Tag davor (nicht an Sonn- und Feiertagen, da haben ' +
+  'Geschäfte zu), Geschenk oder Buchung einige Tage vorher; was am Tag selbst zu tun ist, mit Uhrzeit vor dem Beginn. Wäre ' +
+  'die Frist schon vorbei, nimm heute.\n' +
   '- Gedanken, Ideen und Fakten ohne Handlung sind Notizen; die erste Zeile wird der Titel.\n' +
   '- BÜNDELN: Was zu EINEM Gang oder EINER Handlung gehört, ist EINE Aufgabe mit „schritte“. Eine Einkaufsliste ' +
   '(„Milch, Brot, Butter“) ist EINE Aufgabe „Einkaufen“ — man geht einmal los, nicht dreimal. Ebenso Packlisten, Zutaten, ' +
@@ -88,12 +97,16 @@ const P_BILDER =
 const P_VORSCHLAGEN =
   'ANLEGEN UND ÄNDERN: Du änderst nie selbst etwas. Rufe dafür die Funktion „vorschlagen“ auf — der Nutzer sieht dann eine ' +
   'Karte und bestätigt sie. Sag deshalb nie, etwas sei schon angelegt, und zähle im Text nicht auf, was auf der Karte steht: ' +
-  'schreib zuerst höchstens einen kurzen Satz und rufe dann die Funktion auf.\n' +
+  'höchstens ein kurzer Satz dazu, und der Aufruf in DERSELBEN Antwort. Ein Satz, der einen Vorschlag ankündigt, ohne dass du ' +
+  'die Funktion aufrufst, ist ein Fehler: der Nutzer sieht dann nichts. Im Zweifel lass den Satz weg, nie den Aufruf.\n' +
   '- Nutze sie, wenn der Nutzer etwas anlegen, planen, verschieben, abhaken oder ändern will. Auch ein hingeworfener Text ' +
   'mit Dingen zum Merken oder ein abfotografierter Zettel ist so eine Bitte. Bei reinen Fragen nicht.\n' +
+  '- Will er, dass du etwas zusammenstellst (Einkaufsliste für einen Brunch, Packliste, Ablauf), füll es selbst mit ' +
+  'sinnvollen Punkten: Inhalte darfst du dir hier ausdenken, nur keine Tatsachen über ihn.\n' +
   '- BESTEHENDES kannst du bearbeiten, verschieben und wegräumen: Aufgaben über „aenderungen“, Termine über ' +
   '„terminAenderungen“, Notizen über „notizAenderungen“, Listen und Projekte über „listenAenderungen“, Personen über ' +
-  '„personen“. Ändern heißt nie neu anlegen: Verschiebt der Nutzer einen Termin, entsteht kein zweiter.\n' +
+  '„personen“. Ändern heißt nie neu anlegen: Verschiebt der Nutzer einen Termin, entsteht kein zweiter. Hängen ' +
+  'daran offene Aufgaben mit Frist, schlag deren neue Frist gleich mit vor.\n' +
   '- Aufgaben, Termine (T-…) und Notizen (N-…) haben ein Kürzel in eckigen Klammern. Verwende nur Kürzel, die du gesehen ' +
   'hast — fehlt eines, such den Eintrag erst. Im Text haben sie nichts verloren.\n' +
   '- Gib nur Felder an, die sich ändern; alles andere bleibt, wie es ist. Bevor du am Text einer Notiz etwas ersetzt ' +
@@ -145,6 +158,7 @@ const F_WIEDERHOLUNG = wort(
     '(d Tage, w Wochen, m Monate, y Jahre); ab Erledigung gerechnet after:3d; feste Wochentage wd:1,4 (0=So, 1=Mo … 6=Sa).',
 );
 const F_WARTET = wort('Worauf gewartet wird, z. B. „Angebot“ oder „Rückmeldung“. Die Aufgabe verschwindet dann aus „Heute“.');
+const F_TERMIN = wort('Der Termin, zu dem sie gehört: sein Kürzel (T-…) oder der genaue Titel eines Termins, den du im selben Zug unter „termine“ anlegst.');
 const F_PERSON = wort('Name der Person, mit der die Aufgabe zu tun hat — nur der Name.');
 
 /** Was seltener gebraucht wird, aber an neuen wie bestehenden Aufgaben gleich heißt. */
@@ -164,8 +178,9 @@ const weg = (felder: string[]) => ({
 const S_AUFGABEN = reihe(
   {
     titel: wort('Kurz, als Handlung.'),
-    datum: F_DATUM,
+    datum: wort('Frist: bis zu diesem Tag, YYYY-MM-DD.'),
     zeit: F_ZEIT,
+    termin: F_TERMIN,
     liste: wort('Name einer vorhandenen oder unter „listen“ neu angelegten Liste. Im Zweifel weglassen.'),
     notiz: wort('Zusatz: Nummern, Adressen, Details.'),
     wiederholung: F_WIEDERHOLUNG,
@@ -211,7 +226,7 @@ const S_AENDERUNGEN = reihe(
     tags_weg: worte('Tags, die wegfallen.'),
     wartet_auf: F_WARTET,
     person: F_PERSON,
-    termin: wort('Kürzel (T-…) des Termins, zu dem sie gehört.'),
+    termin: F_TERMIN,
     ...F_FEINHEITEN,
     entfernen: weg(['datum', 'zeit', 'wiederholung', 'wartet_auf', 'person', 'notiz', 'termin', 'nicht_vor', 'verfaellt', 'wiederholung_bis']),
   },
@@ -255,7 +270,7 @@ const S_NOTIZ_AENDERUNGEN = reihe(
     angeheftet: { type: 'boolean', description: 'Oben anheften oder lösen.' },
     liste: wort('Dieser Liste zuordnen.'),
     person: wort('Dieser Person zuordnen.'),
-    termin: wort('Kürzel (T-…) des Termins, zu dem sie gehört.'),
+    termin: F_TERMIN,
     entfernen: weg(['liste', 'person', 'termin']),
   },
   ['handle'],
@@ -366,7 +381,7 @@ export type AssistantAction = {
     /** Person, an der die Aufgabe hängt — als NAME. Wird beim Übernehmen auf
      *  eine vorhandene Person aufgelöst oder neu angelegt. */
     person?: string;
-  })[];
+  } & TerminZiel)[];
   /** Feste Verabredungen → Gerätekalender. datum Pflicht; ohne start = ganztägig. */
   termine: {
     titel: string;
@@ -379,6 +394,9 @@ export type AssistantAction = {
     /** Wer dabei ist — als NAMEN. Werden beim Übernehmen auf vorhandene
      *  Personen aufgelöst oder angelegt. Mehrere sind normal. */
     personen?: string[];
+    /** Woran eine Aufgabe derselben Karte ihn erkennt — hält auch, wenn man
+     *  den Titel noch ändert oder eine andere Zeile abwählt. */
+    marke?: string;
   }[];
   /** Neue Projekte/Listen. Werden VOR den Aufgaben angelegt, damit deren
    *  „liste" auf die frische Liste zeigen kann. */
@@ -408,11 +426,8 @@ export type AssistantAction = {
     schritte_weg?: string[];
     tags?: string[];
     tags_weg?: string[];
-    /** Kürzel eines Termins, zu dem sie gehört. */
-    termin?: string | null;
-    terminBezug?: TerminBezug;
     papierkorb?: boolean;
-  })[];
+  } & TerminZiel)[];
   terminAenderungen: TerminAenderung[];
   notizAenderungen: NotizAenderung[];
   listenAenderungen: ListenAenderung[];
@@ -497,10 +512,14 @@ function feinheitenText(a: Feinheiten, fmt: (d: string) => string): string[] {
 /** Zusatz-Merkmale einer Aktions-Aufgabe für die Bestätigungskarte
  *  (Wiederholung, Tags) — sichtbar, BEVOR etwas angelegt wird. */
 export function describeExtras(
-  a: Feinheiten & { wiederholung?: Rrule; tags?: string[]; wartet_auf?: string; person?: string },
+  a: Feinheiten & TerminZiel & { wiederholung?: Rrule; tags?: string[]; wartet_auf?: string; person?: string },
   formatDatum: (d: string) => string = tagKurz,
+  /** Die neuen Termine derselben Karte — an einem davon kann sie hängen. */
+  neue: NeuerTermin[] = [],
 ): string | null {
+  const termin = terminTitel(a, neue);
   const parts = [
+    termin ? `zum Termin „${termin}“` : '',
     a.wiederholung ? rruleLabel(a.wiederholung) : '',
     ...feinheitenText(a, formatDatum),
     // Beides muss VOR dem Übernehmen sichtbar sein: „wartet auf" nimmt die
@@ -518,6 +537,7 @@ export function describeExtras(
 export function describeAenderung(
   c: AssistantAction['aenderungen'][number],
   formatDatum: (d: string) => string,
+  neue: NeuerTermin[] = [],
 ): string {
   const parts: string[] = [];
   if (c.erledigt !== undefined) parts.push(c.erledigt ? 'abhaken' : 'wieder öffnen');
@@ -541,8 +561,9 @@ export function describeAenderung(
   if (c.schritte_weg) parts.push(`${c.schritte_weg.join(', ')} streichen`);
   if (c.tags) parts.push(c.tags.map((t) => `#${t}`).join(' '));
   if (c.tags_weg) parts.push(`ohne ${c.tags_weg.map((t) => `#${t}`).join(' ')}`);
+  const termin = terminTitel(c, neue);
   if (c.termin === null) parts.push('vom Termin lösen');
-  else if (c.terminBezug) parts.push(`zum Termin „${c.terminBezug.titel}“`);
+  else if (termin) parts.push(`zum Termin „${termin}“`);
   parts.push(...notizZeile(c));
   return parts.join(' · ');
 }
@@ -709,7 +730,7 @@ function leseTerminBezug(v: unknown): TerminBezug | undefined {
 
 /** Bleibt außer dem Namen des Ziels etwas übrig? Eine Änderung ohne Feld ist Rauschen. */
 const aendertEtwas = (c: object): boolean =>
-  Object.entries(c).some(([k, v]) => !['handle', 'name', 'bezug', 'terminBezug'].includes(k) && v !== undefined);
+  Object.entries(c).some(([k, v]) => !['handle', 'name', 'bezug', 'terminBezug', 'terminNeu'].includes(k) && v !== undefined);
 
 function leseTerminAenderung(x: Record<string, unknown>): TerminAenderung[] {
   const handle = kuerzelAus(x.handle);
@@ -825,6 +846,9 @@ export function leseVorschlag(wert: unknown): AssistantAction | null {
         notiz: inhalt(x.notiz),
         wartet_auf: inhalt(x.wartet_auf),
         person: inhalt(x.person),
+        termin: kuerzelAus(x.termin),
+        terminBezug: leseTerminBezug(x.terminBezug),
+        terminNeu: inhalt(x.terminNeu),
         ...ohneNull(leseFeinheiten(x)),
       };
     }),
@@ -843,6 +867,7 @@ export function leseVorschlag(wert: unknown): AssistantAction | null {
         ort: inhalt(x.ort),
         notiz: inhalt(x.notiz),
         personen: parsePersonen(x.personen),
+        marke: inhalt(x.marke),
       };
     }),
     listen: objekte(raw.listen).flatMap((x) => {
@@ -872,6 +897,7 @@ export function leseVorschlag(wert: unknown): AssistantAction | null {
         tags_weg: parseTags(x.tags_weg),
         termin: oder('termin', kuerzelAus(x.termin)),
         terminBezug: leseTerminBezug(x.terminBezug),
+        terminNeu: inhalt(x.terminNeu),
         ...leseFeinheiten(x),
         papierkorb: ja(x.papierkorb),
       };
@@ -896,6 +922,8 @@ export type Bekannt = {
   people?: { name: string }[];
   /** Notizen, deren ganzer Text dem Modell vorlag. */
   gelesen?: Set<string>;
+  /** Heute, YYYY-MM-DD — eine neue Frist davor ist ein Rechenfehler. */
+  heute?: string;
 };
 
 const istKuerzel = (h: string, art: 'T' | 'N') => h.toUpperCase().startsWith(`${art}-`);
@@ -913,7 +941,7 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
   for (const t of objekte(r.termine)) {
     if (!leseDatum(t.datum)) maengel.push(`Termin „${inhalt(t.titel) ?? '?'}“ hat kein gültiges Datum (YYYY-MM-DD).`);
   }
-  for (const feld of ['terminAenderungen', 'aenderungen'] as const) {
+  for (const feld of ['terminAenderungen', 'aenderungen', 'aufgaben'] as const) {
     for (const c of objekte(r[feld])) {
       for (const [k, lesen] of [['datum', leseDatum], ['enddatum', leseDatum], ['start', leseZeit], ['ende', leseZeit], ['zeit', leseZeit]] as const) {
         if (inhalt(c[k]) && !lesen(c[k])) maengel.push(`„${String(c[k])}“ ist kein gültiger Wert für ${k}.`);
@@ -924,8 +952,14 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
     maengel.push(`Das Kürzel „${h}“ gibt es nicht. Verwende nur gesehene Kürzel; sonst such ${was} oder frag nach.`);
   const termine = wissen.termine ?? [];
   const pruefeTermin = (h: string | null | undefined) => {
-    if (h && !findeTerminKuerzel(h, termine)) unbekannt(h, 'den Termin mit termine_suchen');
+    if (h && !findeTerminZiel(h, termine, a.termine))
+      maengel.push(`Einen Termin „${h}“ gibt es so nicht oder er ist nicht eindeutig. Nimm ein gesehenes Kürzel (T-…), such ihn mit termine_suchen oder leg ihn unter „termine“ mit genau diesem Titel an.`);
   };
+
+  for (const t of a.aufgaben) {
+    pruefeTermin(t.termin);
+    if (wissen.heute && t.datum && t.datum < wissen.heute) maengel.push(`„${t.titel}“ hätte ihre Frist am ${t.datum}, das ist schon vorbei. Heute ist ${wissen.heute}.`);
+  }
 
   for (const c of a.aenderungen) {
     const t = resolveTaskHandle(c.handle, wissen.tasks);
@@ -991,12 +1025,15 @@ const EINGANG = 'default';
  * kann dann außerhalb des Überblicks liegen.
  */
 export function mitBezug(a: AssistantAction, wissen: Bekannt): AssistantAction | null {
-  const terminBezug = (h: string | null | undefined): { termin?: string | null; terminBezug?: TerminBezug } => {
-    const t = h ? findeTerminKuerzel(h, wissen.termine ?? []) : null;
-    return t ? { termin: h, terminBezug: bezugZum(t) } : { termin: h === null ? null : undefined, terminBezug: undefined };
+  const termine = a.termine.map((t, i) => ({ ...t, marke: `neu-${i + 1}` }));
+  const terminBezug = <N extends null | undefined>(h: string | N): { termin: string | N | undefined; terminBezug?: TerminBezug; terminNeu?: string } => {
+    const ziel = h ? findeTerminZiel(h, wissen.termine ?? [], termine) : null;
+    return { termin: ziel || h === null ? h : undefined, terminBezug: ziel?.terminBezug, terminNeu: ziel?.terminNeu };
   };
   const b: AssistantAction = {
     ...a,
+    termine,
+    aufgaben: a.aufgaben.map((t) => ({ ...t, ...terminBezug(t.termin) })),
     aenderungen: a.aenderungen.filter((c) => resolveTaskHandle(c.handle, wissen.tasks)).map((c) => ({ ...c, ...terminBezug(c.termin) })).filter(aendertEtwas),
     terminAenderungen: a.terminAenderungen.flatMap((c) => {
       const t = findeTerminKuerzel(c.handle, wissen.termine ?? []);
@@ -1044,12 +1081,15 @@ export const kartenHinweis = (karte: string, uebernommen = false): string =>
 function kartenZeilen(a: AssistantAction): { titel: string; unter?: string; art: string }[] {
   return [
     ...a.listen.map((l) => ({ titel: l.name, art: 'Projekt' })),
-    ...a.aenderungen.map((c) => ({ titel: `[${c.handle}]`, unter: describeAenderung(c, (d) => d), art: 'Änderung' })),
+    ...a.aenderungen.map((c) => ({ titel: `[${c.handle}]`, unter: describeAenderung(c, (d) => d, a.termine), art: 'Änderung' })),
     ...a.terminAenderungen.map((c) => ({ titel: `[${c.handle}] ${c.bezug?.titel ?? ''}`.trim(), unter: describeTerminAenderung(c, (d) => d), art: 'Termin ändern' })),
-    ...a.notizAenderungen.map((c) => ({ titel: `[${c.handle}] ${c.bezug?.titel ?? ''}`.trim(), unter: describeNotizAenderung(c), art: 'Notiz ändern' })),
+    ...a.notizAenderungen.map((c) => ({ titel: `[${c.handle}] ${c.bezug?.titel ?? ''}`.trim(), unter: describeNotizAenderung(c, a.termine), art: 'Notiz ändern' })),
     ...a.listenAenderungen.map((c) => ({ titel: c.name, unter: describeListenAenderung(c, (d) => d), art: 'Liste ändern' })),
     ...a.personen.map((c) => ({ titel: c.name, unter: describePerson(c) || undefined, art: 'Person' })),
-    ...a.aufgaben.map((t) => ({ titel: t.titel, unter: [t.datum, t.zeit].filter(Boolean).join(' ') || undefined, art: 'Aufgabe' })),
+    ...a.aufgaben.map((t) => {
+      const termin = terminTitel(t, a.termine);
+      return { titel: t.titel, unter: [t.datum, t.zeit, termin && `zum Termin „${termin}“`].filter(Boolean).join(' ') || undefined, art: 'Aufgabe' };
+    }),
     ...a.termine.map((t) => ({ titel: t.titel, unter: terminUnter(t, (d) => d), art: 'Termin' })),
     ...(a.checkliste.length > 0 ? [{ titel: a.checkliste.join(', '), art: 'Checkliste' }] : []),
     ...a.notizen.map((n) => ({ titel: n.split('\n')[0], art: 'Notiz' })),
@@ -1211,6 +1251,7 @@ export function buildAppContext(input: {
   const gekuerzt = (alle: number, max: number, werkzeug: string) => (alle > max ? [`- … und ${alle - max} weitere (${werkzeug})`] : []);
   const listName = new Map(lists.map((l) => [l.id, l.name]));
   const personName = new Map((people ?? []).map((p) => [p.id, p.name]));
+  const terminName = new Map(events.map((e) => [e.id, e.title]));
 
   const eventLines = [...events.slice(0, CTX_EVENT_LIMIT).map((e) => terminZeile(e)), ...gekuerzt(events.length, CTX_EVENT_LIMIT, 'termine_suchen')];
 
@@ -1230,6 +1271,8 @@ export function buildAppContext(input: {
     if (ln && t.listId !== 'default') parts.push(`Liste „${ln}"`);
     const pn = t.personId ? personName.get(t.personId) : undefined;
     if (pn) parts.push(`Person: ${pn}`);
+    const tn = t.eventId ? terminName.get(t.eventId) : undefined;
+    if (tn) parts.push(`zum Termin „${tn}“`);
     return `- ${parts.join(' · ')}`;
   };
   const wartendLine = (t: Task) => {
@@ -1409,6 +1452,7 @@ function terminZeile(e: TerminZeile, mitJahr = false): string {
  *  Fehlmeldung statt Absturz. */
 export async function runAssistantTool(call: ToolCall, data: ToolData): Promise<string> {
   const listName = new Map(data.lists.map((l) => [l.id, l.name]));
+  const terminName = new Map((data.gesehen?.termine ?? []).map((e) => [e.id, e.title]));
   const line = (t: Task) =>
     [
       `[${taskHandle(t.id)}] ${t.title}`,
@@ -1416,6 +1460,7 @@ export async function runAssistantTool(call: ToolCall, data: ToolData): Promise<
       listName.get(t.listId) && t.listId !== 'default' ? `Liste „${listName.get(t.listId)}"` : '',
       t.tags.length ? t.tags.map((x) => `#${x}`).join(' ') : '',
       t.note ? `Notiz: ${t.note}` : '',
+      terminName.get(t.eventId ?? '') ? `zum Termin „${terminName.get(t.eventId ?? '')}“` : '',
       t.subtasks.length ? `Schritte: ${t.subtasks.map((x) => `${x.done ? '[x]' : '[ ]'} ${x.title}`).join('; ')}` : '',
     ]
       .filter(Boolean)
@@ -1666,6 +1711,25 @@ export type AskOptions = Pick<AnfrageTeile, 'images' | 'mode' | 'mitCheckliste' 
   textNoetig?: boolean;
 };
 
+/**
+ * Kündigt der Text etwas an, das nicht dabei ist? Schnelle Modelle schreiben
+ * manchmal „Hier ein Vorschlag:“ und hören auf, ohne die Karte mitzuschicken.
+ */
+export function kuendigtAn(text: string): boolean {
+  const t = text.trim().replace(/[*_\s]+$/, '');
+  if (t.endsWith(':')) return true;
+  if (t.length > 240 || t.includes('\n') || t.endsWith('?') || /\b(nichts?|kein\w*|schon|bereits)\b/i.test(t)) return false;
+  return (
+    /\b(hier|mein|folgende\w*)\b.*\b(vorschlag|vorschläge|karte)(?![a-zäöüß])/i.test(t) ||
+    /\bich (lege|trage|erstelle|verschiebe|hänge|notiere|ergänze|ändere|setze|füge)\b/i.test(t) ||
+    /\b(ich habe|habe ich)\b.*(angelegt|eingetragen|erstellt|verschoben|notiert|ergänzt|geändert|hinzugefügt|vorbereitet|zusammengestellt|angehängt|verknüpft)\b/i.test(t)
+  );
+}
+
+const KARTE_FEHLT =
+  '[Automatisch von der App: Deine Antwort kündigt etwas an, aber es kam nichts mit — der Nutzer sieht nur diesen Satz. Soll etwas ' +
+  'angelegt oder geändert werden, ruf jetzt „vorschlagen“ vollständig auf. Sonst schreib die Antwort jetzt ganz aus.]';
+
 const ABGEBROCHEN_HINWEIS = '\n\n*Die Antwort ist hier abgebrochen — frag nach, wenn etwas fehlt.*';
 
 /**
@@ -1688,6 +1752,7 @@ export async function askAssistant(
   const nachgesehen: string[] = [];
   let text = '';
   let nachgebessert = false;
+  let nachgeholt = false;
   let karte: AssistantAction | null = null;
   // Was von einer beanstandeten Karte trotzdem stimmt — falls die zweite ausbleibt.
   let brauchbar: AssistantAction | null = null;
@@ -1751,9 +1816,21 @@ export async function askAssistant(
           karte = gelesen && mitBezug(gelesen, bekannt);
         }
       }
+      if (ergebnisse.size === 0 && mode === 'voll' && vorschlaege.length === 0 && !karte && !brauchbar && !antwort.unvollstaendig && kuendigtAn(text)) {
+        // Einmal nachfordern; bleibt es dabei, ist ein ehrlicher Fehler besser
+        // als ein Satz mit Doppelpunkt, nach dem nichts kommt.
+        if (nachgeholt) throw new Error('Der Vorschlag kam nicht mit. Versuch es noch einmal.');
+        nachgeholt = true;
+        onNeu?.();
+        // Auch als Text, falls ein anderes Modell die Runde übernimmt.
+        nachgesehen.push(`Deine erste Antwort: ${text}\n${KARTE_FEHLT}`);
+        extra.push({ role: 'model', parts: antwort.parts }, { role: 'user', parts: [{ text: KARTE_FEHLT }] });
+        continue;
+      }
       if (ergebnisse.size === 0) {
         const zeigen = mitCheckliste ? (karte ?? brauchbar) : checklisteAlsNotiz(karte ?? brauchbar);
-        if (!text && !zeigen)
+        // Fiel alles Unbekannte weg, ist auch die Ankündigung dazu hinfällig.
+        if (!zeigen && (!text || (vorschlaege.length > 0 && kuendigtAn(text))))
           throw new Error(vorschlaege.length > 0 ? 'Der Assistent hat den Eintrag nicht eindeutig gefunden. Nenn ihn etwas genauer.' : 'Leere Antwort erhalten — versuch es nochmal.');
         return mitAktionen(text, zeigen);
       }
@@ -1785,6 +1862,7 @@ function wasBekannt(toolData: ToolData | null | undefined, aenderbar: AskOptions
     termine: dazu(toolData?.gesehen?.termine, aenderbar?.termine, (t) => t.key),
     lists: toolData?.lists ?? null,
     people: toolData?.people,
+    heute: toolData?.today,
     gelesen: new Set([...(toolData?.gesehen?.notizen ?? []), ...(aenderbar?.notes ?? []).filter(notizGanzGelesen).map((n) => n.id)]),
   };
 }
@@ -1821,8 +1899,11 @@ export async function erfasse(
     });
     const { actions } = extractActions(antwort);
     // Hier entsteht nur Neues: ohne Überblick zeigte jede Änderung ins Leere.
-    if (actions && hasCapturableActions(actions))
-      return { actions: { ...actions, aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [] }, antwort: '' };
+    if (actions && hasCapturableActions(actions)) {
+      const neu = { ...actions, aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [] };
+      // Nur Termine aus demselben Wurf sind hier bekannt — an die kann sich eine Aufgabe hängen.
+      return { actions: mitBezug(neu, { tasks: [], lists: null }), antwort: '' };
+    }
   }
   return { actions: null, antwort: extractActions(antwort).clean };
 }

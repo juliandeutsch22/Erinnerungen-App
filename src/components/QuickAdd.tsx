@@ -201,6 +201,7 @@ export function QuickAdd({
     // VOR `starteLauf` einsammeln — das überschreibt den alten Lauf.
     const verlauf = verlaufFuerNaechste();
     setGrund(warum);
+    useZeileDraft.setState({ gesendet: mitBildern });
     const lauf = starteLauf(RUN_ZEILE, 'Zeile', eingabe, verlauf);
     try {
       // Überblick und Nachschlagen hängen an EINEM Schalter — wer ihn ausschaltet,
@@ -338,6 +339,13 @@ export function QuickAdd({
     setRemoved(NOTHING_REMOVED);
     setUeberstimmt(false);
     void frage(eingabe, roh.ziel === 'assistent' ? roh.grund : 'auftrag');
+  };
+
+  /** Scheitert eine Anfrage, muss niemand sie noch einmal tippen. */
+  const nochmal = () => {
+    if (run?.status !== 'error') return;
+    hapticSelect();
+    void frage(run.input, grund, useZeileDraft.getState().gesendet);
   };
 
   const toggleZeile = (key: string) => {
@@ -545,6 +553,7 @@ export function QuickAdd({
                 onToggle={toggleZeile}
                 onEdit={oeffneEditor}
                 onApply={() => void uebernehmen()}
+                onNochmal={nochmal}
                 onDismiss={() => {
                   clearRun(RUN_ZEILE);
                   clearDeselected();

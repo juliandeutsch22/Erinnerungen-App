@@ -60,20 +60,20 @@ export function vorschlagZeilen(a: AssistantAction, tasks: Task[], today: string
       const t = resolveTaskHandle(c.handle, tasks);
       // Unbekanntes ehrlich anzeigen — es wird beim Übernehmen übersprungen,
       // statt still zu verschwinden.
-      return t ? { titel: t.title, unter: describeAenderung(c, tag) } : { titel: 'Unbekannte Aufgabe', unter: 'Nicht mehr gefunden — wird übersprungen' };
+      return t ? { titel: t.title, unter: describeAenderung(c, tag, a.termine) } : { titel: 'Unbekannte Aufgabe', unter: 'Nicht mehr gefunden — wird übersprungen' };
     }),
     ...zeilen('terminAenderungen', a.terminAenderungen, a.terminAenderungen.every((c) => c.absagen) ? 'Termin absagen' : 'Termin ändern', (c) => ({
       titel: c.bezug?.titel ?? 'Termin',
       unter: describeTerminAenderung(c, tag),
     })),
-    ...zeilen('notizAenderungen', a.notizAenderungen, 'Notiz ändern', (c) => ({ titel: c.bezug?.titel ?? 'Notiz', unter: describeNotizAenderung(c) })),
+    ...zeilen('notizAenderungen', a.notizAenderungen, 'Notiz ändern', (c) => ({ titel: c.bezug?.titel ?? 'Notiz', unter: describeNotizAenderung(c, a.termine) })),
     ...zeilen(
       'aufgaben',
       a.aufgaben,
       'Aufgabe',
       (t) => ({
         titel: t.titel,
-        unter: [t.datum ? tag(t.datum) : '', t.zeit ? `${t.zeit} Uhr` : '', t.liste ? `→ ${t.liste}` : '', describeSchritte(t.schritte) ?? '', describeExtras(t, tag) ?? '']
+        unter: [t.datum ? tag(t.datum) : '', t.zeit ? `${t.zeit} Uhr` : '', t.liste ? `→ ${t.liste}` : '', describeSchritte(t.schritte) ?? '', describeExtras(t, tag, a.termine) ?? '']
           .filter(Boolean)
           .join(' · '),
       }),

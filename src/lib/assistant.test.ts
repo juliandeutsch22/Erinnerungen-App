@@ -1,4 +1,5 @@
 // assistant.test.ts — Prompt-Bau, Antwort-Extraktion, Fehlertexte.
+import { nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
 import type { ChatMessage, Task } from '@/data/types';
 
 import {
@@ -6,6 +7,7 @@ import {
   buildTaskContext, describeAenderung, describeExtras, describeSchritte, erfasse, extractActions, hasCapturableActions, IMAGE_LIMIT, leseDatum, leseVorschlag,
   leseZeit, MAX_TOOL_ROUNDS, MEMORY_LIMIT, mitAktionen, mitlesen, ortZusatz, promptChips, pruefeVorschlag, resolveListId, resolveTaskHandle, runAssistantTool,
   sanitizeChatTitle, SCHRITTE_LIMIT, subtasksFromSchritte, systemPrompt, taskHandle, terminDatum, terminUnter, type ToolData, vorschlagen, zeitangabe,
+  kuendigtAn,
 } from './assistant';
 import { notizKuerzel, terminKuerzel } from './aenderungen';
 import { MODEL_CHAIN, setzeFetch, vergissModelle } from './gemini';
@@ -1079,6 +1081,44 @@ describe('askAssistant — eine Antwort von Anfang bis Ende', () => {
     expect(extractActions(await frag({ mitCheckliste: true })).actions?.checkliste).toEqual(['Zelt', 'Lampe']);
   });
 
+  it('angekündigt, aber nicht mitgeschickt: die Karte wird nachgefordert', async () => {
+    const an = google({ [A]: [{ teile: [text('Hier ein Vorschlag für eine Einkaufsliste zum Brunch:')] }, { teile: [ruf('vorschlagen', { aufgaben: [{ titel: 'Einkaufen', schritte: ['Eier', 'Brot'] }] })] }] });
+    let gezeigt = '';
+    const { clean, actions } = extractActions(await frag({ onDelta: (d) => (gezeigt += d), onNeu: () => (gezeigt = '') }));
+    expect(clean).toBe('Hier ein Vorschlag für eine Einkaufsliste zum Brunch:');
+    expect(actions?.aufgaben[0].schritte).toEqual(['Eier', 'Brot']);
+    expect(gezeigt).toBe('');
+    expect(JSON.stringify(an[1].body.contents.at(-1))).toContain('kündigt etwas an');
+  });
+
+  it('kommt sie auch dann nicht, steht ein ehrlicher Fehler statt eines halben Satzes', async () => {
+    const an = google({ [A]: [{ teile: [text('Hier ein Vorschlag:')] }, { teile: [text('Hier mein Vorschlag:')] }] });
+    await expect(frag()).rejects.toThrow('kam nicht mit');
+    expect(an).toHaveLength(2);
+    google({ [A]: [{ teile: [text('Morgen steht an:')] }, { teile: [text('Morgen ist nichts eingetragen.')] }] });
+    expect(await frag()).toBe('Morgen ist nichts eingetragen.');
+  });
+
+  it('das Nachfordern übersteht auch einen Modellwechsel', async () => {
+    const an = google({
+      [A]: [{ teile: [{ ...text('Hier ein Vorschlag:'), thoughtSignature: 'SIG' }] }, { status: 503 }],
+      [B]: [{ status: 400, fehler: { message: 'Thought signature is not valid.' } }, { teile: [ruf('vorschlagen', { aufgaben: [{ titel: 'Einkaufen' }] })] }],
+    }, { status: 503 });
+    expect(extractActions(await frag()).actions?.aufgaben[0].titel).toBe('Einkaufen');
+    expect(JSON.stringify(an.at(-1)?.body.contents.at(-1))).toContain('kündigt etwas an');
+  });
+
+  it('bleibt von der Karte nichts übrig, bleibt auch die Ankündigung nicht stehen', async () => {
+    const runde = () => ({ teile: [text('Ich hake das ab.'), ruf('vorschlagen', { aenderungen: [{ handle: 'zzz999', erledigt: true }] })] });
+    google({ [A]: [{ ...runde(), teile: [text('Hier ein Vorschlag:'), runde().teile[1]] }, { teile: [text('Hier ein Vorschlag:'), runde().teile[1]] }] });
+    await expect(frag()).rejects.toThrow('nicht eindeutig gefunden');
+  });
+
+  it('kuendigtAn hält fertige Antworten und Rückfragen nicht auf', () => {
+    for (const s of ['**Einkaufsliste:**', 'Ich lege dir das an.', 'Hier ist mein Vorschlag.', 'Ich habe den Termin verschoben.', 'Ich ändere das gleich.']) expect([s, kuendigtAn(s)]).toEqual([s, true]);
+    for (const s of ['Welchen Termin meinst du?', 'Der Zahnarzt ist am Freitag um 10 Uhr eingetragen.', 'Ich habe nichts gefunden, das eingetragen wäre.', 'Hier sind deine Termine:\n- Zahnarzt', 'Morgen ist frei.', 'Gern.']) expect([s, kuendigtAn(s)]).toEqual([s, false]);
+  });
+
   it('eine am Längenlimit gekappte Antwort sagt das dazu', async () => {
     google({ [A]: [{ teile: [text('Sehr lang')], ende: 'MAX_TOKENS' }] });
     expect(await frag()).toContain('hier abgebrochen');
@@ -1141,6 +1181,47 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
     const falsch = { key: 'fremd', id: 'fremd', titel: 'X', start: '2026-01-01T00:00:00Z', ende: '2026-01-01T01:00:00Z' };
     google({ [A]: [{ teile: [ruf('vorschlagen', { terminAenderungen: [{ handle: T, titel: 'Neu', bezug: falsch }] })] }] });
     expect(extractActions(await frag(daten())).actions!.terminAenderungen[0].bezug!.key).toBe('z1');
+  });
+
+  it('eine neue Aufgabe hängt sich an einen Termin — auch an einen nur lesbaren', async () => {
+    const falsch = { key: 'fremd', id: 'fremd', titel: 'X', start: '2026-01-01T00:00:00Z', ende: '2026-01-01T01:00:00Z' };
+    google({ [A]: [{ teile: [ruf('vorschlagen', { aufgaben: [
+      { titel: 'Befund holen', datum: '2026-07-27', termin: T, terminBezug: falsch },
+      { titel: 'Einkaufen', termin: 'feiertag' },
+    ] })] }] });
+    const { actions } = extractActions(await frag(daten()));
+    expect(actions!.aufgaben.map((x) => x.terminBezug?.id)).toEqual(['z1', 'f1']);
+    expect(vorschlagZeilen(actions!, [], heute)[0].unter).toContain('zum Termin „Zahnarzt“');
+  });
+
+  it('… und an einen, der auf derselben Karte entsteht — auch durch Speichern hindurch', async () => {
+    google({ [A]: [{ teile: [ruf('vorschlagen', { termine: [{ titel: 'Kino', datum: '2026-08-01' }, { titel: 'Brunch', datum: '2026-08-02' }], aufgaben: [{ titel: 'Einkaufen', datum: '2026-08-01', termin: 'Brunch' }] })] }] });
+    const { actions } = extractActions(await frag(daten()));
+    expect(actions!.aufgaben[0]).toMatchObject({ terminNeu: 'neu-2' });
+    // Umbenannt und die andere Zeile abgewählt: die Zuordnung hält.
+    actions!.termine[1].titel = 'Brunch bei Anna';
+    expect(nurGewaehlte(actions!, new Set(['t0'])).termine[0].marke).toBe('neu-2');
+    expect(vorschlagZeilen(actions!, [], heute)[0].unter).toContain('zum Termin „Brunch bei Anna“');
+  });
+
+  it('ein unbekannter Termin und eine Frist von gestern gehen einmal zurück', async () => {
+    const vorschlag = { aufgaben: [{ titel: 'Einkaufen', datum: '2026-07-26', termin: 'Brunch' }] };
+    const an = google({ [A]: [{ teile: [ruf('vorschlagen', vorschlag)] }, { teile: [ruf('vorschlagen', vorschlag)] }] });
+    const { actions } = extractActions(await frag(daten()));
+    const zurueck = JSON.stringify(an[1].body.contents.at(-1));
+    expect(zurueck).toContain('„Brunch“');
+    expect(zurueck).toContain('schon vorbei');
+    expect(actions!.aufgaben[0].termin).toBeUndefined();
+  });
+
+  it('der Überblick sagt, welche Aufgabe an welchem Termin hängt', () => {
+    const a = { id: 'xxxxabc123', listId: 'default', title: 'Befund holen', note: null, dueDate: heute, dueTime: null, rrule: null, eventId: 'z1', completedAt: null, tags: [], subtasks: [] } as unknown as Task;
+    expect(buildAppContext({ events: [zahnarzt], tasks: [a], lists: [], notes: [], people: [], today: heute })).toContain('zum Termin „Zahnarzt“');
+  });
+
+  it('Braindump: Aufgaben hängen am Termin aus demselben Wurf', async () => {
+    google({ [A]: [{ teile: [text(JSON.stringify({ termine: [{ titel: 'Brunch', datum: '2026-08-02' }], aufgaben: [{ titel: 'Einkaufen', termin: 'Brunch' }] }))] }] });
+    expect((await erfasse('k', 'x', null, { listen: [] })).actions!.aufgaben[0].terminNeu).toBe('neu-1');
   });
 
   it('unbekannt oder nur lesbar: einmal zurück ans Modell, dann fällt es weg', async () => {

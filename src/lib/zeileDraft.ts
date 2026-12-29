@@ -23,6 +23,8 @@ type ZeileDraft = {
   text: string;
   removed: Removed;
   bilder: AssistantImage[];
+  /** Bilder der letzten Anfrage — nur für „Erneut versuchen“, weg mit der Karte. */
+  gesendet: AssistantImage[];
   /**
    * Abgewählte Vorschläge der Antwortkarte (Schlüssel aus `vorschlagZeilen`).
    *
@@ -48,6 +50,7 @@ export const useZeileDraft = create<ZeileDraft>((set) => ({
   text: '',
   removed: NOTHING_REMOVED,
   bilder: [],
+  gesendet: [],
   deselected: new Set<string>(),
   ueberstimmt: false,
   setText: (t) => set({ text: t }),

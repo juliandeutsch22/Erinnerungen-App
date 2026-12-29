@@ -8,7 +8,7 @@
 // reine, testbare Logik, und die Bildschirme behalten ihre eigenen Hooks (und
 // damit die Wiederholungs-Logik und die Notification-Neuplanung).
 import type { List, NewList, NewPerson, NewTask, Note, Person, Subtask, Task } from '@/data/types';
-import { type NotizBezug, notizNach, notizText, schritteNach, tagsNach, type TerminBezug, terminEntwurf } from '@/lib/aenderungen';
+import { type NotizBezug, notizNach, notizText, schritteNach, tagsNach, type TerminBezug, terminEntwurf, type TerminZiel } from '@/lib/aenderungen';
 import { actionDueDate, type AssistantAction, resolveListId, resolveTaskHandle, subtasksFromSchritte } from '@/lib/assistant';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { normalizePersonName } from '@/data/types';
@@ -170,9 +170,10 @@ export const keinUndo = (): ApplyUndo => ({ aufgaben: [], notizen: [], listen: [
  * bedeutsam und darf nicht getauscht werden:
  *  1. Projekte und Umbenennungen — danach kann „liste" einer Aufgabe darauf
  *     zeigen, mit altem wie neuem Namen. Personen ebenso.
- *  2. Änderungen — VOR dem Anlegen, sonst könnte ein Handle auf eine gerade
+ *     Dann neue Termine: an ihnen können Aufgaben und Notizen hängen.
+ *  2. Änderungen — VOR dem Anlegen von Aufgaben, sonst könnte ein Handle auf eine gerade
  *     erst erzeugte Aufgabe treffen.
- *  3. Neue Aufgaben, Notizen, Termine.
+ *  3. Neue Aufgaben und Notizen.
  *  4. Listen abschließen oder wegräumen — zuletzt, damit vorher noch etwas aus
  *     ihnen heraus verschoben werden kann.
  */
@@ -292,6 +293,39 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     aenderungen += 1;
   }
 
+  // 1c. Neue Termine, gleich danach die Personen daran. VOR den Aufgaben und
+  //     Notizen: erst jetzt gibt es die Event-IDs, an die sich eine hängen kann.
+  const eventIds = a.termine.length > 0 ? await deps.createEvents(a.termine) : [];
+  // Auch sie lassen sich zurücknehmen — an einem eben angelegten Termin hängt
+  // noch nichts, was der Weg über `entferneTermin` nicht mitnähme.
+  for (const [i, id] of eventIds.entries()) {
+    if (!id) {
+      uebersprungen.push(`Der Termin „${a.termine[i].titel}“ ließ sich nicht im Kalender anlegen.`);
+      continue;
+    }
+    rueckgaengig.schritte.push(async () => {
+      const t = a.termine[i];
+      const start = new Date(`${t.datum}T${t.start ?? '00:00'}:00`).toISOString();
+      const ev = await bestand.findeTermin({ key: id, id, titel: t.titel, start, ende: start, ganztags: !t.start });
+      if (ev) await bestand.entferneTermin(ev);
+    });
+  }
+  if (deps.linkEventPerson) {
+    for (let i = 0; i < a.termine.length; i += 1) {
+      const eventId = eventIds[i];
+      if (!eventId) continue;
+      for (const name of a.termine[i].personen ?? []) {
+        const personId = await resolvePerson(name);
+        if (personId) await deps.linkEventPerson(eventId, personId);
+      }
+    }
+  }
+  const termine = eventIds.filter(Boolean).length;
+  /** Ein eben angelegter oder ein bestehender Termin. Abgewählt oder nicht
+   *  angelegt: dann bleibt sie ohne. */
+  const terminId = (z: TerminZiel): string | undefined =>
+    z.terminBezug?.id ?? (z.terminNeu ? (eventIds[a.termine.findIndex((t) => t.marke === z.terminNeu)] ?? undefined) : undefined);
+
   // 2. Änderungen an Bestehendem.
   for (const c of a.aenderungen) {
     const t = resolveTaskHandle(c.handle, deps.tasks);
@@ -341,7 +375,7 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     if (c.abends && !c.zeit && t.dueTime) patch.dueTime = null;
     if (c.zeit && t.evening) patch.evening = false;
     if (c.termin === null) patch.eventId = null;
-    else if (c.terminBezug) patch.eventId = c.terminBezug.id;
+    else if (terminId(c)) patch.eventId = terminId(c);
     if (c.erledigt === false) patch.completedAt = null;
     // Was ein neues Datum mit verändert (Lebensspanne), muss ins „vorher“.
     // Eine Uhrzeit ohne Tag gibt es nicht — dann ist heute gemeint.
@@ -419,7 +453,7 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
       if (c.liste !== undefined) patch.listId = c.liste === null ? null : resolveListId(c.liste, alleListen, '') || n.listId;
       if (c.person !== undefined) patch.personId = await resolvePerson(c.person);
       if (c.termin === null) patch.eventId = null;
-      else if (c.terminBezug) patch.eventId = c.terminBezug.id;
+      else if (terminId(c)) patch.eventId = terminId(c);
     }
     if (Object.keys(patch).length === 0) {
       uebersprungen.push(`An „${b.titel}“ gab es nichts mehr zu ändern.`);
@@ -452,7 +486,7 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
       evening: t.abends === true && !t.zeit,
       flagged: t.markiert ?? false,
       tags: t.tags ?? [],
-      eventId: deps.taskEventId ?? null,
+      eventId: terminId(t) ?? deps.taskEventId ?? null,
       waiting: t.wartet_auf !== undefined,
       waitingFor: t.wartet_auf ?? null,
       personId: await resolvePerson(t.person),
@@ -468,35 +502,6 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     if (neu?.id) rueckgaengig.notizen.push(neu.id);
     notizen += 1;
   }
-
-  // Termine zuletzt — und gleich danach die Personen daran. Erst hier gibt es
-  // die Event-IDs; vorher existiert der Termin im Gerätekalender noch nicht.
-  const eventIds = a.termine.length > 0 ? await deps.createEvents(a.termine) : [];
-  // Auch sie lassen sich zurücknehmen — an einem eben angelegten Termin hängt
-  // noch nichts, was der Weg über `entferneTermin` nicht mitnähme.
-  for (const [i, id] of eventIds.entries()) {
-    if (!id) {
-      uebersprungen.push(`Der Termin „${a.termine[i].titel}“ ließ sich nicht im Kalender anlegen.`);
-      continue;
-    }
-    rueckgaengig.schritte.push(async () => {
-      const t = a.termine[i];
-      const start = new Date(`${t.datum}T${t.start ?? '00:00'}:00`).toISOString();
-      const ev = await bestand.findeTermin({ key: id, id, titel: t.titel, start, ende: start, ganztags: !t.start });
-      if (ev) await bestand.entferneTermin(ev);
-    });
-  }
-  if (deps.linkEventPerson) {
-    for (let i = 0; i < a.termine.length; i += 1) {
-      const eventId = eventIds[i];
-      if (!eventId) continue;
-      for (const name of a.termine[i].personen ?? []) {
-        const personId = await resolvePerson(name);
-        if (personId) await deps.linkEventPerson(eventId, personId);
-      }
-    }
-  }
-  const termine = eventIds.filter(Boolean).length;
 
   // 4. Listen zur Ruhe legen oder wieder aufnehmen.
   for (const { c, l } of listenAnders) {

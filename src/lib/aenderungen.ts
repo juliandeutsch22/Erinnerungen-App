@@ -18,6 +18,12 @@ export type TerminBezug = { key: string; id: string; titel: string; start: strin
 /** `stand` = `updatedAt` beim Vorschlag; daran fällt auf, wenn sie inzwischen anders lautet. */
 export type NotizBezug = { id: string; titel: string; stand: string };
 
+/** Zu welchem Termin etwas gehört: `termin` ist, was das Modell schrieb;
+ *  gültig wird es erst durch den Bezug (gibt es schon) oder die Marke (entsteht
+ *  auf derselben Karte). null = vom Termin lösen. */
+export type TerminZiel<Leer = null> = { termin?: string | Leer; terminBezug?: TerminBezug; terminNeu?: string };
+export type NeuerTermin = { titel: string; marke?: string };
+
 export type TerminAenderung = {
   handle: string;
   bezug?: TerminBezug;
@@ -51,11 +57,8 @@ export type NotizAenderung = {
   angeheftet?: boolean;
   liste?: string | null;
   person?: string | null;
-  /** Kürzel eines Termins, an den sie gehört. */
-  termin?: string | null;
-  terminBezug?: TerminBezug;
   papierkorb?: true;
-};
+} & TerminZiel;
 
 export type ListenAenderung = {
   name: string;
@@ -98,6 +101,24 @@ function finde<X>(handle: string, alle: X[], kuerzel: (x: X) => string): X | nul
 export const findeTerminKuerzel = (h: string, alle: SichtTermin[]): SichtTermin | null => finde(h, alle, (t) => terminKuerzel(t.key));
 export const findeNotizKuerzel = (h: string, alle: Note[]): Note | null =>
   finde(h, alle.filter((n) => n.deletedAt === null), (n) => notizKuerzel(n.id));
+
+const gleich = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Was das Modell als Termin nennt → der Termin. Es nimmt das Kürzel oder, bei
+ *  einem neuen wie einem bekannten, den Titel. null, wenn mehrere passen. */
+export function findeTerminZiel(h: string, termine: SichtTermin[], neue: NeuerTermin[]): Pick<TerminZiel, 'terminBezug' | 'terminNeu'> | null {
+  const direkt = findeTerminKuerzel(h, termine);
+  if (direkt) return { terminBezug: bezugZum(direkt) };
+  const neu = neue.filter((t) => gleich(t.titel, h));
+  if (neu.length > 0) return neu.length === 1 ? { terminNeu: neu[0].marke } : null;
+  // Die Male einer Serie teilen sich die Kennung und sind EIN Ziel.
+  const namens = termine.filter((t) => gleich(t.title, h));
+  return namens.length > 0 && namens.every((t) => t.id === namens[0].id) ? { terminBezug: bezugZum(namens[0]) } : null;
+}
+
+/** Der Titel fürs Lesen — bei einem neuen so, wie er gerade auf der Karte steht. */
+export const terminTitel = (z: TerminZiel, neue: NeuerTermin[]): string | undefined =>
+  z.terminBezug?.titel ?? (z.terminNeu ? neue.find((t) => t.marke === z.terminNeu)?.titel : undefined);
 
 export const bezugZum = (t: SichtTermin): TerminBezug => ({
   key: t.key,
@@ -256,7 +277,7 @@ export function notizText(body: string, c: NotizAenderung): string {
   return b;
 }
 
-export function describeNotizAenderung(c: NotizAenderung): string {
+export function describeNotizAenderung(c: NotizAenderung, neue: NeuerTermin[] = []): string {
   if (c.papierkorb) return 'in den Papierkorb';
   const teile: string[] = [];
   if (c.titel) teile.push(`umbenennen in „${c.titel}“`);
@@ -270,8 +291,9 @@ export function describeNotizAenderung(c: NotizAenderung): string {
   else if (c.liste) teile.push(`zur Liste „${c.liste}“`);
   if (c.person === null) teile.push('Person lösen');
   else if (c.person) teile.push(`Person: ${c.person}`);
+  const termin = terminTitel(c, neue);
   if (c.termin === null) teile.push('vom Termin lösen');
-  else if (c.terminBezug) teile.push(`zum Termin „${c.terminBezug.titel}“`);
+  else if (termin) teile.push(`zum Termin „${termin}“`);
   return teile.join(' · ');
 }
 

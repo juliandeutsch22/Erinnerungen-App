@@ -251,7 +251,7 @@ export function QuickVoiceView({
       // Datum/Zeit und — wenn der Assistent eine Liste vorschlägt — auch das
       // Ziel zeigen: du siehst vor dem Bestätigen, wo es landet.
       sub:
-        [a.datum ? formatDueDate(a.datum, today) : '', a.zeit ?? '', a.liste ? `→ ${a.liste}` : '', describeSchritte(a.schritte) ?? '', describeExtras(a) ?? '']
+        [a.datum ? formatDueDate(a.datum, today) : '', a.zeit ?? '', a.liste ? `→ ${a.liste}` : '', describeSchritte(a.schritte) ?? '', describeExtras(a, undefined, actions?.termine) ?? '']
           .filter(Boolean)
           .join(' · ') || undefined,
       kind: 'Aufgabe' as const,

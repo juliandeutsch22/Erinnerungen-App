@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.92.0 (Build 137)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.93.0 (Build 138)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2508,6 +2508,24 @@ Segment, Kaestchen, Lot, Seitenleiste.
       „Personal mode“ nur das eigene zulässt (weitere über die Privatadresse). Termine
       mit Gästen nur lesen, weil dabei Mails hinausgehen können. Mit echtem Google
       nicht geprüft, nur gegen `caldav-nachbau.mjs`.
+
+98. **Der Assistent liefert, was er ankündigt, und hängt Aufgaben an Termine** (v1.93.0).
+    · **„Hier ein Vorschlag:“ und dann nichts.** Das Modell schrieb den Satz und hörte
+      auf, ohne `vorschlagen` aufzurufen; ein Text ohne Karte galt als fertige Antwort.
+      `kuendigtAn` erkennt das, `askAssistant` fordert die Karte einmal nach. Kommt sie
+      auch dann nicht, steht ein Fehler mit „Erneut versuchen“ da. Die Regel „erst ein
+      Satz, dann der Aufruf“ im Prompt lud dazu ein und ist umgeschrieben, ebenso
+      „Erfinde nichts“, das ihm verbot, eine Einkaufsliste selbst zu füllen.
+    · **`termin`** an neuen Aufgaben, Aufgaben- und Notizänderungen: ein Kürzel oder der
+      Titel eines Termins derselben Karte. Gültig wird es erst als `terminBezug` (gibt es)
+      oder `terminNeu` → `marke` (entsteht gerade); die Marke hält auch, wenn man den
+      Titel auf der Karte ändert. Neue Termine entstehen deshalb VOR den Aufgaben.
+    · **Fristen** leitet das Modell aus dem Termin ab (Einkauf am Tag davor, nicht an Sonn-
+      und Feiertagen). Eine Frist vor heute geht einmal zurück.
+    · **Weiche:** „Einkaufsliste für …“, „Erinnere mich vor dem …“ und „… für den Termin“
+      gehen an den Assistenten; der Parser kennt den Kalender nicht.
+    · **Grenze, mit Grund:** Braindump und Sprechen kennen nur Termine aus demselben
+      Wurf. Dort geht bewusst kein Überblick über die Daten mit.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

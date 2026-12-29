@@ -9,7 +9,7 @@
 // Bewusst KEIN vollständiger Aufgaben-Editor: Titel, Datum, Uhrzeit, Liste.
 // Alles Weitere (Tags, Wiederholung, Schritte) macht man danach in der echten
 // Aufgabe — hier zählt Tempo.
-import { Clock } from 'lucide-react-native';
+import { CalendarDays, Clock } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
@@ -25,6 +25,7 @@ import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import type { List } from '@/data/types';
 import type { AssistantAction } from '@/lib/assistant';
+import { terminTitel } from '@/lib/aenderungen';
 import { formatDueDate, todayStr } from '@/lib/dates';
 import { hapticSelect } from '@/lib/haptics';
 import { webNoOutline } from '@/theme/layout';
@@ -60,6 +61,9 @@ export function ActionEditSheet({
   const [datum, setDatum] = useState<string | null>(aufgabe?.datum ?? termin?.datum ?? null);
   const [zeit, setZeit] = useState<string | null>(aufgabe?.zeit ?? termin?.start ?? null);
   const [liste, setListe] = useState<string | undefined>(aufgabe?.liste);
+  // Hängt sie an einem Termin, lässt sich das hier lösen.
+  const zumTermin = aufgabe ? terminTitel(aufgabe, actions.termine) : undefined;
+  const [amTermin, setAmTermin] = useState(true);
   // Nur Termine haben einen Ort — Aufgaben und Notizen kennen ihn nicht.
   const [ort, setOrt] = useState(termin?.ort ?? '');
   const [zeigeDatum, setZeigeDatum] = useState(false);
@@ -80,6 +84,7 @@ export function ActionEditSheet({
     if (target.kind === 'aufgabe') {
       const next = [...actions.aufgaben];
       next[target.index] = { ...next[target.index], titel: text, datum: datum ?? undefined, zeit: zeit ?? undefined, liste };
+      if (!amTermin) Object.assign(next[target.index], { termin: undefined, terminBezug: undefined, terminNeu: undefined });
       onSave({ ...actions, aufgaben: next });
     } else if (target.kind === 'termin') {
       const next = [...actions.termine];
@@ -192,6 +197,23 @@ export function ActionEditSheet({
               style={[feld, webNoOutline]}
             />
           </View>
+        )}
+
+        {zumTermin && (
+          <PressableScale
+            accessibilityRole="switch"
+            accessibilityState={{ checked: amTermin }}
+            accessibilityLabel={`Zum Termin ${zumTermin}`}
+            onPress={() => {
+              hapticSelect();
+              setAmTermin((v) => !v);
+            }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}
+          >
+            <CalendarDays size={18} color={amTermin ? colors.teal : colors.text3} strokeWidth={2} />
+            <Type variant="body" style={{ flex: 1 }}>Zum Termin „{zumTermin}“</Type>
+            <SchalterBild an={amTermin} />
+          </PressableScale>
         )}
 
         {target.kind === 'aufgabe' && lists.length > 0 && (

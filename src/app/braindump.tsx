@@ -429,8 +429,8 @@ export default function BraindumpScreen() {
                         {describeSchritte(a.schritte) && (
                           <Type variant="caption" tone="text3" numberOfLines={2}>{describeSchritte(a.schritte)}</Type>
                         )}
-                        {describeExtras(a) && (
-                          <Type variant="caption" tone="text3" numberOfLines={1}>{describeExtras(a)}</Type>
+                        {describeExtras(a, undefined, actions.termine) && (
+                          <Type variant="caption" tone="text3" numberOfLines={2}>{describeExtras(a, undefined, actions.termine)}</Type>
                         )}
                       </PressableScale>
                       <Type variant="caption" tone="text3">Aufgabe</Type>

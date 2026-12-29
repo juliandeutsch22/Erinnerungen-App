@@ -603,4 +603,19 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
     await expect(applyAssistantActions({ ...leer, aufgaben: [{ titel: 'A' }], notizen: ['n'] }, d.deps)).rejects.toThrow('voll');
     expect(zurueckgegeben).toEqual(['t-A']);
   });
+
+  it('Aufgaben hängen an einem neuen oder bestehenden Termin; der Ort, an dem man steht, zählt erst danach', async () => {
+    const d = deps({ taskEventId: 'hier', tasks: [task('aaaa111111', 'Alt')] });
+    await applyAssistantActions(
+      {
+        ...leer,
+        termine: [{ titel: 'Kino', datum: '2026-08-01', marke: 'neu-1' }, { titel: 'Brunch', datum: '2026-08-02', marke: 'neu-2' }],
+        aufgaben: [{ titel: 'Einkaufen', terminNeu: 'neu-2' }, { titel: 'Befund', terminBezug: bezug }, { titel: 'Frei' }, { titel: 'Abgewählt', terminNeu: 'neu-9' }],
+        aenderungen: [{ handle: '111111', termin: 'Kino', terminNeu: 'neu-1' }],
+      },
+      d.deps,
+    );
+    expect(d.createdTasks.map((t) => t.eventId)).toEqual(['ev-1', 'e1', 'hier', 'hier']);
+    expect(d.patches[0].patch).toEqual({ eventId: 'ev-0' });
+  });
 });
