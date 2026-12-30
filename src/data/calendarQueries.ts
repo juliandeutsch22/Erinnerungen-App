@@ -19,6 +19,9 @@ import {
   listDeviceEvents,
   updateDeviceEvent,
 } from '@/lib/deviceCalendar';
+import type { Task } from '@/data/types';
+import { toDateStr } from '@/lib/dates';
+import { mitNeuemDatum } from '@/lib/taskLogic';
 import { verweisUmhaengen } from '@/lib/notizForm';
 import { ausMinuten, type Vorlauf } from '@/lib/terminErinnerung';
 import { rememberUndo } from '@/lib/undo';
@@ -94,6 +97,7 @@ export function useCreateEvent() {
       draft,
       personIds,
       erinnerung,
+      taskId,
     }: {
       calendarId: string;
       draft: EventDraft;
@@ -101,15 +105,36 @@ export function useCreateEvent() {
       personIds?: string[];
       /** Fehlt sie, gilt die Vorgabe. */
       erinnerung?: Vorlauf;
+      /** Diese Aufgabe kommt in den Kalender: sie hängt danach am Termin und wandert auf seinen Tag. */
+      taskId?: string;
     }) => {
       const eventId = await createDeviceEvent(calendarId, draft);
       // Ohne ID gibt es nichts zum Anhängen (Web, oder Kalender verweigert).
       if (eventId) for (const personId of personIds ?? []) await getEventPersonRepository().link(eventId, personId);
       if (eventId && erinnerung !== undefined) useSettings.getState().setTerminErinnerung(eventId, erinnerung);
+      const task = eventId && taskId ? (await getTaskRepository().getAll()).find((t) => t.id === taskId) : undefined;
+      if (eventId && task) {
+        // Eine Uhrzeit, die sie schon hatte, folgt dem Termin; eine neue bekommt
+        // sie nicht — sonst meldeten sich beide.
+        const uhr = draft.allDay ? null : `${String(draft.start.getHours()).padStart(2, '0')}:${String(draft.start.getMinutes()).padStart(2, '0')}`;
+        const patch = mitNeuemDatum(task, { eventId, dueDate: toDateStr(draft.start), dueTime: task.dueTime ? uhr : null, evening: false });
+        const vorher = Object.fromEntries(Object.keys(patch).map((k) => [k, task[k as keyof Task]])) as Partial<Task>;
+        await getTaskRepository().update(task.id, patch);
+        neuPlanen();
+        rememberUndo('Im Kalender eingetragen', async () => {
+          const termin = await findeTermin(eventId);
+          if (termin) await terminEntfernen(termin);
+          await getTaskRepository().update(task.id, vorher);
+          neuPlanen();
+          invalidate();
+          void qc.invalidateQueries({ queryKey: queryKeys.tasks });
+        });
+      }
       return eventId;
     },
     onSuccess: () => {
       invalidate();
+      void qc.invalidateQueries({ queryKey: queryKeys.tasks });
       void qc.invalidateQueries({ queryKey: eventPeopleKey });
     },
   });

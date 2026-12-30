@@ -2,10 +2,11 @@
 // zurücknehmen; gerechnet wird in lib/haushalt.ts.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { abDiesemMal, type BuchungFelder, endetVor, nurDiesesMal, type Vorkommen } from '@/lib/haushalt';
+import { abDiesemMal, alleMale, belegeVon, type BuchungFelder, endetVor, nurDiesesMal, type Vorkommen } from '@/lib/haushalt';
+import { deleteStoredPhoto } from '@/lib/photos';
 import { rememberUndo } from '@/lib/undo';
 
-import { getBuchungRepository } from './index';
+import { getBuchungRepository, getPhotoRepository } from './index';
 import { type Buchung, newId, type NeueBuchung } from './types';
 
 /** Papierkorb und Bestand hängen am selben Schlüssel: was einen ändert, ändert beide. */
@@ -61,6 +62,25 @@ export async function serieAendern(b: Buchung, v: Pick<Vorkommen, 'tag' | 'soll'
   };
 }
 
+/** Nur dieses Mal, aber mehr als der Betrag: es löst sich als einzelner Eintrag aus der Serie. */
+export async function malLoesen(b: Buchung, tag: string, felder: BuchungFelder): Promise<() => Promise<void>> {
+  const einzeln = await buchungAnlegen({ ...felder, rrule: null, bis: null });
+  const zurueck = await buchungAendern(b, nurDiesesMal(b, tag, null));
+  return async () => {
+    await zurueck();
+    await getBuchungRepository().remove(einzeln.id);
+  };
+}
+
+/** Endgültig, samt der Fotos von Belegen. */
+export async function buchungEntfernen(id: string): Promise<void> {
+  await getBuchungRepository().remove(id);
+  for (const f of await getPhotoRepository().getForEvent(belegeVon(id))) {
+    await getPhotoRepository().remove(f.id);
+    deleteStoredPhoto(f.uri);
+  }
+}
+
 /** Ab einem Mal beenden; war davor nichts, kommt der Eintrag in den Papierkorb. */
 export const serieBeenden = (b: Buchung, tag: string): Promise<() => Promise<void>> =>
   buchungAendern(b, endetVor(b, tag) ?? { deletedAt: new Date().toISOString() });
@@ -93,16 +113,19 @@ export function useHaushaltTun() {
       });
       return b;
     },
-    aendern: (b: Buchung, felder: Partial<BuchungFelder>) => los('Eintrag geändert', () => buchungAendern(b, felder)),
+    aendern: (b: Buchung, felder: BuchungFelder) => los(b.rrule ? 'Ganze Serie geändert' : 'Eintrag geändert', () => buchungAendern(b, b.rrule ? alleMale(b, felder) : felder)),
     /** null = dieses Mal entfällt. */
     diesesMal: (b: Buchung, tag: string, betrag: number | null) => los(betrag === null ? 'Dieses Mal gestrichen' : 'Dieses Mal geändert', () => buchungAendern(b, nurDiesesMal(b, tag, betrag))),
+    /** Dieses Mal ganz anders (anderer Tag, anderer Titel …). */
+    malAnders: (b: Buchung, tag: string, felder: BuchungFelder) => los('Dieses Mal geändert', () => malLoesen(b, tag, felder)),
     abJetzt: (b: Buchung, v: Pick<Vorkommen, 'tag' | 'soll'>, felder: BuchungFelder) => los('Ab jetzt geändert', () => serieAendern(b, v, felder)),
     beenden: (b: Buchung, tag: string) => los('Serie beendet', () => serieBeenden(b, tag)),
     loeschen: (b: Buchung) => los(b.rrule ? 'Ganze Serie in den Papierkorb gelegt' : 'In den Papierkorb gelegt', () => buchungAendern(b, papierkorb())),
     zurueckholen: (b: Buchung) => los('', () => buchungAendern(b, { deletedAt: null })),
     endgueltig: (ids: string[]) =>
       los('', async () => {
-        for (const id of ids) await getBuchungRepository().remove(id);
+        for (const id of ids) await buchungEntfernen(id);
+        void qc.invalidateQueries({ queryKey: ['photos'] });
         return async () => {};
       }),
   };

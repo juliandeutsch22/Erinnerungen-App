@@ -15,6 +15,7 @@ import { StoredImage } from '@/components/StoredImage';
 import { Type } from '@/components/Type';
 import { useAllPhotos, useRemovePhoto } from '@/data/photoQueries';
 import type { EventPhoto } from '@/data/PhotoRepository';
+import { istBeleg } from '@/lib/haushalt';
 import { notizZuAnhang } from '@/lib/ordnerLogic';
 import { useColors } from '@/theme/ThemeProvider';
 import { MAX_CONTENT_WIDTH, useBreit, useInhaltsbreite } from '@/theme/layout';
@@ -34,7 +35,7 @@ export default function RueckblickScreen() {
   const [viewerAt, setViewerAt] = useState<number | null>(null);
 
   // Ein Beleg oder Zettel an einer Notiz ist kein Moment eines Termins.
-  const all = useMemo(() => (photos ?? []).filter((p) => !notizZuAnhang(p.eventId)), [photos]);
+  const all = useMemo(() => (photos ?? []).filter((p) => !notizZuAnhang(p.eventId) && !istBeleg(p.eventId)), [photos]);
 
   // Nach Monat gruppieren (neueste zuerst) — all[] ist bereits absteigend sortiert.
   const groups = useMemo(() => {

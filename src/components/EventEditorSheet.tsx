@@ -66,6 +66,9 @@ export function EventEditorSheet({
   event,
   defaultDate,
   defaultTitle,
+  defaultTime,
+  defaultPersonIds,
+  taskId,
   calendars,
   onClose,
   onSaved,
@@ -75,6 +78,11 @@ export function EventEditorSheet({
   defaultDate: string;
   /** Starttitel für einen NEUEN Termin — siehe TaskEditorSheet. */
   defaultTitle?: string;
+  /** Beginn eines neuen Termins, „HH:MM“. */
+  defaultTime?: string;
+  defaultPersonIds?: string[];
+  /** Diese Aufgabe hängt danach am neuen Termin. */
+  taskId?: string;
   calendars: DeviceCalendar[];
   onClose: () => void;
   /** Es wurde wirklich etwas angelegt/gesichert. */
@@ -104,18 +112,21 @@ export function EventEditorSheet({
   const [ort, setOrt] = useState(event?.location ?? '');
   const [notes, setNotes] = useState(event?.notes ?? '');
   const [calendarId, setCalendarId] = useState(event?.calendarId ?? writable[0]?.id ?? '');
-  const [spanne, setSpanne] = useState<Zeitspanne>({
-    startDay: event ? toDateStr(event.start) : defaultDate,
-    endDay: initialEndDay,
-    startTime: event && !event.allDay ? hm(event.start) : '09:00',
-    endTime: event && !event.allDay ? hm(event.end) : '10:00',
+  const [spanne, setSpanne] = useState<Zeitspanne>(() => {
+    const s = {
+      startDay: event ? toDateStr(event.start) : defaultDate,
+      endDay: initialEndDay,
+      startTime: event && !event.allDay ? hm(event.start) : '09:00',
+      endTime: event && !event.allDay ? hm(event.end) : '10:00',
+    };
+    return defaultTime && !event ? beginnSetzen(s, { startTime: defaultTime }, false) : s;
   });
   const { startDay, endDay, startTime, endTime } = spanne;
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Personen für einen NEUEN Termin: es gibt noch keine Event-ID, an der die
   // Verknüpfung hängen könnte — die Auswahl wartet hier, bis der Termin steht.
-  const [neuePersonen, setNeuePersonen] = useState<string[]>([]);
+  const [neuePersonen, setNeuePersonen] = useState<string[]>(defaultPersonIds ?? []);
   /** Angefangene Aufgabe zum Termin — „Sichern“ nimmt sie mit. */
   const [aufgabe, setAufgabe] = useState('');
   const createTask = useCreateTask();
@@ -200,7 +211,7 @@ export function EventEditorSheet({
       // nicht mehr, sobald sich dieses Sheet geschlossen hat, was direkt
       // darunter passiert. Die Auswahl war damit still verloren. Siehe
       // `useCreateEvent`.
-      createEvent.mutate({ calendarId, draft, personIds: neuePersonen, erinnerung: eigene });
+      createEvent.mutate({ calendarId, draft, personIds: neuePersonen, erinnerung: eigene, taskId });
     }
     if (isEdit && aufgabe.trim()) createTask.mutate({ listId: DEFAULT_LIST_ID, title: aufgabe.trim(), eventId: event.id, dueDate: startDay });
     onSaved?.();

@@ -11,6 +11,7 @@ import { Paperclip } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
+import { Kosten } from '@/components/haushalt/Kosten';
 import { GlassPanel } from '@/components/GlassPanel';
 import { LinkedChats } from '@/components/LinkedChats';
 import { LinkedNotes } from '@/components/LinkedNotes';
@@ -30,9 +31,13 @@ export function ProjektAnhang({ listId, listName }: { listId: string; listName: 
   // nicht stehen, sonst trennt sie zwei Dinge, von denen eines fehlt.
   const hasKey = useSettings((s) => s.geminiApiKey.length > 0);
 
+  const haushalt = useSettings((s) => s.haushalt);
+
   return (
     <>
       <GlassPanel>
+        <Kosten fuer={{ listId }} />
+        {haushalt && <Seam marginVertical={Spacing.md} />}
         <LinkedNotes listId={listId} onNavigate={() => undefined} />
         {hasKey && (
           <>

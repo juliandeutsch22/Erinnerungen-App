@@ -6,14 +6,16 @@
 // Zuerst die Ansichten über alle Listen (Geplant, Alle, Warten auf), dann die Listen.
 // Darunter Filter und Personen als `Marke`: Wege, keine Behälter.
 import { useRouter } from 'expo-router';
-import { CalendarClock, CalendarDays, Filter as FilterIcon, Layers, type LucideIcon, PauseCircle, Plus, SlidersHorizontal, Trash2, UserRound, Users } from 'lucide-react-native';
+import { CalendarClock, CalendarDays, Filter as FilterIcon, Layers, type LucideIcon, PauseCircle, Plus, SlidersHorizontal, UserRound, Users, Wallet } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
+import { MONTHS } from '@/components/calendar/monthMatrix';
 import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { Glass } from '@/components/Glass';
 import { GlassPanel } from '@/components/GlassPanel';
 import { NeuLink } from '@/components/NeuKnopf';
+import { PapierkorbZeile } from '@/components/PapierkorbZeile';
 import { PersonEditorSheet } from '@/components/PersonEditorSheet';
 import { ListEditorSheet } from '@/components/ListEditorSheet';
 import { listIcon } from '@/components/listMeta';
@@ -23,7 +25,6 @@ import { Reveal } from '@/components/Reveal';
 import { QuickAdd } from '@/components/QuickAdd';
 import { Screen } from '@/components/Screen';
 import { Seam } from '@/components/Seam';
-import { Wischzeile } from '@/components/Wischzeile';
 import { Type } from '@/components/Type';
 import { Klapp, Zeile } from '@/components/Zeile';
 import {
@@ -36,13 +37,15 @@ import {
   useTrashedLists,
   useTrashedTasks,
 } from '@/data/queries';
+import { useBuchungen } from '@/data/haushaltQueries';
 import type { List, Person, Task } from '@/data/types';
+import { alleVorkommen, bilanz, euro, monatVon } from '@/lib/haushalt';
 import { applyFilter } from '@/lib/taskFilters';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { usePeople, usePersonenLast } from '@/data/personQueries';
 import { ordnePersonen } from '@/lib/personen';
 import { isCurrent, isOpen, listProgress, projectDeadlineLabel, projectState, waitingTasks } from '@/lib/taskLogic';
-import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { hapticSelect } from '@/lib/haptics';
 import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
@@ -64,6 +67,7 @@ export default function ListenScreen() {
   // undefined = Sheet zu, null = neuer Person, Person = bearbeiten.
   const [editorPerson, setEditorPerson] = useState<Person | null | undefined>(undefined);
   const savedFilters = useSettings((s) => s.savedFilters);
+  const haushalt = useSettings((s) => s.haushalt);
   const today = useToday();
 
   const openByList = useMemo(() => {
@@ -143,6 +147,12 @@ export default function ListenScreen() {
           />
         </View>
       </Reveal>
+
+      {haushalt && (
+        <Reveal delay={75}>
+          <HaushaltKarte />
+        </Reveal>
+      )}
 
       {/* Listen-Grid */}
       <Reveal delay={90}>
@@ -289,6 +299,29 @@ export default function ListenScreen() {
   );
 }
 
+/** Das Haushaltsbuch über die ganze Breite: kein Zähler, sondern der Stand des Monats. */
+function HaushaltKarte() {
+  const colors = useColors();
+  const router = useRouter();
+  const today = useToday();
+  const { data } = useBuchungen();
+  const { aus, ein } = useMemo(() => {
+    const { von } = monatVon(today);
+    return bilanz(alleVorkommen(data ?? [], von, today));
+  }, [data, today]);
+  return (
+    <PressableScale accessibilityLabel="Haushaltsbuch öffnen" onPress={() => router.push('/haushalt')} pressedScale={0.99}>
+      <Glass variant="card" contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md }}>
+        <Wallet size={20} color={colors.teal} strokeWidth={2} />
+        <Type variant="label" style={{ flex: 1 }}>Haushaltsbuch</Type>
+        <Type variant="caption" tone="text2" tabular numberOfLines={1} style={{ flexShrink: 1 }}>
+          {aus > 0 || ein > 0 ? `${euro(aus, true)} im ${MONTHS[Number(today.slice(5, 7)) - 1]}` : 'Noch leer'}
+        </Type>
+      </Glass>
+    </PressableScale>
+  );
+}
+
 function SmartCard({ title, count, icon, onPress }: { title: string; count: number; icon: React.ReactNode; onPress: () => void }) {
   return (
     <PressableScale accessibilityLabel={`${title} öffnen`} onPress={onPress} style={{ flex: 1 }}>
@@ -371,7 +404,7 @@ function TrashSection() {
             </Type>
             {(trashedLists ?? []).map((l) => (
               <Zeile key={l.id}>
-                <TrashRow
+                <PapierkorbZeile
                   title={l.name}
                   sub={`Liste · Gelöscht: ${l.deletedAt ? formatDueDate(toDateStr(new Date(l.deletedAt)), today) : ''}`}
                   onRestore={() => restoreList.mutate(l)}
@@ -381,7 +414,7 @@ function TrashSection() {
             ))}
             {(trashedTasks ?? []).map((t) => (
               <Zeile key={t.id}>
-                <TrashRow
+                <PapierkorbZeile
                   title={t.title}
                   sub={`Gelöscht: ${t.deletedAt ? formatDueDate(toDateStr(new Date(t.deletedAt)), today) : ''}`}
                   onRestore={() => restoreTask.mutate(t.id)}
@@ -392,45 +425,5 @@ function TrashSection() {
           </View></Klapp>
       </GlassPanel>
     </Reveal>
-  );
-}
-
-function TrashRow({
-  title,
-  sub,
-  onRestore,
-  onDeleteForever,
-}: {
-  title: string;
-  sub: string;
-  onRestore: () => void;
-  onDeleteForever: () => void;
-}) {
-  return (
-    <Wischzeile
-      nachLinks={{
-        label: 'Endgültig',
-        Icon: Trash2,
-        gefahr: true,
-        entfernt: true,
-        onAktion: () => {
-          hapticSelect();
-          onDeleteForever();
-        },
-      }}
-    >
-      <PressableScale
-        accessibilityLabel={`„${title}" wiederherstellen`}
-        onPress={() => {
-          hapticSuccess();
-          onRestore();
-        }}
-        pressedScale={0.99}
-        style={{ paddingVertical: Spacing.sm, gap: 2, backgroundColor: 'transparent' }}
-      >
-        <Type variant="body" tone="text2" numberOfLines={1}>{title}</Type>
-        <Type variant="caption" tone="text3" tabular>{sub}</Type>
-      </PressableScale>
-    </Wischzeile>
   );
 }

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { todayStr } from '@/lib/dates';
+import { angebotNachAbhaken } from '@/lib/haushaltAufgabe';
 import { abhakstand, adoptOverdueToToday, istVonHandSortiert, mitNeuemDatum, resolveCompletion } from '@/lib/taskLogic';
 import { rememberUndo } from '@/lib/undo';
 import { getListRepository, getTaskRepository } from './index';
@@ -129,6 +130,7 @@ export function useCompleteTask() {
     mutationFn: async (task: Task) => {
       const patch = resolveCompletion(task, todayStr());
       await getTaskRepository().update(task.id, patch);
+      const weiter = await angebotNachAbhaken(task).catch(() => undefined);
       // Rückgängig stellt ALLES wieder her, was das Abhaken anfasst: bei einer
       // Wiederholung ist es ein Datums-Sprung samt frischen Schritten.
       rememberUndo('Abgehakt', async () => {
@@ -137,7 +139,7 @@ export function useCompleteTask() {
         // Oberfläche zeigt weiter den alten Stand — invalidate() stößt auch
         // die Neuplanung der Erinnerungen an (onTasksChanged).
         invalidate();
-      });
+      }, weiter);
     },
     onSuccess: invalidate,
   });

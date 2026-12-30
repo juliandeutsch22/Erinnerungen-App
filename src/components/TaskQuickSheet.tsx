@@ -2,7 +2,7 @@
 // Aktionen, die sonst nur tief im Editor liegen (Flagge, Löschen) plus Erledigen,
 // als gruppierte Liste (gleiche Sprache wie die Editoren). Selbstständig: nutzt
 // die Mutationen intern, braucht nur die Aufgabe.
-import { CalendarClock, Check, Flag, PauseCircle, RotateCcw, Trash2, type LucideIcon } from 'lucide-react-native';
+import { CalendarClock, CalendarPlus, Check, Flag, PauseCircle, RotateCcw, Trash2, Wallet, type LucideIcon } from 'lucide-react-native';
 import React, { useState } from 'react';
 
 import { BottomSheet } from '@/components/BottomSheet';
@@ -11,7 +11,11 @@ import { Group, RowDivider } from '@/components/SheetParts';
 import { Type } from '@/components/Type';
 import { useCompleteTask, useDeleteTask, useReopenTask, useUpdateTask } from '@/data/queries';
 import type { Task } from '@/data/types';
+import { deviceCalendarAvailable } from '@/lib/deviceCalendar';
+import { alsTermin } from '@/lib/fenster';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { buchungZurAufgabe } from '@/lib/haushaltAufgabe';
+import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
 
@@ -66,6 +70,7 @@ export function TaskQuickSheet({
   const complete = useCompleteTask();
   const reopen = useReopenTask();
   const del = useDeleteTask();
+  const haushalt = useSettings((s) => s.haushalt);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const done = task.completedAt !== null;
 
@@ -89,6 +94,39 @@ export function TaskQuickSheet({
                 // Tor (`lib/sheetPresence.ts`) und nicht mehr hier: sie galt
                 // sonst an genau DIESER Stelle und an keiner künftigen.
                 onReschedule();
+              }}
+            />
+            <RowDivider />
+          </>
+        )}
+        {/* Eine Serie hat viele Tage, der Termin nur einen. */}
+        {!done && !task.eventId && !task.rrule && deviceCalendarAvailable && (
+          <>
+            <Row
+              colors={colors}
+              icon={CalendarPlus}
+              label="Als Termin eintragen"
+              tone="teal"
+              onPress={() => {
+                hapticSelect();
+                onClose();
+                alsTermin(task);
+              }}
+            />
+            <RowDivider />
+          </>
+        )}
+        {haushalt && (
+          <>
+            <Row
+              colors={colors}
+              icon={Wallet}
+              label="Ausgabe eintragen"
+              tone="teal"
+              onPress={() => {
+                hapticSelect();
+                onClose();
+                buchungZurAufgabe(task);
               }}
             />
             <RowDivider />

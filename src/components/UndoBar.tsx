@@ -67,6 +67,20 @@ export function UndoBar() {
             <Undo2 size={14} color={colors.dunkelAkzent} strokeWidth={2.2} />
             <Type variant="label" tone="dunkelAkzent">Rückgängig</Type>
           </PressableScale>}
+          {gezeigt.weiter && (
+            <PressableScale
+              accessibilityLabel={gezeigt.weiter.label}
+              onPress={() => {
+                if (!entry) return;
+                hapticSelect();
+                clear();
+                gezeigt.weiter?.run();
+              }}
+              style={{ minHeight: 36, justifyContent: 'center' }}
+            >
+              <Type variant="label" tone="dunkelAkzent">{gezeigt.weiter.label}</Type>
+            </PressableScale>
+          )}
         </Glass>
       </PopIn>
     </View>

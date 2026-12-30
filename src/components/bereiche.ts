@@ -11,7 +11,7 @@ export const BEREICHE = [
 
 export type Bereich = (typeof BEREICHE)[number]['name'];
 
-const UNTERSEITE: Record<string, Bereich> = { notiz: 'notizen', liste: 'listen', filter: 'listen', person: 'listen', personen: 'listen' };
+const UNTERSEITE: Record<string, Bereich> = { notiz: 'notizen', liste: 'listen', filter: 'listen', person: 'listen', personen: 'listen', haushalt: 'listen' };
 
 /** Zu welchem Bereich gehört ein Pfad? `null`, wenn er für sich steht. */
 export function bereichVon(pfad: string): Bereich | null {

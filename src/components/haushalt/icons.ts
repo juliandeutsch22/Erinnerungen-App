@@ -1,0 +1,48 @@
+// icons.ts — die Symbole der Kategorien. Gespeichert wird der Name links; er bleibt,
+// auch wenn sich das Bild einmal ändert.
+import {
+  Baby,
+  Banknote,
+  Car,
+  Coffee,
+  Ellipsis,
+  FileText,
+  Gift,
+  GraduationCap,
+  HeartPulse,
+  House,
+  type LucideIcon,
+  PawPrint,
+  PiggyBank,
+  Plane,
+  Shirt,
+  ShoppingCart,
+  Smartphone,
+  Ticket,
+  Utensils,
+  Wrench,
+} from 'lucide-react-native';
+
+export const KATEGORIE_ICONS: Record<string, LucideIcon> = {
+  einkauf: ShoppingCart,
+  haus: House,
+  auto: Car,
+  besteck: Utensils,
+  kaffee: Coffee,
+  karte: Ticket,
+  herz: HeartPulse,
+  hemd: Shirt,
+  vertrag: FileText,
+  telefon: Smartphone,
+  geschenk: Gift,
+  reise: Plane,
+  werkzeug: Wrench,
+  bildung: GraduationCap,
+  kind: Baby,
+  tier: PawPrint,
+  geld: Banknote,
+  sparen: PiggyBank,
+  punkte: Ellipsis,
+};
+
+export const kategorieIcon = (name: string): LucideIcon => KATEGORIE_ICONS[name] ?? Ellipsis;

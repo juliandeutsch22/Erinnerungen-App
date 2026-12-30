@@ -14,6 +14,7 @@ import { Chip } from '@/components/Chip';
 import { GlassButton } from '@/components/GlassButton';
 import { KeyboardDoneBar, keyboardDoneProps } from '@/components/KeyboardDone';
 import { LinkedChats } from '@/components/LinkedChats';
+import { Kosten } from '@/components/haushalt/Kosten';
 import { LinkedNotes } from '@/components/LinkedNotes';
 import { listIcon } from '@/components/listMeta';
 import { Seam } from '@/components/Seam';
@@ -38,6 +39,7 @@ import { anchorWeekdayRrule, formatDatum, formatDueDate, rruleLabel, toDateStr }
 import { tagCounts } from '@/lib/taskFilters';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { terminWeg } from '@/lib/terminWeg';
+import { buchungAusAufgabe } from '@/lib/haushaltAufgabe';
 import { useEntwurf } from '@/lib/verlassen';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
@@ -135,6 +137,7 @@ export function TaskEditorSheet({
 
   const canSave = title.trim().length > 0;
   const isEdit = task !== null;
+  const haushalt = useSettings((s) => s.haushalt);
   const hasAssistantKey = useSettings((s) => s.geminiApiKey.length > 0);
 
   const toggleSection = (s: Section) => {
@@ -744,6 +747,11 @@ export function TaskEditorSheet({
       {isEdit && task && (
         <View style={{ paddingTop: Spacing.lg }}>
           <LinkedNotes taskId={task.id} onNavigate={verlassen} />
+        </View>
+      )}
+      {isEdit && task && haushalt && (
+        <View style={{ paddingTop: Spacing.lg }}>
+          <Kosten fuer={{ taskId: task.id }} vorgabe={buchungAusAufgabe({ ...task, title: title.trim() || task.title, listId, personId }, today)} onNavigate={verlassen} />
         </View>
       )}
 

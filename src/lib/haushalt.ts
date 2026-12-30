@@ -193,6 +193,17 @@ export function endetVor(b: Buchung, tag: string): Partial<Buchung> | null {
   return { bis: addDays(tag, -1), ausnahmen: Object.fromEntries(Object.entries(b.ausnahmen).filter(([t]) => t < tag)) };
 }
 
+/** Alle Male, auch die vergangenen. Ändert sich der Takt, passen die Ausnahmen nicht mehr. */
+export function alleMale(b: Buchung, felder: BuchungFelder): Partial<Buchung> {
+  const datum = felder.datum === echterTag(b.datum) ? b.datum : felder.datum;
+  return { ...felder, datum, ...(felder.rrule === b.rrule && datum === b.datum ? {} : { ausnahmen: {} }) };
+}
+
+/** Belege hängen wie die Fotos eines Termins an einer Kennung. */
+const BELEG = 'buchung:';
+export const belegeVon = (buchungId: string): string => BELEG + buchungId;
+export const istBeleg = (eventId: string): boolean => eventId.startsWith(BELEG);
+
 // ——— Kategorie erraten ———
 
 /** „…“ steht für beliebige Buchstaben. Kein `\b`: davor und danach stünde ein
@@ -305,6 +316,14 @@ export function parseBuchung(text: string, today: string): GeleseneBuchung | nul
   // Nur eine Zahl ohne alles: das kann auch etwas anderes sein.
   if (!titel && !b.mitWaehrung) return null;
   return { betrag: b.cent, art, titel: titel || (art === 'ein' ? 'Einnahme' : 'Ausgabe'), datum, rrule: p.rrule };
+}
+
+/** Im Haushaltsbuch selbst braucht es kein €: „Billa 12“, „12 Billa“. */
+export function parseImHaushalt(text: string, today: string): GeleseneBuchung | null {
+  const gelesen = parseBuchung(text, today);
+  if (gelesen || /€|eur/i.test(text)) return gelesen;
+  const mitEuro = text.trim().replace(/^([+−-]?\d+(?:[.,]\d{1,2})?)(?=\s+\p{L})|(?<=\p{L}\s+)(\d+(?:[.,]\d{1,2})?)$/u, '$& €');
+  return mitEuro === text.trim() ? null : parseBuchung(mitEuro, today);
 }
 
 // ——— Ausgeben ———

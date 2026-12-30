@@ -19,12 +19,13 @@
 // das Feld, man sieht das Gesagte vor dem Abschicken), Vorschläge einzeln
 // abwählen und zurechtrücken — und die Weiche ÜBERSTIMMEN: über den sichtbaren
 // Weg-Chip oder, als Abkürzung, mit einem langen Druck auf den Knopf.
-import { Camera, CalendarDays, Check, Clock, Image as ImageIcon, Paperclip, Plus, Repeat, Sparkles, Undo2, X } from 'lucide-react-native';
+import { Camera, CalendarDays, Check, Clock, Image as ImageIcon, Paperclip, Plus, Repeat, Sparkles, Undo2, Wallet, X } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 
 import { ActionEditSheet, type EditTarget, editZiel } from '@/components/ActionEditSheet';
 import { Glass } from '@/components/Glass';
+import { KategorieZeichen } from '@/components/haushalt/BuchungZeile';
 import { MicButton } from '@/components/MicButton';
 import { OmniResult } from '@/components/OmniResult';
 import { PopIn } from '@/components/PopIn';
@@ -33,11 +34,13 @@ import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useAssistentWissen } from '@/data/assistentWissen';
 import { useCreateTask, useDeleteTask, useLists, useTasks } from '@/data/queries';
+import { useBuchungen, useHaushaltTun } from '@/data/haushaltQueries';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { type AssistantImage, askAssistant, extractActions, IMAGE_LIMIT } from '@/lib/assistant';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
 import { RUN_ZEILE, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
-import { formatDueDate } from '@/lib/dates';
+import { formatDueDate, rruleLabel } from '@/lib/dates';
+import { type GeleseneBuchung, kategorieVon, kategorieVorschlag, mitVorzeichen, parseBuchung, parseImHaushalt } from '@/lib/haushalt';
 import { useSheetOffen } from '@/lib/sheetPresence';
 import { NOTHING_REMOVED, type Removed, useZeileDraft } from '@/lib/zeileDraft';
 import { nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
@@ -53,15 +56,6 @@ import { MAX_CONTENT_WIDTH, useBreit, useFussraum, webNoOutline } from '@/theme/
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Shadow, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
-
-const RRULE_LABEL: Record<string, string> = {
-  daily: 'Täglich',
-  weekdays: 'Werktags',
-  weekly: 'Wöchentlich',
-  monthly: 'Monatlich',
-  yearly: 'Jährlich',
-};
-
 
 // Wie lange die Quittung steht.
 //
@@ -89,12 +83,15 @@ export function QuickAdd({
   ueberTabBar = true,
   /** Der Ordner, in dem man steht: Notizen des Assistenten kommen hinein. */
   folderId = null,
+  /** Steht man im Haushaltsbuch? Dann genügt „Billa 12“, und eine Aufgabe sieht man hier nicht. */
+  imHaushalt = false,
 }: {
   listId?: string;
   folderId?: string | null;
   basisDatum?: string;
   zeigtTag?: string;
   ueberTabBar?: boolean;
+  imHaushalt?: boolean;
 }) {
   const colors = useColors();
   const breit = useBreit();
@@ -181,6 +178,21 @@ export function QuickAdd({
   const dueDate = removed.date ? null : (parsed.dueDate ?? basis);
   const dueTime = removed.date || removed.time ? null : parsed.dueTime;
   const rrule = removed.date || removed.rrule ? null : parsed.rrule;
+  // Eine Ausgabe oder Einnahme? Der Chip mit dem Betrag zeigt es; nimmt man ihn ab,
+  // wird es eine gewöhnliche Aufgabe.
+  const haushaltAn = useSettings((s) => s.haushalt);
+  const kategorien = useSettings((s) => s.haushaltKategorien);
+  const { data: buchungen } = useBuchungen();
+  const haushalt = useHaushaltTun();
+  const buchung = useMemo((): GeleseneBuchung | null => {
+    if (!haushaltAn || removed.betrag) return null;
+    const b = (imHaushalt ? parseImHaushalt : parseBuchung)(text, today);
+    if (!b) return null;
+    // Wie bei Aufgaben: ohne eigenes Datum gilt der Tag, den der Bildschirm zeigt.
+    const datum = removed.date ? today : b.datum === today && basisDatum && !/heute/i.test(text) ? basisDatum : b.datum;
+    return { ...b, datum, rrule: removed.rrule ? null : b.rrule };
+  }, [haushaltAn, imHaushalt, text, today, removed, basisDatum]);
+  const kategorie = buchung && kategorieVon(kategorien, { kategorie: kategorieVorschlag(buchung.titel, buchung.art, buchungen ?? [], kategorien), art: buchung.art });
   const evening = parsed.evening && dueDate !== null && dueTime === null;
 
   /**
@@ -250,7 +262,7 @@ export function QuickAdd({
   /** Lokal anlegen — mit Quittung, wenn man das Ergebnis hier nicht sieht. */
   const anlegen = (title: string, tags: string[]) => {
     hapticSuccess();
-    const inDieserListe = !ueberTabBar;
+    const inDieserListe = !ueberTabBar && !imHaushalt;
     const zuSehen = inDieserListe || (zeigtTag !== undefined && dueDate === zeigtTag);
     void createTask
       .mutateAsync({ listId, title, dueDate, dueTime, rrule, evening, tags })
@@ -265,6 +277,20 @@ export function QuickAdd({
           zeigeQuittung('Zurückgenommen.');
         });
       })
+      .catch(() => {});
+  };
+
+  const eintragen = (b: GeleseneBuchung, kategorieId: string) => {
+    hapticSuccess();
+    void haushalt
+      .anlegen({ ...b, kategorie: kategorieId, listId: listId === DEFAULT_LIST_ID ? null : listId }, '')
+      .then((neu) =>
+        zeigeQuittung(`${b.art === 'ein' ? 'Einnahme' : 'Ausgabe'} eingetragen · ${mitVorzeichen(b.betrag, b.art)}`, async () => {
+          hapticSelect();
+          await haushalt.endgueltig([neu.id]);
+          zeigeQuittung('Zurückgenommen.');
+        }),
+      )
       .catch(() => {});
   };
 
@@ -297,7 +323,8 @@ export function QuickAdd({
       }
       // Überstimmt: doch eine Aufgabe. Die Runde bleibt stehen — man wollte
       // etwas nebenbei notieren, nicht das Gespräch abbrechen.
-      anlegen(parsed.title || eingabe, parsed.tags);
+      if (buchung && kategorie) eintragen(buchung, kategorie.id);
+      else anlegen(parsed.title || eingabe, parsed.tags);
       setText('');
       setRemoved(NOTHING_REMOVED);
       setUeberstimmt(false);
@@ -322,14 +349,16 @@ export function QuickAdd({
     const roh = routeInput(eingabe, today, apiKey.length > 0);
     // Überstimmen dreht die Entscheidung — aber nie ins Netz, wenn es gar
     // keinen Schlüssel gibt.
-    const nachAssistent = umkehren ? roh.ziel === 'lokal' : roh.ziel === 'assistent';
+    const lokal = buchung !== null || roh.ziel === 'lokal';
+    const nachAssistent = umkehren ? lokal : !lokal;
     const weiche = nachAssistent && apiKey.length > 0 ? { ...roh, ziel: 'assistent' as const } : roh;
 
     if (weiche.ziel === 'lokal' || !nachAssistent) {
       const aufgabe = roh.ziel === 'lokal' ? roh.aufgabe : parsed;
       // Die im Feld abgewählten Chips gewinnen über den Parser.
       const titel = aufgabe.title || eingabe;
-      anlegen(titel, aufgabe.tags);
+      if (buchung && kategorie) eintragen(buchung, kategorie.id);
+      else anlegen(titel, aufgabe.tags);
       setText('');
       setRemoved(NOTHING_REMOVED);
       setUeberstimmt(false);
@@ -405,7 +434,7 @@ export function QuickAdd({
   // Was der Knopf ZEIGT — inklusive eines etwaigen Überstimmens. Mit Bild ist
   // die Sache entschieden: es geht an den Assistenten, sonst nirgendwohin.
   // Und bei offener Runde ist der Standard die Rückfrage, nicht der Parser.
-  const gehtLokal = rueckfrageOffen ? false : weicheJetzt.ziel === 'lokal';
+  const gehtLokal = rueckfrageOffen ? false : buchung !== null || weicheJetzt.ziel === 'lokal';
   const zeigtLokal = bilder.length > 0 ? false : ueberstimmt ? !gehtLokal : gehtLokal;
   // Der Chip erscheint nur, wenn es überhaupt eine Wahl gibt: mit Text im Feld
   // und mit Schlüssel. Ohne Schlüssel führt nur ein Weg irgendwohin — und mit
@@ -441,10 +470,14 @@ export function QuickAdd({
   // keine Aufgabe entsteht. Tippt man den Weg-Chip auf „wird angelegt", sind
   // sie sofort wieder da.
   const chips: { key: keyof Removed; icon: typeof Clock; label: string }[] = [];
-  if (zeigtLokal) {
+  if (zeigtLokal && buchung) {
+    chips.push({ key: 'betrag', icon: Wallet, label: mitVorzeichen(buchung.betrag, buchung.art) });
+    if (buchung.datum !== today) chips.push({ key: 'date', icon: CalendarDays, label: formatDueDate(buchung.datum, today) });
+    if (buchung.rrule) chips.push({ key: 'rrule', icon: Repeat, label: rruleLabel(buchung.rrule) });
+  } else if (zeigtLokal) {
     if (dueDate) chips.push({ key: 'date', icon: CalendarDays, label: formatDueDate(dueDate, today) + (evening ? ', abends' : '') });
     if (dueTime) chips.push({ key: 'time', icon: Clock, label: dueTime });
-    if (rrule) chips.push({ key: 'rrule', icon: Repeat, label: RRULE_LABEL[rrule] ?? 'Wiederholung' });
+    if (rrule) chips.push({ key: 'rrule', icon: Repeat, label: rruleLabel(rrule) });
   }
 
   // Tastatur: gemessene Höhe statt KeyboardAvoidingView (bei position:absolute
@@ -659,7 +692,7 @@ export function QuickAdd({
           )}
 
           {(chips.length > 0 || zeigtWegChip || (zielListe !== null && text.trim().length > 0)) && (
-            <View style={{ flexDirection: 'row', gap: Spacing.xs, justifyContent: 'flex-start', paddingLeft: Spacing.sm }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, justifyContent: 'flex-start', paddingLeft: Spacing.sm }}>
               {/* Der Weg-Chip sagt SICHTBAR, wohin die Eingabe geht, und ist
                   antippbar. Eine versteckte Geste (langer Druck) wäre in einer
                   App, deren Prämisse „nichts zu lernen" ist, ein Widerspruch:
@@ -692,7 +725,7 @@ export function QuickAdd({
                       )}
                       <Type variant="caption" tone={zeigtLokal ? 'text3' : 'teal'}>
                         {zeigtLokal
-                          ? 'wird angelegt'
+                          ? buchung ? 'wird eingetragen' : 'wird angelegt'
                           : rueckfrageOffen
                             ? 'Rückfrage'
                             : 'geht an den Assistenten'}
@@ -716,10 +749,21 @@ export function QuickAdd({
                   </Glass>
                 </PopIn>
               )}
+              {zeigtLokal && kategorie && (
+                <PopIn>
+                  <Glass
+                    variant="pill"
+                    contentStyle={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: 6, paddingHorizontal: Spacing.sm + 2 }}
+                  >
+                    <KategorieZeichen icon={kategorie.icon} size={12} color={colors.teal} />
+                    <Type variant="caption" tone="teal" numberOfLines={1}>{kategorie.name}</Type>
+                  </Glass>
+                </PopIn>
+              )}
               {chips.map((c) => (
                 <PopIn key={c.key}>
                   <PressableScale
-                    accessibilityLabel={`${c.label} entfernen`}
+                    accessibilityLabel={c.key === 'betrag' ? `${c.label}: doch als Aufgabe anlegen` : `${c.label} entfernen`}
                     onPress={() => setRemoved((r) => ({ ...r, [c.key]: true }))}
                   >
                     <Glass
@@ -796,6 +840,8 @@ export function QuickAdd({
                     : // Die Runde laeuft — hier fragt man nach, statt neu zu beginnen.
                       rueckfrageOffen
                       ? 'Nachfragen …'
+                      : imHaushalt
+                      ? 'Zum Beispiel: 12,50 Billa'
                       : apiKey.length > 0
                       ? 'Was liegt an? Oder frag mich.'
                       : 'Was liegt an?'
@@ -846,7 +892,7 @@ export function QuickAdd({
                   // Das Symbol verrät VOR dem Tippen, was passieren wird:
                   // Plus = wird angelegt, Funke = der Assistent sieht es an.
                   accessibilityLabel={
-                    zeigtLokal ? 'Aufgabe anlegen' : rueckfrageOffen ? 'Nachfragen' : 'An den Assistenten geben'
+                    zeigtLokal ? (buchung ? 'Ins Haushaltsbuch eintragen' : 'Aufgabe anlegen') : rueckfrageOffen ? 'Nachfragen' : 'An den Assistenten geben'
                   }
                   onPress={() => submit(ueberstimmt)}
                   // Abkürzung für alle, die sie kennen — dieselbe Wirkung wie

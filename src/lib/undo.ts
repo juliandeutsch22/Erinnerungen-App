@@ -26,19 +26,21 @@ export type UndoEntry = {
   /** Was rückgängig gemacht würde — im Perfekt, so wie es passiert ist. */
   label: string;
   run: (() => Promise<void> | void) | null;
+  /** Was sich danach anbietet („Eintragen“). */
+  weiter?: { label: string; run: () => void };
   /** Zeitstempel; die Leiste blendet sich danach selbst aus. */
   at: number;
 };
 
 type UndoStore = {
   entry: UndoEntry | null;
-  remember: (label: string, run: () => Promise<void> | void) => void;
+  remember: (label: string, run: () => Promise<void> | void, weiter?: UndoEntry['weiter']) => void;
   clear: () => void;
 };
 
 export const useUndo = create<UndoStore>((set) => ({
   entry: null,
-  remember: (label, run) => set({ entry: { label, run, at: Date.now() } }),
+  remember: (label, run, weiter) => set({ entry: { label, run, weiter, at: Date.now() } }),
   clear: () => set({ entry: null }),
 }));
 
@@ -47,8 +49,8 @@ export const useUndo = create<UndoStore>((set) => ({
  * nicht als Hook: gerufen wird sie aus den Mutationen in data/queries.ts, also
  * außerhalb der React-Baumstruktur.
  */
-export function rememberUndo(label: string, run: () => Promise<void> | void): void {
-  useUndo.getState().remember(label, run);
+export function rememberUndo(label: string, run: () => Promise<void> | void, weiter?: UndoEntry['weiter']): void {
+  useUndo.getState().remember(label, run, weiter);
 }
 
 /** Eine ruhige Meldung am selben Ort, ohne Weg zurück — für das, was sonst

@@ -19,8 +19,8 @@ import { create } from 'zustand';
 import type { AssistantImage } from '@/lib/assistant';
 
 /** Vom Nutzer abgewählte Parser-Funde — sie gewinnen über den Parser. */
-export type Removed = { date: boolean; time: boolean; rrule: boolean };
-export const NOTHING_REMOVED: Removed = { date: false, time: false, rrule: false };
+export type Removed = { date: boolean; time: boolean; rrule: boolean; /** Doch eine Aufgabe, keine Ausgabe. */ betrag: boolean };
+export const NOTHING_REMOVED: Removed = { date: false, time: false, rrule: false, betrag: false };
 
 type ZeileDraft = {
   text: string;

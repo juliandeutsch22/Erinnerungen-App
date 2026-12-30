@@ -18,6 +18,7 @@ import { AppLockGate } from '@/components/AppLockGate';
 import { KontoTor } from '@/components/KontoTor';
 import { Seitenfahrt } from '@/components/Seitenfahrt';
 import { Seitenleiste } from '@/components/Seitenleiste';
+import { Fenster } from '@/components/Fenster';
 import { UndoBar } from '@/components/UndoBar';
 import { AufgabenBezug } from '@/data/aufgabenBezug';
 import { setOnTasksChanged } from '@/data/queries';
@@ -149,6 +150,7 @@ function RootStack() {
             </AufgabenBezug>
             {/* Über allen Bildschirmen, damit ein Schritt zurück auch dann noch
                 angeboten wird, wenn man nach dem Abhaken weitergegangen ist. */}
+            <Fenster />
             <UndoBar />
           </View>
         </View>

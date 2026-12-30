@@ -10,6 +10,7 @@
 // des Browsers und geht als Download hinaus (`shareBackup`).
 import { Platform } from 'react-native';
 
+import { shareBackup } from '@/data/backup';
 import { newId } from '@/data/types';
 import { dateiAusBase64, dateiBase64, dateienWaehlen } from '@/data/web/dateien';
 
@@ -66,19 +67,24 @@ export async function writePhotoFromBase64(ext: string, base64: string): Promise
 }
 
 /** Schreibt das Backup-JSON in eine Cache-Datei und öffnet das Teilen-Sheet. */
-export async function saveAndShareBackup(json: string, filename = 'erinnerungen-backup.json'): Promise<void> {
+export const saveAndShareBackup = (json: string, filename = 'erinnerungen-backup.json'): Promise<void> =>
+  dateiTeilen(json, filename, { mimeType: 'application/json', dialogTitle: 'Erinnerungen-Backup sichern', UTI: 'public.json' });
+
+/** Eine Tabelle für Excel oder Numbers: am iPhone über das Teilen-Blatt, im Browser als Download. */
+export async function tabelleSichern(csv: string, filename: string): Promise<void> {
+  if (web) return shareBackup(csv, filename, 'text/csv;charset=utf-8');
+  return dateiTeilen(csv, filename, { mimeType: 'text/csv', dialogTitle: 'Tabelle sichern', UTI: 'public.comma-separated-values-text' });
+}
+
+async function dateiTeilen(inhalt: string, filename: string, wie: { mimeType: string; dialogTitle: string; UTI: string }): Promise<void> {
   const { File, Paths } = fs();
   const file = new File(Paths.cache, filename);
   file.create({ overwrite: true });
-  file.write(json);
+  file.write(inhalt);
 
   const Sharing = require('expo-sharing') as typeof import('expo-sharing');
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, {
-      mimeType: 'application/json',
-      dialogTitle: 'Erinnerungen-Backup sichern',
-      UTI: 'public.json',
-    });
+    await Sharing.shareAsync(file.uri, wie);
   }
 }
 
