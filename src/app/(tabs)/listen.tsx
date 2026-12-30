@@ -24,7 +24,6 @@ import { ProgressLine } from '@/components/ProgressLine';
 import { Reveal } from '@/components/Reveal';
 import { QuickAdd } from '@/components/QuickAdd';
 import { Screen } from '@/components/Screen';
-import { Seam } from '@/components/Seam';
 import { Type } from '@/components/Type';
 import { Klapp, Zeile } from '@/components/Zeile';
 import {

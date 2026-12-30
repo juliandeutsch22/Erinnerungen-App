@@ -8,6 +8,8 @@ import { View } from 'react-native';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import type { Person } from '@/data/types';
+import { geburtstagText, naechsterGeburtstag } from '@/lib/geburtstage';
+import { useToday } from '@/lib/useToday';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
 
@@ -25,6 +27,9 @@ export function PersonZeile({
   onLongPress?: () => void;
 }) {
   const colors = useColors();
+  const today = useToday();
+  const naechster = person.geburtstag ? naechsterGeburtstag(person.geburtstag, today) : null;
+  const bald = naechster && naechster.in <= 14 ? naechster : null;
   return (
     <PressableScale
       accessibilityLabel={`Alles zu ${person.name} ansehen`}
@@ -36,6 +41,7 @@ export function PersonZeile({
       <UserRound size={18} color={colors.text3} strokeWidth={2} />
       <View style={{ flex: 1 }}>
         <Type variant="body" numberOfLines={1}>{person.name}</Type>
+        {bald && <Type variant="caption" tone="teal" tabular>{bald.in === 0 ? 'Hat heute Geburtstag' : bald.in === 1 ? 'Hat morgen Geburtstag' : `Geburtstag am ${geburtstagText(person.geburtstag!).split('.').slice(0, 2).join('.')}.`}</Type>}
         {person.note && <Type variant="caption" tone="text3" numberOfLines={1}>{person.note}</Type>}
       </View>
       {/* Zwei Zahlen, zwei Bedeutungen: was bei ihr liegt und was bei mir.

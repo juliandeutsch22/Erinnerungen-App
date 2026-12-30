@@ -11,6 +11,7 @@ import { DisclosureChevron } from '@/components/DisclosureChevron';
 import { EventEditorSheet } from '@/components/EventEditorSheet';
 import { NeuKnopf } from '@/components/NeuKnopf';
 import { useZeileDraft } from '@/lib/zeileDraft';
+import { GeburtstagZeile } from '@/components/GeburtstagZeile';
 import { EventRow } from '@/components/EventRow';
 import { GlassPanel } from '@/components/GlassPanel';
 import { Nachschub } from '@/components/Nachschub';
@@ -51,6 +52,8 @@ import { anTerminen, groupToday, groupUpcomingDays, isOpen } from '@/lib/taskLog
 import { dictationAvailable } from '@/lib/dictation';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useNachschub } from '@/lib/nachschub';
+import { type Geburtstag, geburtstageAm } from '@/lib/geburtstage';
+import { usePeople } from '@/data/personQueries';
 import { useFeiertag } from '@/lib/useFeiertag';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
@@ -131,6 +134,17 @@ export default function HeuteScreen() {
   const calendarById = useMemo(() => new Map((calendars ?? []).map((c) => [c.id, c])), [calendars]);
   const eventsByDay = useMemo(() => bucketEventsByDay(events ?? [], today, horizon), [events, today, horizon]);
   const todayEvents = eventsByDay.get(today) ?? [];
+  const { data: people } = usePeople();
+  const geburtstage = useMemo(() => {
+    const m = new Map<string, Geburtstag[]>();
+    for (let i = 0; i <= 6; i += 1) {
+      const tag = addDays(today, i);
+      const g = geburtstageAm(people ?? [], tag, (eventsByDay.get(tag) ?? []).map((e) => e.title));
+      if (g.length > 0) m.set(tag, g);
+    }
+    return m;
+  }, [people, today, eventsByDay]);
+  const heuteGeburtstag = geburtstage.get(today) ?? [];
 
   // An heutige Termine gehängte Aufgaben: sie erscheinen eingerückt UNTER ihrem
   // Termin (der Termin wird zum kleinen Projekt) — und darum aus allen anderen
@@ -169,12 +183,16 @@ export default function HeuteScreen() {
     for (const d of eventsByDay.keys()) {
       if (d > today) dates.add(d);
     }
+    for (const d of geburtstage.keys()) {
+      if (d > today) dates.add(d);
+    }
     return [...dates].sort().map((date) => ({
       date,
       tasks: taskGroups.get(date) ?? [],
       events: eventsByDay.get(date) ?? [],
+      geburtstage: geburtstage.get(date) ?? [],
     }));
-  }, [freeTasks, today, eventsByDay]);
+  }, [freeTasks, today, eventsByDay, geburtstage]);
 
   // Abendbetrachtung: ab 18 Uhr — oder früher, wenn heute schon etwas steht.
   // Die Karte liegt am Seitenende — beim Fokussieren muss sie über die
@@ -274,7 +292,7 @@ export default function HeuteScreen() {
   const ueberfaellige = useNachschub(groups.overdue.length);
   const ohneZeit = useNachschub(groups.untimed.length);
   const hasOverdue = groups.overdue.length > 0;
-  const hasPlan = timeline.length > 0 || allDayEvents.length > 0;
+  const hasPlan = timeline.length > 0 || allDayEvents.length > 0 || heuteGeburtstag.length > 0;
   const hasUntimed = groups.untimed.length > 0;
   const hasEvening = groups.evening.length > 0;
   const hasDone = doneToday.length > 0;
@@ -314,6 +332,7 @@ export default function HeuteScreen() {
       <View key="plan">
         <Type variant="eyebrow" tone="text3">Tagesplan</Type>
         <View style={{ marginTop: Spacing.xs }}>
+          {heuteGeburtstag.map((g) => <GeburtstagZeile key={g.person.id} g={g} />)}
           {/* Ganztägige Termine zuerst — ohne Zeit-Slot, über der Timeline. */}
           {allDayEvents.map((ev) => (
             <React.Fragment key={ev.key}>
@@ -582,11 +601,12 @@ export default function HeuteScreen() {
                   >
                     <Type variant="label" numberOfLines={1} style={{ flexShrink: 1 }}>{mitFeiertag(formatDayHeading(day.date, today), day.date)}</Type>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
-                      <Type variant="caption" tone="text3" tabular>{day.tasks.length + day.events.length}</Type>
+                      <Type variant="caption" tone="text3" tabular>{day.tasks.length + day.events.length + day.geburtstage.length}</Type>
                       <DisclosureChevron open={expanded} color={colors.text3} />
                     </View>
                   </PressableScale>
                   <Klapp offen={expanded}><View>
+                      {day.geburtstage.map((g) => <GeburtstagZeile key={g.person.id} g={g} />)}
                       {day.events.map((ev) => (
                         <EventRow
                           key={ev.key}

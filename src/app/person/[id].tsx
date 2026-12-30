@@ -8,13 +8,14 @@
 // Reihenfolge nach Dringlichkeit der Frage: Worauf warte ich bei ihr/ihm?
 // Was habe ich mit ihr/ihm vor? Was weiß ich? Worüber habe ich nachgedacht?
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CalendarDays, ChevronLeft, ChevronRight, Mail, Pencil, Phone, Plus, UserRound } from 'lucide-react-native';
+import { Cake, CalendarDays, ChevronLeft, ChevronRight, Mail, Pencil, Phone, Plus, UserRound } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassButton } from '@/components/GlassButton';
 import { GlassPanel } from '@/components/GlassPanel';
+import { Kosten } from '@/components/haushalt/Kosten';
 import { LinkedChats } from '@/components/LinkedChats';
 import { LinkedNotes } from '@/components/LinkedNotes';
 import { Nachschub } from '@/components/Nachschub';
@@ -39,6 +40,7 @@ import { useCompleteTask, useLists, useReopenTask, useTasks } from '@/data/queri
 import type { Task } from '@/data/types';
 import { addDays, formatDueDate, toDateStr } from '@/lib/dates';
 import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
+import { geburtstagText, naechsterGeburtstag } from '@/lib/geburtstage';
 import { hapticSelect } from '@/lib/haptics';
 import { isExpired, isOpen, isWaiting } from '@/lib/taskLogic';
 import { useSettings } from '@/theme/settings.store';
@@ -72,6 +74,7 @@ export default function PersonScreen() {
   const { data: tasks } = useTasks();
   const { data: lists } = useLists();
   const hasKey = useSettings((s) => s.geminiApiKey.length > 0);
+  const haushalt = useSettings((s) => s.haushalt);
   const complete = useCompleteTask();
   const reopen = useReopenTask();
 
@@ -190,7 +193,7 @@ export default function PersonScreen() {
             des Imports. „Angebot vom Dachdecker" wartet, man tippt den
             Person an, tippt die Nummer an, und telefoniert. Ohne das wäre
             eine gespeicherte Nummer nur Text zum Abschreiben. */}
-        {(person.phone || person.email) && (
+        {(person.phone || person.email || person.geburtstag) && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm }}>
             {person.phone && (
               <PressableScale
@@ -218,6 +221,25 @@ export default function PersonScreen() {
                 <Type variant="label" tone="teal" numberOfLines={1} style={{ maxWidth: 200 }}>{person.email}</Type>
               </PressableScale>
             )}
+            {person.geburtstag && (() => {
+              const g = naechsterGeburtstag(person.geburtstag, today);
+              return (
+                <PressableScale
+                  accessibilityLabel={`Geburtstag ${geburtstagText(person.geburtstag)}, im Kalender zeigen`}
+                  onPress={() => {
+                    hapticSelect();
+                    router.push({ pathname: '/kalender', params: { tag: g.tag, n: String(Date.now()) } });
+                  }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: Spacing.md, minHeight: 40, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
+                >
+                  <Cake size={14} color={colors.teal} strokeWidth={2} />
+                  <Type variant="label" tone="teal" tabular>
+                    {geburtstagText(person.geburtstag)}
+                    {g.in === 0 ? (g.alter ? ` · wird heute ${g.alter}` : ' · heute') : g.alter ? ` · wird ${g.alter}` : ''}
+                  </Type>
+                </PressableScale>
+              );
+            })()}
           </View>
         )}
       </Reveal>
@@ -312,6 +334,8 @@ export default function PersonScreen() {
           hier festzuhalten. */}
       <Reveal delay={210}>
         <GlassPanel>
+          <Kosten fuer={{ personId: person.id }} />
+          {haushalt && <Seam marginVertical={Spacing.md} />}
           <LinkedNotes personId={person.id} onNavigate={() => {}} />
           {hasKey && <Seam marginVertical={Spacing.md} />}
           <LinkedChats personId={person.id} title={person.name} onNavigate={() => {}} />

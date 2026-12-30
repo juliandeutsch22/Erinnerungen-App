@@ -21,7 +21,10 @@ import { Type } from '@/components/Type';
 import { useCreatePerson, useDeletePerson, useUpdatePerson } from '@/data/personQueries';
 import type { Person } from '@/data/types';
 import { contactsAvailable, kontaktWaehlen } from '@/lib/contacts';
+import { geburtstagText, leseGeburtstag } from '@/lib/geburtstage';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
+import { useToday } from '@/lib/useToday';
+import { useEntwurf } from '@/lib/verlassen';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
@@ -46,12 +49,16 @@ export function PersonEditorSheet({
   const [note, setNote] = useState(person?.note ?? '');
   const [phone, setPhone] = useState(person?.phone ?? '');
   const [email, setEmail] = useState(person?.email ?? '');
+  const [geboren, setGeboren] = useState(person?.geburtstag ? geburtstagText(person.geburtstag) : '');
   const [contactId, setContactId] = useState<string | null>(person?.contactId ?? null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [holt, setHolt] = useState(false);
 
   const isEdit = person !== null;
-  const canSave = name.trim().length > 0;
+  const today = useToday();
+  const geburtstag = geboren.trim() ? leseGeburtstag(geboren, today) : null;
+  const unlesbar = geboren.trim().length > 0 && geburtstag === null;
+  const canSave = name.trim().length > 0 && !unlesbar;
 
   const ausKontakten = async () => {
     hapticSelect();
@@ -66,18 +73,26 @@ export function PersonEditorSheet({
     setName(treffer.name);
     if (treffer.phone && !phone.trim()) setPhone(treffer.phone);
     if (treffer.email && !email.trim()) setEmail(treffer.email);
+    if (treffer.geburtstag && !geboren.trim()) setGeboren(geburtstagText(treffer.geburtstag));
     setContactId(treffer.contactId);
   };
 
+  const werte = {
+    name: name.trim(),
+    note: note.trim() ? note.trim() : null,
+    phone: phone.trim() ? phone.trim() : null,
+    email: email.trim() ? email.trim() : null,
+    contactId,
+    geburtstag,
+  };
+  const entwurf = useEntwurf(werte);
+
   const save = () => {
     if (!canSave) return;
-    const werte = {
-      name: name.trim(),
-      note: note.trim() ? note.trim() : null,
-      phone: phone.trim() ? phone.trim() : null,
-      email: email.trim() ? email.trim() : null,
-      contactId,
-    };
+    sichern();
+    onClose();
+  };
+  const sichern = () => {
     if (isEdit) {
       updatePerson.mutate({ id: person.id, patch: werte });
       onSaved?.({ ...person, ...werte });
@@ -85,6 +100,10 @@ export function PersonEditorSheet({
       hapticSuccess();
       createPerson.mutate(werte, { onSuccess: (p) => onSaved?.(p) });
     }
+  };
+  // Daneben getippt, mitten im Schreiben: nichts fragen, aber den Weg zurück zeigen.
+  const schliessen = () => {
+    if (canSave) entwurf.verworfen(isEdit ? 'Änderungen verworfen' : 'Neue Person verworfen', sichern);
     onClose();
   };
 
@@ -128,7 +147,7 @@ export function PersonEditorSheet({
   );
 
   return (
-    <BottomSheet visible title={isEdit ? 'Person' : 'Neue Person'} onClose={onClose} footer={footer}>
+    <BottomSheet visible title={isEdit ? 'Person' : 'Neue Person'} onClose={schliessen} footer={footer}>
       <View style={{ gap: Spacing.sm }}>
         <TextInput
           accessibilityLabel="Name der Person"
@@ -178,6 +197,18 @@ export function PersonEditorSheet({
           autoCapitalize="none"
           style={[feldStil, webNoOutline]}
         />
+        <View style={{ gap: Spacing.xs }}>
+          <TextInput
+            accessibilityLabel="Geburtstag"
+            value={geboren}
+            onChangeText={setGeboren}
+            placeholder="Geburtstag (12.5.1990 oder 12. Mai)"
+            placeholderTextColor={colors.text3}
+            keyboardType="numbers-and-punctuation"
+            style={[feldStil, webNoOutline]}
+          />
+          {unlesbar && <Type variant="caption" tone="text3">Schreib ihn als 12.5.1990 oder ohne Jahr als 12.5.</Type>}
+        </View>
         <TextInput
           accessibilityLabel="Notiz zur Person"
           value={note}

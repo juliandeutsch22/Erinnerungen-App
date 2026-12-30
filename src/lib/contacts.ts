@@ -23,6 +23,8 @@
 // und (nach Bestätigung) anlegen, aber nie ins Adressbuch sehen.
 import { Platform } from 'react-native';
 
+import { istGeburtstag } from '@/lib/geburtstage';
+
 export const contactsAvailable = Platform.OS === 'ios' || Platform.OS === 'android';
 
 /** Was Stoa aus einem Kontakt übernimmt — mehr braucht es nicht. */
@@ -32,6 +34,8 @@ export type KontaktTreffer = {
   name: string;
   phone: string | null;
   email: string | null;
+  /** Wie `Person.geburtstag`: das Jahr fehlt oft. */
+  geburtstag: string | null;
 };
 
 type ContactsModul = typeof import('expo-contacts');
@@ -51,6 +55,14 @@ export function kontaktName(
   // Firmen ohne Personennamen (der Dachdecker-Betrieb) sind auch Personen im
   // Sinne dieser App — jemand, bei dem etwas liegt.
   return (d.company ?? '').trim();
+}
+
+/** Apples Datum in unserer Form. Ein unbekanntes Jahr steht dort als 1604 oder fehlt. */
+export function kontaktGeburtstag(d: { year?: number; month: number; day: number } | null): string | null {
+  if (!d) return null;
+  const jahr = d.year && d.year > 1800 ? String(d.year) : '-';
+  const g = `${jahr}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+  return istGeburtstag(g) ? g : null;
 }
 
 /**
@@ -75,7 +87,7 @@ export async function kontaktWaehlen(): Promise<KontaktTreffer | null> {
     // Nummern und Adressen einzeln nachladen: `getDetails` liefert sie zwar
     // auch, aber diese beiden Wege sind die dokumentierten und geben genau
     // die Form zurück, die hier gebraucht wird.
-    const [phones, emails] = await Promise.all([gewaehlt.getPhones(), gewaehlt.getEmails()]);
+    const [phones, emails, geboren] = await Promise.all([gewaehlt.getPhones(), gewaehlt.getEmails(), gewaehlt.getBirthday().catch(() => null)]);
     return {
       contactId: gewaehlt.id,
       name,
@@ -84,6 +96,7 @@ export async function kontaktWaehlen(): Promise<KontaktTreffer | null> {
       // für einen Fall, den man im Editor in zwei Sekunden von Hand ändert.
       phone: phones[0]?.number?.trim() || null,
       email: emails[0]?.address?.trim() || null,
+      geburtstag: kontaktGeburtstag(geboren),
     };
   } catch {
     return null;

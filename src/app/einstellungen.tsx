@@ -92,6 +92,7 @@ export default function EinstellungenScreen() {
   const motionPref = useSettings((s) => s.motionPref);
   const defaultDueTime = useSettings((s) => s.defaultDueTime);
   const feiertage = useSettings((s) => s.feiertage);
+  const haushalt = useSettings((s) => s.haushalt);
   const summaryEnabled = useSettings((s) => s.summaryEnabled);
   const summaryTime = useSettings((s) => s.summaryTime);
   const setThemePref = useSettings((s) => s.setThemePref);
@@ -377,6 +378,16 @@ export default function EinstellungenScreen() {
           </View>
           <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
             Die gesetzlichen Feiertage im Kalender, auf „Heute“ und in der Suche.
+          </Type>
+
+          <Seam />
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md }}>
+            <View style={{ flex: 1 }}><Type variant="heading" style={sectionStyle}>Haushaltsbuch</Type></View>
+            <Schalter an={haushalt} accessibilityLabel="Haushaltsbuch verwenden" onWechsel={() => useSettings.setState({ haushalt: !haushalt })} />
+          </View>
+          <Type variant="caption" tone="text3" style={{ marginTop: 2 }}>
+            Ausgaben und Einnahmen eintragen, auch gleich in der Eingabezeile: „12,50 € Billa“. Du findest es unter „Listen“. Schaltest du es ab, verschwindet es überall, deine Einträge bleiben.
           </Type>
 
           <Seam />

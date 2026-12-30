@@ -7,6 +7,7 @@ import { CalendarDays, FileText, Folder, FolderSearch, Hash, History, MoonStar, 
 import React, { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { BuchungZeile } from '@/components/haushalt/BuchungZeile';
 import { Chip } from '@/components/Chip';
 import { Glass } from '@/components/Glass';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -25,6 +26,7 @@ import { TaskRow } from '@/components/TaskRow';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useAllChatMessages, useChats } from '@/data/chatQueries';
+import { useBuchungen } from '@/data/haushaltQueries';
 import { usePeople } from '@/data/personQueries';
 import { useDocuments } from '@/data/documentQueries';
 import { useFolders } from '@/data/folderQueries';
@@ -39,6 +41,8 @@ import { type DeviceEvent, hasCalendarPermission, kalenderOhneFrage } from '@/li
 import { terminWeg } from '@/lib/terminWeg';
 import { openDocument } from '@/lib/documents';
 import { feiertageSuchen } from '@/lib/feiertage';
+import { geburtstagText } from '@/lib/geburtstage';
+import { alleVorkommen, betragFeld, bilanz, einMal, euro, kategorieVon } from '@/lib/haushalt';
 import { hapticSelect } from '@/lib/haptics';
 import { aufteilen, useNachschub } from '@/lib/nachschub';
 import { noteMatchLine, noteTitle, notizPasst } from '@/lib/noteLogic';
@@ -53,7 +57,7 @@ import { Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 
 /** Bereichs-Filter: „Alle" oder genau ein Bereich. */
-type Scope = 'alle' | 'aufgaben' | 'termine' | 'listen' | 'personen' | 'ordner' | 'notizen' | 'dokumente' | 'chats' | 'abend';
+type Scope = 'alle' | 'aufgaben' | 'termine' | 'listen' | 'personen' | 'ordner' | 'notizen' | 'dokumente' | 'haushalt' | 'chats' | 'abend';
 const SCOPES: { value: Scope; label: string }[] = [
   { value: 'alle', label: 'Alle' },
   { value: 'aufgaben', label: 'Aufgaben' },
@@ -63,6 +67,7 @@ const SCOPES: { value: Scope; label: string }[] = [
   { value: 'ordner', label: 'Ordner und Tags' },
   { value: 'notizen', label: 'Notizen' },
   { value: 'dokumente', label: 'Dokumente' },
+  { value: 'haushalt', label: 'Haushaltsbuch' },
   { value: 'chats', label: 'Chats' },
   { value: 'abend', label: 'Abendbetrachtung' },
 ];
@@ -161,7 +166,7 @@ export default function SucheScreen() {
               <EmptyState
                 icon={<Search size={20} color={colors.teal} strokeWidth={2} />}
                 title="Alles auffindbar"
-                body="Ein Begriff genügt — durchsucht werden Aufgaben, Termine, Listen, Personen, Ordner, Tags, Notizen, Dokumente, Chats und die Abendbetrachtung."
+                body="Ein Begriff genügt — durchsucht werden Aufgaben, Termine, Listen, Personen, Ordner, Tags, Notizen, Dokumente, das Haushaltsbuch, Chats und die Abendbetrachtung."
               />
             )}
           </GlassPanel>
@@ -215,7 +220,7 @@ const Treffer = memo(function Treffer({ text, scope, setScope }: { text: string;
   // „Herr Brandt“ heißt und das Gewerbe nur in der Notiz steht.
   const personHitsAlle = useMemo(() => {
     if (!q) return [];
-    return (people ?? []).filter((p) => p.name.toLowerCase().includes(q) || (p.note ?? '').toLowerCase().includes(q));
+    return (people ?? []).filter((p) => p.name.toLowerCase().includes(q) || (p.note ?? '').toLowerCase().includes(q) || (!!p.geburtstag && (/^(geburtstag|birthday)/.test(q) || geburtstagText(p.geburtstag).startsWith(q))));
   }, [people, q]);
 
   // Termine: ein Jahr zurück, ein Jahr voraus; eine Serie zählt einmal.
@@ -262,6 +267,21 @@ const Treffer = memo(function Treffer({ text, scope, setScope }: { text: string;
     return (journalEntries ?? []).filter((e) => e.text.toLowerCase().includes(q));
   }, [journalEntries, q]);
 
+  // Haushaltsbuch: Titel, Notiz, Kategorie und Betrag („12,50“). Eine Serie zählt einmal.
+  const haushalt = useSettings((s) => s.haushalt);
+  const kategorien = useSettings((s) => s.haushaltKategorien);
+  const { data: buchungen } = useBuchungen();
+  const { buchungHitsAlle, buchungSumme } = useMemo(() => {
+    if (!q || !haushalt) return { buchungHitsAlle: [], buchungSumme: 0 };
+    const treffer = (buchungen ?? []).filter(
+      (b) => [b.titel, b.notiz ?? '', kategorieVon(kategorien, b).name].some((x) => x.toLowerCase().includes(q)) || (/^\d+([.,]\d+)?$/.test(q) && betragFeld(b.betrag).startsWith(q.replace('.', ','))),
+    );
+    return {
+      buchungHitsAlle: treffer.map((b) => einMal(b, today)).filter((v) => v !== null).sort((a, b) => (a.tag < b.tag ? 1 : -1)),
+      buchungSumme: bilanz(alleVorkommen(treffer, '1900-01-01', today)).aus,
+    };
+  }, [buchungen, kategorien, haushalt, q, today]);
+
   const { data: chats } = useChats();
   const { data: allChatMessages } = useAllChatMessages();
   const chatHitsAlle = useMemo(() => {
@@ -291,13 +311,14 @@ const Treffer = memo(function Treffer({ text, scope, setScope }: { text: string;
     tags: inScope('ordner') ? tagHitsAlle.slice(0, scope === 'ordner' ? 50 : 6) : [],
     notizen: inScope('notizen') ? noteHitsAlle.slice(0, 30) : [],
     dokumente: inScope('dokumente') ? docHitsAlle.slice(0, 20) : [],
+    haushalt: inScope('haushalt') ? buchungHitsAlle.slice(0, scope === 'haushalt' ? 100 : 10) : [],
     chats: inScope('chats') ? chatHitsAlle.slice(0, 20) : [],
     abend: inScope('abend') ? journalHitsAlle.slice(0, 20) : [],
   };
   // In der Reihenfolge, in der sie unten stehen: der Rest kommt beim Hinrollen.
   const { zahl, mehr } = useNachschub(Object.values(gesamt).reduce((n, l) => n + l.length, 0), `${scope} ${q}`);
-  const [listHits, personHits, taskHits, terminHits, feiertagHits, ordnerHits, tagHits, noteHits, docHits, chatHits, journalHits] = aufteilen(
-    zahl, gesamt.listen, gesamt.personen, gesamt.aufgaben, gesamt.termine, gesamt.feiertage, gesamt.ordner, gesamt.tags, gesamt.notizen, gesamt.dokumente, gesamt.chats, gesamt.abend,
+  const [listHits, personHits, taskHits, terminHits, feiertagHits, ordnerHits, tagHits, noteHits, docHits, buchungHits, chatHits, journalHits] = aufteilen(
+    zahl, gesamt.listen, gesamt.personen, gesamt.aufgaben, gesamt.termine, gesamt.feiertage, gesamt.ordner, gesamt.tags, gesamt.notizen, gesamt.dokumente, gesamt.haushalt, gesamt.chats, gesamt.abend,
   );
 
   /** Wie viel liegt in jedem Bereich? Grundlage der Chip-Reihe. */
@@ -310,10 +331,11 @@ const Treffer = memo(function Treffer({ text, scope, setScope }: { text: string;
     m.set('ordner', ordnerHitsAlle.length + tagHitsAlle.length);
     m.set('notizen', noteHitsAlle.length);
     m.set('dokumente', docHitsAlle.length);
+    m.set('haushalt', buchungHitsAlle.length);
     m.set('abend', journalHitsAlle.length);
     m.set('chats', chatHitsAlle.length);
     return m;
-  }, [taskHitsAlle, terminHitsAlle, feiertagHitsAlle, listHitsAlle, personHitsAlle, ordnerHitsAlle, tagHitsAlle, noteHitsAlle, docHitsAlle, journalHitsAlle, chatHitsAlle]);
+  }, [taskHitsAlle, terminHitsAlle, feiertagHitsAlle, listHitsAlle, personHitsAlle, ordnerHitsAlle, tagHitsAlle, noteHitsAlle, docHitsAlle, buchungHitsAlle, journalHitsAlle, chatHitsAlle]);
 
   /**
    * Nur Bereiche, in denen wirklich etwas liegt — mit Anzahl. Eine Reihe aus
@@ -331,7 +353,7 @@ const Treffer = memo(function Treffer({ text, scope, setScope }: { text: string;
   const erster = (
     [
       ['listen', listHits], ['personen', personHits], ['aufgaben', taskHits], ['termine', [...terminHits, ...feiertagHits]],
-      ['ordner', [...ordnerHits, ...tagHits]], ['notizen', noteHits], ['dokumente', docHits], ['chats', chatHits], ['abend', journalHits],
+      ['ordner', [...ordnerHits, ...tagHits]], ['notizen', noteHits], ['dokumente', docHits], ['haushalt', buchungHits], ['chats', chatHits], ['abend', journalHits],
     ] as [Scope, unknown[]][]
   ).find(([, treffer]) => treffer.length > 0)?.[0];
   const trenner = (bereich: Scope) => erster !== bereich && <Seam marginVertical={Spacing.md} />;
@@ -441,6 +463,9 @@ const Treffer = memo(function Treffer({ text, scope, setScope }: { text: string;
                           <Type variant="body" numberOfLines={1}>
                             <Highlighted text={p.name} query={q} />
                           </Type>
+                          {!!p.geburtstag && /^(geburtstag|birthday|\d)/.test(q) && (
+                            <Type variant="caption" tone="text3" tabular>Geburtstag {geburtstagText(p.geburtstag)}</Type>
+                          )}
                           {p.note && (
                             <Type variant="caption" tone="text3" numberOfLines={1}>
                               <Highlighted text={p.note} query={q} />
@@ -634,6 +659,20 @@ const Treffer = memo(function Treffer({ text, scope, setScope }: { text: string;
                           {notizZuAnhang(d.eventId) ? <NotebookPen size={18} color={colors.teal} strokeWidth={2} /> : <CalendarDays size={18} color={colors.teal} strokeWidth={2} />}
                         </PressableScale>
                       </View>
+                    ))}
+                  </View>
+                </>
+              )}
+              {buchungHits.length > 0 && (
+                <>
+                  {trenner('haushalt')}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm }}>
+                    <Type variant="eyebrow" tone="text3">Haushaltsbuch</Type>
+                    {buchungSumme > 0 && <Type variant="caption" tone="text2" tabular>Bisher {euro(buchungSumme)}</Type>}
+                  </View>
+                  <View style={{ marginTop: Spacing.xs }}>
+                    {buchungHits.map((v) => (
+                      <BuchungZeile key={v.buchung.id} v={v} today={today} mitDatum onOeffnen={remember} />
                     ))}
                   </View>
                 </>

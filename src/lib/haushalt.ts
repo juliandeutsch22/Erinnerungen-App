@@ -129,6 +129,10 @@ export function naechstesMal(b: Buchung, ab: string): Vorkommen | null {
   return null;
 }
 
+/** Das eine Mal, das für die Buchung steht: das nächste — und ist sie vorbei, das letzte. */
+export const einMal = (b: Buchung, today: string): Vorkommen | null =>
+  naechstesMal(b, today) ?? vorkommen(b, b.datum, today).reduce<Vorkommen | null>((l, v) => (l && l.tag > v.tag ? l : v), null);
+
 export const monatVon = (tag: string): { von: string; bis: string } => {
   const d = parseDateStr(tag);
   return { von: `${tag.slice(0, 8)}01`, bis: toDateStr(new Date(d.getFullYear(), d.getMonth() + 1, 0)) };

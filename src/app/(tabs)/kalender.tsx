@@ -11,6 +11,8 @@ import { CalendarMonth, type MonthAnchor, monthGridRange } from '@/components/Ca
 import { DayTimeAxis } from '@/components/DayTimeAxis';
 import { EventEditorSheet } from '@/components/EventEditorSheet';
 import { WeekStrip } from '@/components/WeekStrip';
+import { GeburtstagZeile } from '@/components/GeburtstagZeile';
+import { BuchungZeile } from '@/components/haushalt/BuchungZeile';
 import { EventRow } from '@/components/EventRow';
 import { Segment } from '@/components/Segment';
 import { GlassPanel } from '@/components/GlassPanel';
@@ -36,9 +38,15 @@ import type { Task , List } from '@/data/types';
 import { bucketEventsByDay, deadlinesByDay } from '@/lib/calendarLogic';
 import { anTerminen, byTimeThenCreation, isCurrent, isOpen, listProgress, projectShowsDeadline } from '@/lib/taskLogic';
 import { buildDayTimeline } from '@/lib/dayTimeline';
-import { deadlineLabel, formatDayHeading, parseDateStr } from '@/lib/dates';
+import { addDays, deadlineLabel, formatDayHeading, parseDateStr } from '@/lib/dates';
 import { deviceCalendarAvailable, type DeviceEvent, ensureCalendarPermission, kalenderOhneFrage } from '@/lib/deviceCalendar';
 import { hapticSelect } from '@/lib/haptics';
+import { type Geburtstag, geburtstageAm } from '@/lib/geburtstage';
+import { alleVorkommen } from '@/lib/haushalt';
+import { useBuchungen } from '@/data/haushaltQueries';
+import { usePeople } from '@/data/personQueries';
+import { useSettings } from '@/theme/settings.store';
+import { Zeile } from '@/components/Zeile';
 import { useFeiertag } from '@/lib/useFeiertag';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
@@ -144,6 +152,17 @@ export default function KalenderScreen() {
   const deadlineDays = useMemo(() => deadlinesByDay(laufendeListen, from, to), [laufendeListen, from, to]);
   const dayDeadlines = deadlineDays.get(selected) ?? [];
 
+  const { data: people } = usePeople();
+  const geburtstage = useMemo(() => {
+    const m = new Map<string, Geburtstag[]>();
+    if (!(people ?? []).some((p) => p.geburtstag)) return m;
+    for (let tag = from; tag <= to; tag = addDays(tag, 1)) {
+      const g = geburtstageAm(people ?? [], tag, (eventsByDay.get(tag) ?? []).map((e) => e.title));
+      if (g.length > 0) m.set(tag, g);
+    }
+    return m;
+  }, [people, from, to, eventsByDay]);
+
   const markers = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const [day, dayEvents] of eventsByDay) {
@@ -158,15 +177,23 @@ export default function KalenderScreen() {
     for (const day of openTaskDays.keys()) {
       map.set(day, [colors.teal, ...(map.get(day) ?? [])]);
     }
+    for (const day of geburtstage.keys()) {
+      const cur = map.get(day) ?? [];
+      if (!cur.includes(colors.teal)) map.set(day, [colors.teal, ...cur]);
+    }
     // Projekt-Deadlines als eigener Punkt neben den Aufgaben.
     for (const day of deadlineDays.keys()) {
       const cur = map.get(day) ?? [];
       if (!cur.includes(colors.warning)) map.set(day, [...cur, colors.warning]);
     }
     return map;
-  }, [eventsByDay, openTaskDays, deadlineDays, calendarById, colors.teal, colors.warning]);
+  }, [eventsByDay, openTaskDays, geburtstage, deadlineDays, calendarById, colors.teal, colors.warning]);
 
   const dayEvents = eventsByDay.get(selected) ?? [];
+  const dayGeburtstage = geburtstage.get(selected) ?? [];
+  const haushalt = useSettings((s) => s.haushalt);
+  const { data: buchungen } = useBuchungen();
+  const dayBuchungen = useMemo(() => (haushalt ? alleVorkommen(buchungen ?? [], selected, selected) : []), [haushalt, buchungen, selected]);
   const dayTasks = useMemo(
     () => (openTaskDays.get(selected) ?? []).slice().sort(byTimeThenCreation),
     [openTaskDays, selected],
@@ -205,7 +232,7 @@ export default function KalenderScreen() {
     if (granted && writableExists) setEditorEvent(null);
   };
 
-  const dayCount = dayEvents.length + freieTasks.length + [...anTermin.values()].flat().length + dayDeadlines.length;
+  const dayCount = dayEvents.length + freieTasks.length + [...anTermin.values()].flat().length + dayDeadlines.length + dayGeburtstage.length;
 
   return (
     <View style={{ flex: 1 }}>
@@ -217,7 +244,7 @@ export default function KalenderScreen() {
             {/* Ruhige Zähl-Zeile — dieselbe Stimme wie die Tages-Bilanz auf Heute. */}
             <Type variant="caption" tone="text3" tabular>
               {(() => {
-                const n = (eventsByDay.get(today)?.length ?? 0) + (openTaskDays.get(today)?.length ?? 0);
+                const n = (eventsByDay.get(today)?.length ?? 0) + (openTaskDays.get(today)?.length ?? 0) + (geburtstage.get(today)?.length ?? 0);
                 return n === 0 ? 'Heute nichts geplant' : n === 1 ? 'Heute 1 Eintrag' : `Heute ${n} Einträge`;
               })()}
             </Type>
@@ -274,6 +301,7 @@ export default function KalenderScreen() {
           {/* Inhalt fadet bei jedem Tageswechsel neu ein (Grid ↔ Agenda verbunden). */}
           {/* Erst wenn die Termine da sind — sonst schöben sie die Aufgaben nach unten. */}
           {!eventsLoading && <Reveal key={selected} delay={0}>
+          {dayGeburtstage.map((g) => <GeburtstagZeile key={g.person.id} g={g} />)}
           {/* Projekt-Deadlines des Tages — ruhig, tippbar, führt ins Projekt. */}
           {dayDeadlines.map((l: List) => (
             <PressableScale
@@ -306,7 +334,7 @@ export default function KalenderScreen() {
             <Type variant="caption" tone="warning" style={{ marginTop: Spacing.xs }}>Die Termine ließen sich nicht laden. Öffne Stoa noch einmal.</Type>
           )}
           {granted && blaettert && dayEvents.length === 0 && <LoadingState label="Termine werden geladen…" />}
-          {granted && !blaettert && !nichtLesbar && dayEvents.length === 0 && dayTasks.length === 0 && dayDeadlines.length === 0 && (
+          {granted && !blaettert && !nichtLesbar && dayEvents.length === 0 && dayTasks.length === 0 && dayDeadlines.length + dayGeburtstage.length + dayBuchungen.length === 0 && (
             <EmptyState icon={<Sun size={20} color={colors.teal} strokeWidth={2} />} body="Nichts geplant an diesem Tag." />
           )}
           {view === 'woche' && (dayEvents.length > 0 || dayTasks.length > 0) ? (
@@ -405,6 +433,17 @@ export default function KalenderScreen() {
               </View>
             </>
           )}
+            </>
+          )}
+          {dayBuchungen.length > 0 && (
+            <>
+              {dayCount > 0 && <Seam marginVertical={Spacing.md} />}
+              <Type variant="eyebrow" tone="text3" style={{ marginTop: dayCount > 0 ? 0 : Spacing.sm }}>Haushaltsbuch</Type>
+              {dayBuchungen.map((v) => (
+                <Zeile key={`${v.buchung.id}-${v.tag}`}>
+                  <BuchungZeile v={v} today={today} />
+                </Zeile>
+              ))}
             </>
           )}
           </Reveal>}
