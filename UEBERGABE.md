@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.98.0 (Build 143)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.98.1 (Build 144)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2648,6 +2648,11 @@ Segment, Kaestchen, Lot, Seitenleiste.
       deshalb nach dem Ereignistyp.
     - **Behoben:** Eine Einstellung ging verloren, wenn man sofort nach dem Umstellen schloss und
       gerade ein großer Kalender lud. `einstellungenKonto` vermerkt sie jetzt sofort.
+
+104. **Schritte einer Aufgabe lassen sich bearbeiten** (v1.98.1). Meldung des Nutzers vom
+    30.12.2026. Gespeicherte Schritte waren seit jeher nur abzuhaken oder zu löschen. Jetzt ist
+    ihr Text selbst das Feld, auch bei erledigten. Enter schließt ab, leer geräumt fällt der
+    Schritt weg (beim Verlassen des Felds und in `stand()` beim Sichern).
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

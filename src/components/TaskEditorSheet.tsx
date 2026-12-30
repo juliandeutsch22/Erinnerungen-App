@@ -193,6 +193,9 @@ export function TaskEditorSheet({
     setSubDraft('');
   };
 
+  const aendereSchritt = (id: string, patch: Partial<Subtask>) => setSubtasks((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const entferneSchritt = (id: string) => setSubtasks((prev) => prev.filter((x) => x.id !== id));
+
   /** Was gesichert würde — auch der Maßstab dafür, ob sich etwas geändert hat. */
   const stand = () => {
     // Nur gültige Uhrzeiten übernehmen — halbe Eingaben („9:3", Text) verfallen.
@@ -203,7 +206,9 @@ export function TaskEditorSheet({
     const finalDate = dueDate ?? (validTime || rrule ? anchorWeekdayRrule(today, rrule) : null);
     // Offener Entwurf im Eingabefeld nicht verschlucken.
     const finalTags = tagDraft.trim() ? [...tags, normalizeTag(tagDraft)].filter((v, i, a) => v && a.indexOf(v) === i) : tags;
-    const finalSubs = subDraft.trim() ? [...subtasks, { id: newId(), title: subDraft.trim(), done: false }] : subtasks;
+    // Ein leer geräumter Schritt fällt weg, auch wenn sein Feld noch offen ist.
+    const schritte = subtasks.map((s) => ({ ...s, title: s.title.trim() })).filter((s) => s.title);
+    const finalSubs = subDraft.trim() ? [...schritte, { id: newId(), title: subDraft.trim(), done: false }] : schritte;
     return {
       title: title.trim(),
       note: note.trim() ? note.trim() : null,
@@ -333,14 +338,25 @@ export function TaskEditorSheet({
               <TaskCheck
                 checked={s.done}
                 accessibilityLabel={`${s.title} ${s.done ? 'wieder öffnen' : 'erledigen'}`}
-                onToggle={(next) => setSubtasks((prev) => prev.map((x) => (x.id === s.id ? { ...x, done: next } : x)))}
+                onToggle={(next) => aendereSchritt(s.id, { done: next })}
               />
-              <Type variant="body" style={[{ flex: 1 }, strich(s.done)]}>
-                {s.title}
-              </Type>
+              {/* Mehrzeilig, damit ein langer Schritt ganz zu lesen ist; Enter schließt ihn ab. */}
+              <TextInput
+                value={s.title}
+                onChangeText={(t) => aendereSchritt(s.id, { title: t.replace(/\s*\n\s*/g, ' ') })}
+                onBlur={() => {
+                  if (!s.title.trim()) entferneSchritt(s.id);
+                }}
+                multiline
+                blurOnSubmit
+                onSubmitEditing={() => {}}
+                returnKeyType="done"
+                accessibilityLabel={`Schritt „${s.title}" bearbeiten`}
+                style={[{ flex: 1, fontSize: T.md, color: colors.text, paddingVertical: Spacing.xs }, strich(s.done), webNoOutline]}
+              />
               <PressableScale
                 accessibilityLabel={`Schritt „${s.title}" entfernen`}
-                onPress={() => setSubtasks((prev) => prev.filter((x) => x.id !== s.id))}
+                onPress={() => entferneSchritt(s.id)}
                 style={{ padding: Spacing.xs }}
               >
                 <X size={15} color={colors.text3} strokeWidth={2} />
