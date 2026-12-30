@@ -30,6 +30,7 @@ import { Type } from '@/components/Type';
 import { Verweise } from '@/components/Verweise';
 import * as Clipboard from 'expo-clipboard';
 
+import { haushaltStand } from '@/data/haushaltQueries';
 import { sichtTermine, useAssistentWissen } from '@/data/assistentWissen';
 import { useTermin } from '@/data/calendarQueries';
 import { getChatRepository, getNoteRepository } from '@/data/index';
@@ -442,6 +443,7 @@ function ChatInhalt() {
       const bezugskontext = sicht ? kontextMit(buildEventContext(sicht)) : effectiveContext;
       const answer = await askAssistant(apiKey, history, [wissen?.kontext, bezugskontext].filter(Boolean).join('\n\n') || null, memory, {
         toolData: wissen?.toolData,
+        haushalt: wissen ? undefined : await haushaltStand(),
         aenderbar: {
           tasks: linkedTask ? [linkedTask] : [],
           notes: linkedNote ? [linkedNote] : [],

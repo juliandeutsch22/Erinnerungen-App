@@ -5,8 +5,9 @@
 import { normalizeTag, type Note, type Task } from '@/data/types';
 import { addDays, parseDateStr, toDateStr } from '@/lib/dates';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
-import { checklistItems, noteTitle, toggleChecklistItem } from '@/lib/noteLogic';
+import { checklistItems, toggleChecklistItem } from '@/lib/noteLogic';
 import { ausMarkdown, klartext, tagErsetzen, tagsDazu, umgeschrieben } from '@/lib/notizForm';
+import { geburtstagText } from '@/lib/geburtstage';
 import { erinnerungText } from '@/lib/terminErinnerung';
 import { endeAb } from '@/lib/terminZeit';
 
@@ -100,7 +101,7 @@ export type ListenAenderung = {
 };
 
 /** Gibt es die Person, wird sie ergänzt; sonst entsteht sie. */
-export type PersonenEintrag = { name: string; neuer_name?: string; telefon?: string; email?: string; notiz?: string };
+export type PersonenEintrag = { name: string; neuer_name?: string; telefon?: string; email?: string; geburtstag?: string; notiz?: string };
 
 /** Ein Termin, wie ihn der Assistent zu sehen bekommt. */
 export type SichtTermin = Pick<DeviceEvent, 'key' | 'id' | 'title' | 'notes' | 'location' | 'allDay' | 'start' | 'end' | 'recurring'> & {
@@ -376,6 +377,7 @@ export function describePerson(c: PersonenEintrag): string {
     c.neuer_name && `umbenennen in „${c.neuer_name}“`,
     c.telefon && `Telefon: ${c.telefon}`,
     c.email && `E-Mail: ${c.email}`,
+    c.geburtstag && `Geburtstag: ${geburtstagText(c.geburtstag)}`,
     c.notiz && `Notiz dazu: ${gekuerzt(c.notiz)}`,
   ]
     .filter(Boolean)

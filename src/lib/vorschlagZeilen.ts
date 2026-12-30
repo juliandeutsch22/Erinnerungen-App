@@ -8,6 +8,7 @@ import {
 } from '@/lib/aenderungen';
 import { type AssistantAction, describeAenderung, describeExtras, describeSchritte, resolveTaskHandle, terminUnter } from '@/lib/assistant';
 import { formatDueDate } from '@/lib/dates';
+import { describeBuchungAenderung, describeEintrag } from '@/lib/haushaltAssistent';
 import { noteTitle } from '@/lib/noteLogic';
 
 export type VorschlagZeile = {
@@ -36,6 +37,8 @@ const BUCHSTABE: Record<keyof AssistantAction, string> = {
   ordner: 'o',
   ordnerAenderungen: 'q',
   tagAenderungen: 'h',
+  buchungen: 'b',
+  buchungAenderungen: 'u',
 };
 
 /** Der Vorschlag ohne die abgewählten Zeilen. */
@@ -90,6 +93,8 @@ export function vorschlagZeilen(a: AssistantAction, tasks: Task[], today: string
     ),
     ...zeilen('termine', a.termine, 'Termin', (t) => ({ titel: t.titel, unter: terminUnter(t, tag) }), true),
     ...zeilen('notizen', a.notizen, 'Notiz', (n) => ({ titel: noteTitle(n.text), unter: describeNeueNotiz(n, a.termine) }), true),
+    ...zeilen('buchungAenderungen', a.buchungAenderungen, 'Haushaltsbuch ändern', (c) => ({ titel: c.bezug?.titel ?? 'Eintrag', unter: describeBuchungAenderung(c, tag) })),
+    ...zeilen('buchungen', a.buchungen, 'Haushaltsbuch', (n) => ({ titel: n.titel, unter: describeEintrag(n, tag) }), true),
     ...zeilen('checkliste', a.checkliste, 'Checkliste', (c) => ({ titel: c })),
   ];
 }

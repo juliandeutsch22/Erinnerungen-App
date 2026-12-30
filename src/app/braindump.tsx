@@ -24,6 +24,7 @@ import { betrifftSchluessel } from '@/lib/schluessel';
 import { LoadingState } from '@/components/StateView';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { haushaltStand } from '@/data/haushaltQueries';
 import { useCreateNote } from '@/data/noteQueries';
 import { useFolders } from '@/data/folderQueries';
 import { useLists } from '@/data/queries';
@@ -134,7 +135,7 @@ export default function BraindumpScreen() {
         apiKey,
         dump || 'Lies das Foto und mach daraus Aufgaben, Termine und Notizen.',
         memory,
-        { listen: (lists ?? []).map((l) => l.name), ordner, images, signal: lauf.signal },
+        { listen: (lists ?? []).map((l) => l.name), ordner, images, signal: lauf.signal, haushalt: await haushaltStand() },
       );
       setDeselected(new Set());
       if (vorschlaege) lauf.finish({ clean: '', actions: vorschlaege });

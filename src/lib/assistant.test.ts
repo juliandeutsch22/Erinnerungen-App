@@ -1,6 +1,7 @@
 // assistant.test.ts — Prompt-Bau, Antwort-Extraktion, Fehlertexte.
 import { nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
-import type { ChatMessage, Task } from '@/data/types';
+import type { Buchung, ChatMessage, Person, Task } from '@/data/types';
+import { KATEGORIEN_VORGABE } from '@/lib/haushalt';
 
 import {
   actionDueDate, askAssistant, ASSISTANT_TOOLS, type AssistantImage, buildAppContext, buildEventContext, buildRequestBody,
@@ -1353,5 +1354,71 @@ describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
     const { actions } = await erfasse('k', 'A', null, { listen: [] });
     expect(actions!.aufgaben).toHaveLength(1);
     expect(actions!.terminAenderungen).toEqual([]);
+  });
+});
+
+describe('Haushaltsbuch', () => {
+  const kategorien = KATEGORIEN_VORGABE;
+  const b = (o: Partial<Buchung> = {}): Buchung => ({
+    id: 'b111111', betrag: 80000, art: 'aus', titel: 'Miete', kategorie: 'wohnen', datum: '2026-01-01', rrule: 'monthly', bis: null, ausnahmen: {}, notiz: null, personId: null, listId: null, taskId: null, createdAt: '', deletedAt: null, ...o,
+  });
+  const haushalt = { kategorien, buchungen: [b()] };
+  const daten = (o: Partial<ToolData> = {}): ToolData => ({ today: '2026-07-27', tasks: [], lists: [], notes: [], ...o });
+  const frag = (d: ToolData | null, extra: Parameters<typeof askAssistant>[4] = {}) => askAssistant('k', [msg('user', 'mach', '1')], 'Überblick', null, { toolData: d, ...extra });
+  const [A] = MODEL_CHAIN;
+  beforeEach(() => vergissModelle());
+  afterAll(() => setzeFetch(null));
+
+  it('ausgeschaltet kommt es nirgends vor — weder Regel noch Feld noch Werkzeug', () => {
+    const aus = JSON.stringify([buildRequestBody({ messages: [msg('user', 'x', '1')], context: null, nachsehen: true }), buildRequestBody({ messages: [msg('user', 'x', '1')], context: null, mode: 'erfassen' })]);
+    expect(aus).not.toMatch(/HAUSHALTSBUCH|buchungen|haushalt_ansehen/);
+    const an = buildRequestBody({ messages: [msg('user', 'x', '1')], context: null, nachsehen: true, kategorien });
+    expect(JSON.stringify(an)).toMatch(/HAUSHALTSBUCH.*buchungAenderungen.*Lebensmittel.*haushalt_ansehen/s);
+    const erfassen = JSON.stringify(buildRequestBody({ messages: [msg('user', 'x', '1')], context: null, mode: 'erfassen', kategorien }));
+    expect(erfassen).toContain('buchungen');
+    expect(erfassen).not.toContain('buchungAenderungen');
+  });
+
+  it('liest Beträge, wie Modelle sie schreiben, und übersteht den Weg durch den Verlauf', () => {
+    const a = leseVorschlag({ buchungen: [{ titel: 'A', betrag: 12.5, art: 'ausgabe' }, { titel: 'B', betrag: '1.234,50 €', art: 'einnahme' }, { titel: 'C', betrag: 0 }, { titel: 'D', betrag: -3 }] })!;
+    expect(a.buchungen.map((x) => [x.titel, x.betrag, x.art])).toEqual([['A', 12.5, 'ausgabe'], ['B', 1234.5, 'einnahme']]);
+    expect(extractActions(mitAktionen('Hier.', a)).actions).toEqual(JSON.parse(JSON.stringify(a)));
+  });
+
+  it('ein Eintrag ohne Betrag geht zurück ans Modell, die Kategorie steht danach auf der Karte', async () => {
+    const an = google({ [A]: [{ teile: [ruf('vorschlagen', { buchungen: [{ titel: 'Billa', art: 'ausgabe' }] })] }, { teile: [ruf('vorschlagen', { buchungen: [{ titel: 'Billa', betrag: 12.5, art: 'ausgabe' }] })] }] });
+    expect(extractActions(await frag(daten({ haushalt }))).actions?.buchungen).toEqual([{ titel: 'Billa', betrag: 12.5, art: 'ausgabe', kategorie: 'Lebensmittel' }]);
+    expect(JSON.stringify(an[1].body.contents.at(-1))).toContain('keinen gültigen Betrag');
+  });
+
+  it('eine Änderung trägt den Eintrag, den sie meint; ein falscher Tag wird beanstandet', async () => {
+    const karte = (nur_am: string) => ({ teile: [ruf('vorschlagen', { buchungAenderungen: [{ handle: 'B-111111', nur_am, betrag: 900 }] })] });
+    const an = google({ [A]: [karte('2026-08-02'), karte('2026-08-01')] });
+    expect(extractActions(await frag(daten({ haushalt }))).actions?.buchungAenderungen).toEqual([{ handle: 'B-111111', bezug: { id: 'b111111', titel: 'Miete', serie: true }, nur_am: '2026-08-01', betrag: 900 }]);
+    expect(JSON.stringify(an[1].body.contents.at(-1))).toContain('kein Mal');
+  });
+
+  it('schlägt ohne Haushaltsbuch keinen Eintrag vor, auch wenn das Modell einen schickt', async () => {
+    google({ [A]: [{ teile: [text('Ok.'), ruf('vorschlagen', { buchungen: [{ titel: 'x', betrag: 1, art: 'ausgabe' }], notizen: ['m'] })] }] });
+    expect(extractActions(await frag(daten())).actions).toMatchObject({ buchungen: [], notizen: [{ text: 'm' }] });
+  });
+
+  it('ohne Überblick gehen Einträge trotzdem, und das Werkzeug antwortet mit Summen', async () => {
+    google({ [A]: [{ teile: [ruf('vorschlagen', { buchungen: [{ titel: 'Billa', betrag: 3, art: 'ausgabe' }] })] }] });
+    expect(extractActions(await frag(null, { haushalt })).actions?.buchungen).toHaveLength(1);
+    expect(await runAssistantTool({ name: 'haushalt_ansehen', args: { von: '2026-01-01', bis: '2026-03-31' } } as never, daten({ haushalt }))).toContain('3 Einträge: Einnahmen 0 €, Ausgaben 2.400 €');
+    expect(await runAssistantTool({ name: 'haushalt_ansehen', args: {} } as never, daten())).toContain('ausgeschaltet');
+  });
+
+  it('Erfassen kann einen Zettel nur aus Ausgaben', async () => {
+    google({ [A]: [{ teile: [text(JSON.stringify({ buchungen: [{ titel: 'Billa', betrag: 3, art: 'ausgabe' }], buchungAenderungen: [{ handle: 'B-111111', betrag: 1 }] }))] }] });
+    const { actions } = await erfasse('k', 'Billa 3 Euro', null, { listen: [], haushalt });
+    expect([actions?.buchungen.length, actions?.buchungAenderungen.length]).toEqual([1, 0]);
+  });
+
+  it('Geburtstage stehen bei den Personen und lassen sich vorschlagen', () => {
+    const people = [{ id: 'p', name: 'Anna', geburtstag: '1990-05-12' }] as Person[];
+    expect(buildAppContext({ events: [], tasks: [], lists: [], notes: [], people, today: '2026-07-27' })).toContain('Anna (Geburtstag 12.5.1990)');
+    expect(leseVorschlag({ personen: [{ name: 'Anna', geburtstag: '12.5.' }, { name: 'Max', geburtstag: 'bald' }] })?.personen).toMatchObject([{ geburtstag: '--05-12' }, { geburtstag: undefined }]);
   });
 });

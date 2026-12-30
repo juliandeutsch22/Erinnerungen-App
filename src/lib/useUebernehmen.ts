@@ -4,10 +4,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 
 import { LIST_COLORS } from '@/components/listMeta';
+import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { terminEntfernen, useCreateAssistantEvents, useTermineAuffrischen } from '@/data/calendarQueries';
 import { useToggleEventPerson } from '@/data/eventPersonQueries';
+import { buchungAnlegen, buchungenKey, buchungSchrittTun, haushaltStand } from '@/data/haushaltQueries';
 import { ordnerLoeschen, useCreateFolder, useUpdateFolder } from '@/data/folderQueries';
-import { getEventPersonRepository, getFolderRepository, getNoteRepository } from '@/data/index';
+import { getBuchungRepository, getEventPersonRepository, getFolderRepository, getNoteRepository } from '@/data/index';
 import { useCreateNote, useUpdateNote } from '@/data/noteQueries';
 import { useCreatePerson, useDeletePerson, usePeople, useUpdatePerson } from '@/data/personQueries';
 import { useCompleteTask, useCreateList, useCreateTask, useDeleteList, useDeleteTask, useLists, useRestoreTask, useTasks, useUpdateList, useUpdateTask } from '@/data/queries';
@@ -40,6 +42,7 @@ export function uebernommenText(r: Omit<ApplyResult, 'rueckgaengig' | 'ueberspru
     ...zahl(r.termine, 'Termin', 'Termine'),
     ...zahl(r.notizen, 'Notiz', 'Notizen'),
     ...zahl(r.ordner, 'Ordner', 'Ordner'),
+    ...zahl(r.buchungen, 'Eintrag im Haushaltsbuch', 'Einträge im Haushaltsbuch'),
   ].join(', ');
 }
 
@@ -76,6 +79,15 @@ export function useUebernehmen() {
     };
   };
 
+  const buchungenNeu = () => void qc.invalidateQueries({ queryKey: buchungenKey });
+  const mitBuchungenNeu = (zurueck: () => Promise<void>) => {
+    buchungenNeu();
+    return async () => {
+      await zurueck();
+      buchungenNeu();
+    };
+  };
+
   const zuruecknehmen = (u: ApplyUndo) =>
     undoAppliedActions(u, {
       trashTask: (id) => deleteTask.mutateAsync(id),
@@ -89,6 +101,17 @@ export function useUebernehmen() {
     // Eine Liste, die es nicht mehr gibt, ist kein Ort — dann der Eingang.
     const listId = (lists ?? []).some((l) => l.id === her.listId) ? her.listId : null;
     const res = await applyAssistantActions(a, {
+      haushalt: useSettings.getState().haushalt
+        ? {
+            stand: async () => (await haushaltStand())!,
+            anlegen: async (n) => {
+              const b = await buchungAnlegen(n);
+              return mitBuchungenNeu(() => getBuchungRepository().remove(b.id));
+            },
+            aendern: async (b, s) => mitBuchungenNeu(await buchungSchrittTun(b, s)),
+          }
+        : undefined,
+      buchungBezug: { listId: listId === DEFAULT_LIST_ID ? null : (listId ?? null), personId: her.personId ?? null, taskId: her.taskId ?? null },
       lists: lists ?? [],
       ordner: await getFolderRepository().getAll(),
       tasks: tasks ?? [],

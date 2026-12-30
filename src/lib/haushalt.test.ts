@@ -1,7 +1,7 @@
 import type { Buchung } from '@/data/types';
 import {
   abDiesemMal, alleVorkommen, alsCsv, betragIn, bilanz, endetVor, euro, jeKategorie, KATEGORIEN_VORGABE, kategorieVon, kategorieVorschlag, leseBetrag, leseKategorien, mitVorzeichen,
-  naechstesMal, nurDiesesMal, parseBuchung, vorkommen,
+  alleMale, einMal, naechstesMal, nurDiesesMal, parseBuchung, parseImHaushalt, vorkommen,
 } from './haushalt';
 
 const b = (o: Partial<Buchung> = {}): Buchung => ({
@@ -107,4 +107,23 @@ describe('aus einer Zeile', () => {
 it('CSV: Strichpunkt, Komma, keine Formeln', () => {
   const csv = alsCsv(alleVorkommen([b({ titel: '=1+1;"x"', personId: 'p', notiz: 'a\nb' })], '2026-12-01', '2026-12-31'), { kategorie: () => 'Lebensmittel', person: () => 'Anna', liste: () => undefined });
   expect(csv).toBe('\uFEFFDatum;Titel;Kategorie;Betrag;Person;Projekt;Notiz\r\n05.12.2026;"\'=1+1;""x""";Lebensmittel;-12,50;Anna;;"a\nb"\r\n');
+});
+
+it('alle Male: gleicher Takt behält Ausnahmen und den Soll-Tag, ein neuer nicht', () => {
+  const s = b({ datum: '2026-02-31', rrule: 'monthly', ausnahmen: { '2026-03-31': 1 } });
+  const { id: _i, createdAt: _c, deletedAt: _d, ausnahmen: _a, ...f } = s;
+  expect(alleMale(s, { ...f, datum: '2026-02-28', titel: 'Neu' })).toEqual({ ...f, titel: 'Neu', datum: '2026-02-31' });
+  expect(alleMale(s, { ...f, datum: '2026-02-28', rrule: 'weekly' })).toMatchObject({ ausnahmen: {}, rrule: 'weekly' });
+});
+it('das eine Mal für die Suche: das nächste, sonst das letzte', () => {
+  expect(einMal(b({ datum: '2026-01-01', rrule: 'monthly' }), heute)?.tag).toBe('2027-01-01');
+  expect(einMal(b({ datum: '2026-01-01', rrule: 'monthly', bis: '2026-03-15' }), heute)?.tag).toBe('2026-03-01');
+  expect(einMal(b(), heute)?.tag).toBe('2026-12-05');
+});
+it('im Haushaltsbuch genügt die nackte Zahl, aber nur vorn oder hinten', () => {
+  const l = (t: string) => {
+    const x = parseImHaushalt(t, heute);
+    return x && [x.titel, x.betrag, x.art];
+  };
+  expect(['Billa 12', '12 Billa', '12,5 Billa', '+50 Flohmarkt', 'Billa 12 €', 'Billa'].map(l)).toEqual([['Billa', 1200, 'aus'], ['Billa', 1200, 'aus'], ['Billa', 1250, 'aus'], ['Flohmarkt', 5000, 'ein'], ['Billa', 1200, 'aus'], null]);
 });

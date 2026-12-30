@@ -34,7 +34,7 @@ import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
 import { useAssistentWissen } from '@/data/assistentWissen';
 import { useCreateTask, useDeleteTask, useLists, useTasks } from '@/data/queries';
-import { useBuchungen, useHaushaltTun } from '@/data/haushaltQueries';
+import { haushaltStand, useBuchungen, useHaushaltTun } from '@/data/haushaltQueries';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { type AssistantImage, askAssistant, extractActions, IMAGE_LIMIT } from '@/lib/assistant';
 import { assistantCameraAvailable, assistantImagesAvailable, captureAssistantImage, pickAssistantImages } from '@/lib/assistantImage';
@@ -226,6 +226,7 @@ export function QuickAdd({
       // Bilder NICHT — sie gelten für genau die Anfrage, an der sie hängen.
       const antwort = await askAssistant(apiKey, verlaufNachrichten(verlauf, eingabe), wissen?.kontext ?? null, memory, {
         toolData: wissen?.toolData,
+        haushalt: wissen ? undefined : await haushaltStand(),
         images: mitBildern,
         signal: lauf.signal,
         onDelta: lauf.delta,

@@ -30,6 +30,7 @@ import { GlassButton } from '@/components/GlassButton';
 import { Kaestchen } from '@/components/Kaestchen';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { haushaltStand } from '@/data/haushaltQueries';
 import { useFolders } from '@/data/folderQueries';
 import { useLists } from '@/data/queries';
 import { type AssistantAction, erfasse } from '@/lib/assistant';
@@ -361,6 +362,7 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
         listen: (lists ?? []).map((l) => l.name),
         ordner,
         signal: lauf.signal,
+        haushalt: await haushaltStand(),
       });
       setDeselected(new Set());
       if (vorschlaege) lauf.finish({ clean: '', actions: vorschlaege });

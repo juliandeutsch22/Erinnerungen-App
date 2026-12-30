@@ -3,8 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { abDiesemMal, alleMale, belegeVon, type BuchungFelder, endetVor, nurDiesesMal, type Vorkommen } from '@/lib/haushalt';
+import type { BuchungSchritt, HaushaltStand } from '@/lib/haushaltAssistent';
 import { deleteStoredPhoto } from '@/lib/photos';
 import { rememberUndo } from '@/lib/undo';
+import { useSettings } from '@/theme/settings.store';
 
 import { getBuchungRepository, getPhotoRepository } from './index';
 import { type Buchung, newId, type NeueBuchung } from './types';
@@ -84,6 +86,29 @@ export async function buchungEntfernen(id: string): Promise<void> {
 /** Ab einem Mal beenden; war davor nichts, kommt der Eintrag in den Papierkorb. */
 export const serieBeenden = (b: Buchung, tag: string): Promise<() => Promise<void>> =>
   buchungAendern(b, endetVor(b, tag) ?? { deletedAt: new Date().toISOString() });
+
+/** Ein Schritt aus einem Vorschlag des Assistenten — dieselben Wege wie von Hand. */
+export function buchungSchrittTun(b: Buchung, s: BuchungSchritt): Promise<() => Promise<void>> {
+  switch (s.was) {
+    case 'patch':
+      return buchungAendern(b, s.patch);
+    case 'mal':
+      return buchungAendern(b, nurDiesesMal(b, s.tag, s.betrag));
+    case 'malAnders':
+      return malLoesen(b, s.tag, s.felder);
+    case 'ab':
+      return serieAendern(b, s.v, s.felder);
+    case 'beenden':
+      return serieBeenden(b, s.tag);
+  }
+}
+
+/** Was der Assistent vom Haushaltsbuch weiß. undefined, wenn es ausgeschaltet ist. */
+export async function haushaltStand(): Promise<HaushaltStand | undefined> {
+  const { haushalt, haushaltKategorien } = useSettings.getState();
+  if (!haushalt) return undefined;
+  return { kategorien: haushaltKategorien, buchungen: (await getBuchungRepository().getAll()).filter((b) => b.deletedAt === null) };
+}
 
 /** Was die Oberfläche tut: ausführen, neu zeigen, „Rückgängig“ anbieten. */
 export function useHaushaltTun() {

@@ -7,7 +7,7 @@
 // Die Mutationen werden als Funktionen hereingereicht — dadurch ist das hier
 // reine, testbare Logik, und die Bildschirme behalten ihre eigenen Hooks (und
 // damit die Wiederholungs-Logik und die Notification-Neuplanung).
-import type { List, NewList, NewPerson, NewTask, Note, NoteFolder, Person, Subtask, Task } from '@/data/types';
+import type { Buchung, List, NeueBuchung, NewList, NewPerson, NewTask, Note, NoteFolder, Person, Subtask, Task } from '@/data/types';
 import { type NotizBezug, notizNach, notizText, type OrdnerAenderung, schritteNach, tagsNach, type TerminBezug, terminEntwurf, type TerminZiel } from '@/lib/aenderungen';
 import { ausMinuten, type Vorlauf } from '@/lib/terminErinnerung';
 import { actionDueDate, type AssistantAction, resolveListId, resolveTaskHandle, subtasksFromSchritte } from '@/lib/assistant';
@@ -15,6 +15,7 @@ import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 import { normalizePersonName } from '@/data/types';
 import { ausMarkdown } from '@/lib/notizForm';
 import { darunter, findeOrdner, ordnerName } from '@/lib/ordnerLogic';
+import { type BuchungSchritt, buchungSchritt, type HaushaltStand, neueBuchungAus } from '@/lib/haushaltAssistent';
 import { abhakstand, type Abhakstand, einmalAuf, mitNeuemDatum, mitNeuerSpanne } from '@/lib/taskLogic';
 
 /**
@@ -52,8 +53,20 @@ export type Bestand = {
   removePerson: (id: string) => Promise<unknown>;
 };
 
+/** Das Haushaltsbuch. Jeder Schritt bringt seinen Weg zurück mit. */
+export type HaushaltTun = {
+  /** Der Stand in diesem Moment: eine Karte kann mehrere Schritte an einer Serie haben. */
+  stand: () => Promise<HaushaltStand>;
+  anlegen: (n: NeueBuchung) => Promise<Zurueck>;
+  aendern: (b: Buchung, s: BuchungSchritt) => Promise<Zurueck>;
+};
+
 export type ApplyDeps = {
   bestand: Bestand;
+  /** Fehlt, wenn das Haushaltsbuch ausgeschaltet ist. */
+  haushalt?: HaushaltTun;
+  /** Der Ort, an dem neue Einträge im Haushaltsbuch hängen, wenn nichts genannt ist. */
+  buchungBezug?: Pick<NeueBuchung, 'personId' | 'listId' | 'taskId'>;
   lists: List[];
   /** Ordner für Notizen. */
   ordner?: NoteFolder[];
@@ -137,6 +150,7 @@ export type ApplyResult = {
   notizen: number;
   ordner: number;
   termine: number;
+  buchungen: number;
   aenderungen: number;
   /** Was es nicht mehr gibt oder inzwischen anders lautet — je ein Satz. */
   uebersprungen: string[];
@@ -287,7 +301,7 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     const da = (deps.people ?? []).find((x) => normalizePersonName(x.name) === normalizePersonName(p.name));
     if (!da) {
       if (!deps.createPerson) continue;
-      const neu = await deps.createPerson({ name: p.neuer_name ?? p.name, phone: p.telefon, email: p.email, note: p.notiz });
+      const neu = await deps.createPerson({ name: p.neuer_name ?? p.name, phone: p.telefon, email: p.email, geburtstag: p.geburtstag, note: p.notiz });
       // Gibt es sie unter dem neuen Namen schon, kam die vorhandene zurück —
       // die darf ein Rückgängig nicht löschen.
       if (!(deps.people ?? []).some((x) => x.id === neu.id)) rueckgaengig.schritte.push(async () => void (await bestand.removePerson(neu.id)));
@@ -299,6 +313,7 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     if (p.neuer_name) patch.name = p.neuer_name;
     if (p.telefon) patch.phone = p.telefon;
     if (p.email) patch.email = p.email;
+    if (p.geburtstag) patch.geburtstag = p.geburtstag;
     if (p.notiz) patch.note = notizNach(da.note, { notiz: p.notiz });
     if (Object.keys(patch).length === 0) continue;
     await bestand.updatePerson(da.id, patch);
@@ -589,6 +604,41 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     notizen += 1;
   }
 
+  let buchungen = 0;
+  if (a.buchungen.length + a.buchungAenderungen.length > 0 && !deps.haushalt) uebersprungen.push('Das Haushaltsbuch ist ausgeschaltet.');
+  else if (deps.haushalt) {
+    const { haushalt } = deps;
+    const listeFuer = (name: string | null | undefined) => {
+      const id = name ? resolveListId(name, alleListen, '') : '';
+      return id && id !== 'default' ? id : name === null ? null : undefined;
+    };
+    for (const c of a.buchungAenderungen) {
+      const stand = await haushalt.stand();
+      const b = stand.buchungen.find((x) => x.id === c.bezug?.id && x.deletedAt === null);
+      const titel = c.bezug?.titel ?? c.handle;
+      if (!b) {
+        uebersprungen.push(`„${titel}“ steht nicht mehr im Haushaltsbuch.`);
+        continue;
+      }
+      const schritt = buchungSchritt(b, c, stand, deps.today, { personId: c.person === undefined ? undefined : await resolvePerson(c.person), listId: listeFuer(c.liste) });
+      if (!schritt) {
+        uebersprungen.push(`„${titel}“ kommt an diesem Tag nicht mehr vor und bleibt, wie es ist.`);
+        continue;
+      }
+      rueckgaengig.schritte.push(await haushalt.aendern(b, schritt));
+      aenderungen += 1;
+    }
+    for (const n of a.buchungen) {
+      const bezug = {
+        ...deps.buchungBezug,
+        ...(n.person ? { personId: await resolvePerson(n.person) } : {}),
+        ...(listeFuer(n.liste) ? { listId: listeFuer(n.liste) } : {}),
+      };
+      rueckgaengig.schritte.push(await haushalt.anlegen(neueBuchungAus(n, await haushalt.stand(), deps.today, bezug)));
+      buchungen += 1;
+    }
+  }
+
   // 4. Listen zur Ruhe legen oder wieder aufnehmen.
   for (const { c, l } of listenAnders) {
     if (c.papierkorb) rueckgaengig.schritte.push(await bestand.trashList(l.id));
@@ -609,7 +659,7 @@ async function anwenden(a: AssistantAction, deps: ApplyDeps, rueckgaengig: Apply
     aenderungen += 1;
   }
 
-  return { projekte, aufgaben, notizen, ordner, termine, aenderungen, uebersprungen, rueckgaengig };
+  return { projekte, aufgaben, notizen, ordner, termine, buchungen, aenderungen, uebersprungen, rueckgaengig };
 }
 
 /** Nur die Felder, die wirklich angefasst werden, mit ihrem Stand VORHER: ein

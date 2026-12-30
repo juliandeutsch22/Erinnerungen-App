@@ -4,7 +4,7 @@
 // System-Auswahl und existiert nur auf dem Gerät. Genau deshalb steckt die
 // Logik, die schiefgehen KANN, in einer reinen Funktion daneben — ein Kontakt
 // ohne Namen darf keine Person namens „undefined undefined" erzeugen.
-import { kontaktName } from './contacts';
+import { kontaktGeburtstag, kontaktName } from './contacts';
 
 describe('kontaktName', () => {
   it('nimmt den vollen Namen, wenn es einen gibt', () => {
@@ -37,4 +37,8 @@ describe('kontaktName', () => {
     expect(kontaktName({ givenName: '  Anna ', familyName: ' Meier  ' })).toBe('Anna Meier');
     expect(kontaktName({ fullName: '  Anna Meier  ' })).toBe('Anna Meier');
   });
+});
+
+it('Geburtstag: ohne Jahr (Apple schreibt dafür 1604) bleibt nur der Tag', () => {
+  expect([kontaktGeburtstag({ year: 1990, month: 5, day: 12 }), kontaktGeburtstag({ year: 1604, month: 2, day: 29 }), kontaktGeburtstag({ month: 5, day: 2 }), kontaktGeburtstag({ month: 13, day: 1 }), kontaktGeburtstag(null)]).toEqual(['1990-05-12', '--02-29', '--05-02', null, null]);
 });

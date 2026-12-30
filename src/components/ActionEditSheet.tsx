@@ -29,7 +29,9 @@ import type { AssistantAction } from '@/lib/assistant';
 import { terminTitel } from '@/lib/aenderungen';
 import { formatDueDate, todayStr } from '@/lib/dates';
 import { hapticSelect } from '@/lib/haptics';
+import { betragFeld, leseBetrag } from '@/lib/haushalt';
 import { findeOrdner, moeglicheOrte, ordnerPfad } from '@/lib/ordnerLogic';
+import { useSettings } from '@/theme/settings.store';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
@@ -38,11 +40,12 @@ import { R, Spacing, T } from '@/theme/theme.tokens';
 export type EditTarget =
   | { kind: 'aufgabe'; index: number }
   | { kind: 'termin'; index: number }
-  | { kind: 'notiz'; index: number };
+  | { kind: 'notiz'; index: number }
+  | { kind: 'buchung'; index: number };
 
 /** Zeilenschlüssel („a0“, „n2“) → was bearbeitet wird. */
 export const editZiel = (key: string): EditTarget => ({
-  kind: key.startsWith('a') ? 'aufgabe' : key.startsWith('t') ? 'termin' : 'notiz',
+  kind: key.startsWith('a') ? 'aufgabe' : key.startsWith('t') ? 'termin' : key.startsWith('b') ? 'buchung' : 'notiz',
   index: Number(key.slice(1)),
 });
 
@@ -65,8 +68,15 @@ export function ActionEditSheet({
   const termin = target.kind === 'termin' ? actions.termine[target.index] : null;
   const notiz = target.kind === 'notiz' ? actions.notizen[target.index] : null;
 
-  const [titel, setTitel] = useState(aufgabe?.titel ?? termin?.titel ?? notiz?.text ?? '');
-  const [datum, setDatum] = useState<string | null>(aufgabe?.datum ?? termin?.datum ?? null);
+  const buchung = target.kind === 'buchung' ? actions.buchungen[target.index] : null;
+  const kategorien = useSettings((s) => s.haushaltKategorien);
+
+  const [titel, setTitel] = useState(aufgabe?.titel ?? termin?.titel ?? buchung?.titel ?? notiz?.text ?? '');
+  const [datum, setDatum] = useState<string | null>(aufgabe?.datum ?? termin?.datum ?? (buchung ? (buchung.datum ?? todayStr()) : null));
+  const [betrag, setBetrag] = useState(buchung ? betragFeld(Math.round(buchung.betrag * 100)) : '');
+  const [kategorie, setKategorie] = useState(buchung?.kategorie);
+  const cent = leseBetrag(betrag);
+  const unvollstaendig = titel.trim().length === 0 || (buchung !== null && cent === null);
   const [zeit, setZeit] = useState<string | null>(aufgabe?.zeit ?? termin?.start ?? null);
   const [liste, setListe] = useState<string | undefined>(aufgabe?.liste);
   // Hängt sie an einem Termin, lässt sich das hier lösen.
@@ -95,7 +105,7 @@ export function ActionEditSheet({
 
   const speichern = () => {
     const text = titel.trim();
-    if (text.length === 0) return;
+    if (unvollstaendig) return;
     if (target.kind === 'aufgabe') {
       const next = [...actions.aufgaben];
       next[target.index] = { ...next[target.index], titel: text, datum: datum ?? undefined, zeit: zeit ?? undefined, liste };
@@ -119,6 +129,10 @@ export function ActionEditSheet({
         ort: ort.trim() ? ort.trim() : undefined,
       };
       onSave({ ...actions, termine: next });
+    } else if (target.kind === 'buchung') {
+      const next = [...actions.buchungen];
+      next[target.index] = { ...next[target.index], titel: text, betrag: cent! / 100, datum: datum ?? undefined, kategorie };
+      onSave({ ...actions, buchungen: next });
     } else {
       const next = [...actions.notizen];
       next[target.index] = { ...next[target.index], text, ordner: ablage };
@@ -136,7 +150,7 @@ export function ActionEditSheet({
       onClose={onClose}
       title="Vorschlag ändern"
       footer={
-        <GlassButton accessibilityLabel="Vorschlag sichern" onPress={speichern} disabled={titel.trim().length === 0}>
+        <GlassButton accessibilityLabel="Vorschlag sichern" onPress={speichern} disabled={unvollstaendig}>
           <Type variant="label" tone="auf">Übernehmen</Type>
         </GlassButton>
       }
@@ -154,6 +168,21 @@ export function ActionEditSheet({
             style={[feld, target.kind === 'notiz' ? { minHeight: 96, textAlignVertical: 'top' } : null, webNoOutline]}
           />
         </View>
+
+        {buchung && (
+          <View style={{ gap: Spacing.xs }}>
+            <Type variant="label" tone="text2">Betrag</Type>
+            <TextInput
+              value={betrag}
+              onChangeText={setBetrag}
+              inputMode="decimal"
+              placeholder="0,00"
+              placeholderTextColor={colors.text3}
+              accessibilityLabel="Betrag in Euro"
+              style={[feld, webNoOutline]}
+            />
+          </View>
+        )}
 
         {target.kind !== 'notiz' && (
           <>
@@ -178,7 +207,7 @@ export function ActionEditSheet({
               )}
             </View>
 
-            <View style={{ gap: Spacing.xs }}>
+            {!buchung && <View style={{ gap: Spacing.xs }}>
               <PressableScale
                 accessibilityRole="switch"
                 accessibilityState={{ checked: zeit !== null }}
@@ -194,7 +223,7 @@ export function ActionEditSheet({
                 <SchalterBild an={zeit !== null} />
               </PressableScale>
               {zeit !== null && <TimeField value={zeit} onChange={setZeit} accessibilityLabel="Uhrzeit wählen" />}
-            </View>
+            </View>}
           </>
         )}
 
@@ -240,6 +269,19 @@ export function ActionEditSheet({
               {ablagen.map((o) => (
                 <Chip key={o} label={o} active={ablage === o} onPress={() => setAblage(o)} />
               ))}
+            </View>
+          </View>
+        )}
+
+        {buchung && (
+          <View style={{ gap: Spacing.xs }}>
+            <Type variant="label" tone="text2">Kategorie</Type>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm }}>
+              {kategorien
+                .filter((k) => k.art === (buchung.art === 'einnahme' ? 'ein' : 'aus'))
+                .map((k) => (
+                  <Chip key={k.id} label={k.name} active={kategorie === k.name} onPress={() => setKategorie(k.name)} />
+                ))}
             </View>
           </View>
         )}

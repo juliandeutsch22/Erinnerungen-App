@@ -3,10 +3,11 @@
 // mussten, weil die Schleife dreimal kopiert war.
 import { applyAssistantActions, type ApplyDeps, type UndoDeps, undoAppliedActions } from './applyActions';
 import type { AssistantAction } from './assistant';
-import type { List, Note, NoteFolder, Person, Task } from '@/data/types';
+import type { Buchung, List, NeueBuchung, Note, NoteFolder, Person, Task } from '@/data/types';
+import { KATEGORIEN_VORGABE } from '@/lib/haushalt';
 import type { DeviceEvent, EventDraft } from '@/lib/deviceCalendar';
 
-const leer: AssistantAction = { aufgaben: [], termine: [], listen: [], aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], ordner: [], ordnerAenderungen: [], tagAenderungen: [], checkliste: [], notizen: [] };
+const leer: AssistantAction = { aufgaben: [], termine: [], listen: [], aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], ordner: [], ordnerAenderungen: [], tagAenderungen: [], checkliste: [], notizen: [], buchungen: [], buchungAenderungen: [] };
 
 function list(id: string, name: string): List {
   return { id, name, icon: 'inbox', color: '#2B5FA6', goal: null, deadline: null, sort: 0, createdAt: '2026-07-01T08:00:00.000Z' };
@@ -100,6 +101,14 @@ function deps(over: Partial<ApplyDeps> = {}) {
   };
   return { deps: base, log, createdTasks, patches };
 }
+
+const zurueck = (d: ReturnType<typeof deps>): UndoDeps => ({
+  trashTask: async (id) => void d.log.push(`papierkorb:${id}`),
+  restoreTask: async () => {},
+  updateTask: async () => {},
+  trashNote: async () => {},
+  trashList: async () => {},
+});
 
 function person(id: string, name: string): Person {
   return { id, name, note: null, sort: 0, createdAt: '2026-07-01T08:00:00.000Z' };
@@ -492,13 +501,6 @@ describe('Änderungen: Wiederholung, Notiz und Schritte', () => {
 });
 
 describe('Bestehendes ändern — Termine, Notizen, Listen, Personen', () => {
-  const zurueck = (d: ReturnType<typeof deps>): UndoDeps => ({
-    trashTask: async (id) => void d.log.push(`papierkorb:${id}`),
-    restoreTask: async () => {},
-    updateTask: async () => {},
-    trashNote: async () => {},
-    trashList: async () => {},
-  });
   const termin = { key: 'e1', id: 'e1', title: 'Zahnarzt', notes: null, location: 'Wien', allDay: false, start: new Date(2026, 6, 28, 15), end: new Date(2026, 6, 28, 16), recurring: false } as unknown as DeviceEvent;
   const bezug = { key: 'e1', id: 'e1', titel: 'Zahnarzt', start: termin.start.toISOString(), ende: termin.end.toISOString(), ganztags: false };
   const notiz = (body: string, x: Partial<Note> = {}) => ({ id: 'n1', body, deletedAt: null, updatedAt: 'S1', pinned: false, listId: null, personId: null, eventId: null, ...x }) as Note;
@@ -685,5 +687,61 @@ describe('Ordner und Tags', () => {
     const res = await applyAssistantActions({ ...leer, notizAenderungen: [{ handle: 'N-1', bezug, ordner: 'Grün' }], ordnerAenderungen: [{ name: 'Reisen', in: 'Italien' }] }, d.deps);
     expect(d.log).toEqual([]);
     expect(res.uebersprungen).toHaveLength(2);
+  });
+});
+
+describe('Haushaltsbuch und Geburtstage', () => {
+  const eintrag = (o: Partial<Buchung> = {}): Buchung => ({
+    id: 'b111111', betrag: 80000, art: 'aus', titel: 'Miete', kategorie: 'wohnen', datum: '2026-01-01', rrule: 'monthly', bis: null, ausnahmen: {}, notiz: null, personId: null, listId: null, taskId: null, createdAt: '', deletedAt: null, ...o,
+  });
+  const mitHaushalt = (buchungen: Buchung[]) => {
+    const log: string[] = [];
+    const angelegt: NeueBuchung[] = [];
+    const haushalt: ApplyDeps['haushalt'] = {
+      stand: async () => ({ kategorien: KATEGORIEN_VORGABE, buchungen }),
+      anlegen: async (n) => {
+        angelegt.push(n);
+        return async () => void log.push(`weg:${n.titel}`);
+      },
+      aendern: async (x, s) => {
+        log.push(`${s.was}:${x.id}`);
+        return async () => void log.push(`zurück:${x.id}`);
+      },
+    };
+    return { log, angelegt, haushalt };
+  };
+
+  it('Einträge landen an Person und Projekt, auch an einem eben angelegten, und gehen wieder weg', async () => {
+    const h = mitHaushalt([]);
+    const d = deps({ haushalt: h.haushalt, buchungBezug: { listId: 'ort', personId: null } });
+    const r = await applyAssistantActions(
+      { ...leer, listen: [{ name: 'Umzug' }], buchungen: [{ titel: 'Farbe', betrag: 30, art: 'ausgabe', liste: 'umzug', person: 'Anna' }, { titel: 'Pinsel', betrag: 5, art: 'ausgabe' }] },
+      d.deps,
+    );
+    expect(h.angelegt).toMatchObject([{ titel: 'Farbe', betrag: 3000, listId: 'neu-Umzug', personId: 'p-Anna', datum: '2026-07-27' }, { titel: 'Pinsel', listId: 'ort', personId: null }]);
+    expect(r.buchungen).toBe(2);
+    await undoAppliedActions(r.rueckgaengig, zurueck(d));
+    expect(h.log).toEqual(['weg:Pinsel', 'weg:Farbe']);
+  });
+
+  it('ändert über den Bezug und sagt, was nicht mehr ging', async () => {
+    const h = mitHaushalt([eintrag(), eintrag({ id: 'weg', deletedAt: 'x' })]);
+    const c = (id: string, o = {}) => ({ handle: 'B-x', bezug: { id, titel: `T ${id}`, serie: true }, betrag: 850, ...o });
+    const r = await applyAssistantActions({ ...leer, buchungAenderungen: [c('b111111'), c('weg'), c('b111111', { nur_am: '2026-07-02' })] }, deps({ haushalt: h.haushalt }).deps);
+    expect(h.log).toEqual(['ab:b111111']);
+    expect(r.aenderungen).toBe(1);
+    expect(r.uebersprungen).toEqual(['„T weg“ steht nicht mehr im Haushaltsbuch.', '„T b111111“ kommt an diesem Tag nicht mehr vor und bleibt, wie es ist.']);
+  });
+
+  it('ist es ausgeschaltet, wird nichts still verschluckt', async () => {
+    const r = await applyAssistantActions({ ...leer, buchungen: [{ titel: 'x', betrag: 1, art: 'ausgabe' }] }, deps().deps);
+    expect([r.buchungen, r.uebersprungen]).toEqual([0, ['Das Haushaltsbuch ist ausgeschaltet.']]);
+  });
+
+  it('ein Geburtstag kommt an die Person und lässt sich zurücknehmen', async () => {
+    const d = deps({ people: [person('p1', 'Anna')] });
+    const r = await applyAssistantActions({ ...leer, personen: [{ name: 'anna', geburtstag: '1990-05-12' }] }, d.deps);
+    await undoAppliedActions(r.rueckgaengig, zurueck(d));
+    expect(d.log).toEqual(['person-neu:p1:{"geburtstag":"1990-05-12"}', 'person-neu:p1:{"geburtstag":null}']);
   });
 });

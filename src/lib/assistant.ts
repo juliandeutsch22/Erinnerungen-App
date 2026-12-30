@@ -32,7 +32,6 @@ import {
   type OrdnerAenderung,
   type TagAenderung,
   notizKuerzel,
-  notizText,
   notizZeile,
   type PersonenEintrag,
   type SichtTermin,
@@ -46,6 +45,21 @@ import {
   vorkommen,
 } from '@/lib/aenderungen';
 import type { DeviceEvent } from '@/lib/deviceCalendar';
+import { geburtstagText, leseGeburtstag } from '@/lib/geburtstage';
+import { type Kategorie, leseBetrag, vorkommen as malAm } from '@/lib/haushalt';
+import {
+  type BuchungAenderung,
+  describeBuchungAenderung,
+  describeEintrag,
+  findeBuchungKuerzel,
+  findeKategorie,
+  haushaltSuchen,
+  type HaushaltStand,
+  haushaltUeberblick,
+  mitKategorie,
+  type NeuerEintrag,
+  type Richtung,
+} from '@/lib/haushaltAssistent';
 import { Abgebrochen, type Denkstufe, fragModell, GeminiFehlschlag, type Rohantwort, type ToolCall } from '@/lib/gemini';
 
 /** Wie viele Verlaufs-Nachrichten mitgeschickt werden (Kosten-/Limit-Schutz). */
@@ -138,6 +152,17 @@ const P_VORSCHLAGEN =
   '- Ist etwas mehrdeutig und wäre das Falsche ärgerlich (zwei passende Aufgaben), frag kurz nach. Sonst nimm das ' +
   'Naheliegende und nenne deine Annahme.\n';
 
+/** Nur, wenn das Haushaltsbuch eingeschaltet ist. */
+const P_HAUSHALT =
+  'HAUSHALTSBUCH: Geld, das ausgegeben oder eingenommen WURDE oder regelmäßig fließt („12,50 beim Billa“, „Gehalt 2.100“, „Netflix ' +
+  '12,99 im Monat“, ein Kassenbon), gehört in „buchungen“. Was erst noch zu bezahlen ist („Rechnung überweisen, 80 €“), bleibt eine ' +
+  'Aufgabe. Ein Kassenbon ist EIN Eintrag mit der Endsumme, außer der Nutzer will ihn aufgeteilt. Schätze nie einen Betrag; fehlt ' +
+  'er, frag nach. Bewerte Ausgaben nicht und gib keine ungefragten Spartipps.\n';
+const P_HAUSHALT_AENDERN =
+  '- Einträge im Haushaltsbuch (B-…) änderst du über „buchungAenderungen“.\n';
+const P_HAUSHALT_SEHEN =
+  'Fragen zu Geld beantwortest du mit haushalt_ansehen: es liefert fertige Summen für jeden Zeitraum. Rechne nicht selbst zusammen.\n';
+
 const P_NACHSEHEN =
   'NACHSEHEN: Der Überblick ist ein Auszug. Reicht er nicht, schlag nach statt zu raten — mehreres am besten in einem Zug: ' +
   'aufgaben_suchen (auch erledigte), liste_inhalt, notizen_suchen (auch nach Ordner und Tag), notiz_lesen (der Überblick zeigt nur Titel), ' +
@@ -157,9 +182,10 @@ export type PromptMode =
   | 'erfassen';
 
 /** `nachsehen` nur, wo die Werkzeuge auch mitgehen. */
-export function systemPrompt(mode: PromptMode = 'voll', nachsehen = true): string {
-  if (mode === 'erfassen') return P_ROLLE + P_ERFASSEN + P_SORTIEREN + P_NOTIZFORM + P_BILDER;
-  return P_ROLLE + P_REISE + P_VORSCHLAGEN + P_SORTIEREN + P_NOTIZFORM + P_BILDER + (nachsehen ? P_NACHSEHEN : '');
+export function systemPrompt(mode: PromptMode = 'voll', nachsehen = true, haushalt = false): string {
+  const h = haushalt ? P_HAUSHALT : '';
+  if (mode === 'erfassen') return P_ROLLE + P_ERFASSEN + P_SORTIEREN + h + P_NOTIZFORM + P_BILDER;
+  return P_ROLLE + P_REISE + P_VORSCHLAGEN + (haushalt ? P_HAUSHALT_AENDERN : '') + P_SORTIEREN + h + P_NOTIZFORM + P_BILDER + (nachsehen ? P_NACHSEHEN + (haushalt ? P_HAUSHALT_SEHEN : '') : '');
 }
 
 // ——— Die Form der Vorschläge (JSON-Schema) ———
@@ -356,15 +382,63 @@ const S_LISTEN_AENDERUNGEN = reihe(
   'Bestehende Listen und Projekte ändern.',
 );
 const S_PERSONEN = reihe(
-  { name: wort('Name der Person.'), neuer_name: wort('Neuer Name.'), telefon: wort('Telefonnummer.'), email: wort('E-Mail-Adresse.'), notiz: wort('Kommt zur Notiz der Person dazu.') },
+  { name: wort('Name der Person.'), neuer_name: wort('Neuer Name.'), telefon: wort('Telefonnummer.'), email: wort('E-Mail-Adresse.'), geburtstag: wort('YYYY-MM-DD, ohne bekanntes Jahr „12.5.“. Er kommt dann jedes Jahr von selbst in den Kalender — kein Termin nötig.'), notiz: wort('Kommt zur Notiz der Person dazu.') },
   ['name'],
   'Personen ergänzen, umbenennen oder ausdrücklich neu anlegen. Für die bloße Zuordnung genügt „person“ an der Aufgabe.',
 );
 
-const S_ERFASSEN = {
+
+const F_BETRAG = { type: 'number', description: 'Betrag in Euro, immer positiv, z. B. 12.5.' };
+const F_ART = { type: 'string', enum: ['ausgabe', 'einnahme'] };
+const kategorieFeld = (kategorien: Kategorie[]) => {
+  const namen = (art: Kategorie['art']) => kategorien.filter((k) => k.art === art).map((k) => k.name).join(', ');
+  return wort(`Für Ausgaben eine von: ${namen('aus')}. Für Einnahmen eine von: ${namen('ein')}. Passt keine klar, weglassen.`);
+};
+const F_GELD_WIEDERHOLUNG = wort('Nur wenn es regelmäßig fließt (Miete, Abo, Gehalt): weekly, monthly, yearly; mit Abstand every:3m (d Tage, w Wochen, m Monate, y Jahre). „datum“ ist dann das erste Mal.');
+const sBuchungen = (kategorien: Kategorie[]) =>
+  reihe(
+    {
+      titel: wort('Wofür oder von wem, kurz: „Billa“, „Miete“, „Gehalt“.'),
+      betrag: F_BETRAG,
+      art: F_ART,
+      datum: wort('Tag, an dem das Geld floss, YYYY-MM-DD. Weglassen = heute.'),
+      kategorie: kategorieFeld(kategorien),
+      wiederholung: F_GELD_WIEDERHOLUNG,
+      wiederholung_bis: wort('Letzter Tag der Wiederholung, YYYY-MM-DD.'),
+      person: wort('Name der Person, um die es geht — nur wenn genannt.'),
+      liste: wort('Name des Projekts, zu dem es gehört — nur wenn genannt.'),
+      notiz: wort('Zusatz.'),
+    },
+    ['titel', 'betrag', 'art'],
+    'Neue Einträge im Haushaltsbuch.',
+  );
+const sBuchungAenderungen = (kategorien: Kategorie[]) =>
+  reihe(
+    {
+      handle: wort('Kürzel des Eintrags, B-…'),
+      nur_am: wort('Bei Regelmäßigem: nur das Mal an genau diesem Tag ändern, YYYY-MM-DD.'),
+      ab: wort('Bei Regelmäßigem: ab diesem Tag anders, YYYY-MM-DD; frühere Male bleiben. Ohne Angabe gelten Betrag und Datum ab dem nächsten Mal.'),
+      papierkorb: { type: 'boolean', description: 'true legt den Eintrag in den Papierkorb; mit „nur_am“ entfällt nur dieses Mal, mit „ab“ endet er davor (Abo gekündigt).' },
+      titel: wort('Neuer Titel.'),
+      betrag: F_BETRAG,
+      art: F_ART,
+      datum: F_DATUM,
+      kategorie: kategorieFeld(kategorien),
+      wiederholung: F_GELD_WIEDERHOLUNG,
+      wiederholung_bis: wort('Letzter Tag der Wiederholung, YYYY-MM-DD.'),
+      person: wort('Dieser Person zuordnen.'),
+      liste: wort('Diesem Projekt zuordnen.'),
+      notiz: wort('Ersetzt die Notiz.'),
+      entfernen: weg(['wiederholung_bis', 'person', 'liste', 'notiz']),
+    },
+    ['handle'],
+    'Bestehende Einträge im Haushaltsbuch ändern.',
+  );
+
+const sErfassen = (kategorien?: Kategorie[]) => ({
   type: 'object',
-  properties: { aufgaben: S_AUFGABEN, termine: S_TERMINE, listen: S_LISTEN, ordner: S_ORDNER, notizen: S_NOTIZEN },
-} as const;
+  properties: { aufgaben: S_AUFGABEN, termine: S_TERMINE, listen: S_LISTEN, ordner: S_ORDNER, ...(kategorien ? { buchungen: sBuchungen(kategorien) } : {}), notizen: S_NOTIZEN },
+});
 
 const VORSCHLAGEN = 'vorschlagen';
 
@@ -379,7 +453,8 @@ function alsGoogleSchema(s: unknown): unknown {
 
 /** Der einzige Weg, etwas zu verändern: ein Vorschlag, den der Nutzer bestätigt.
  *  Eine Checkliste gibt es nur, wo eine Notiz offen ist, an die sie passt. */
-export const vorschlagen = (mitCheckliste = false) => ({
+/** `kategorien`: die des Haushaltsbuchs, wenn es eingeschaltet ist. */
+export const vorschlagen = (mitCheckliste = false, kategorien?: Kategorie[]) => ({
   name: VORSCHLAGEN,
   description:
     'Zeigt dem Nutzer eine Karte mit Vorschlägen zum Anlegen oder Ändern. Es passiert nichts, bevor er sie bestätigt. ' +
@@ -398,6 +473,7 @@ export const vorschlagen = (mitCheckliste = false) => ({
       ordner: S_ORDNER,
       ordnerAenderungen: S_ORDNER_AENDERUNGEN,
       tagAenderungen: S_TAG_AENDERUNGEN,
+      ...(kategorien ? { buchungen: sBuchungen(kategorien), buchungAenderungen: sBuchungAenderungen(kategorien) } : {}),
       ...(mitCheckliste ? { checkliste: worte('Neue Punkte für die Checkliste der geöffneten Notiz.') } : {}),
       notizen: S_NOTIZEN,
     },
@@ -509,6 +585,9 @@ export type AssistantAction = {
   tagAenderungen: TagAenderung[];
   checkliste: string[];
   notizen: NeueNotiz[];
+  /** Haushaltsbuch: neue Einträge und Änderungen an bestehenden. */
+  buchungen: NeuerEintrag[];
+  buchungAenderungen: BuchungAenderung[];
 };
 
 /**
@@ -550,7 +629,7 @@ export function actionDueDate(a: { datum?: string; wiederholung?: Rrule }, today
  * eine Vorschlagskarte ohne Zeilen mit totem Knopf.
  */
 export function hasCapturableActions(a: AssistantAction): boolean {
-  return a.aufgaben.length + a.termine.length + a.listen.length + a.ordner.length + a.notizen.length > 0;
+  return a.aufgaben.length + a.termine.length + a.listen.length + a.ordner.length + a.notizen.length + a.buchungen.length > 0;
 }
 
 /** Schritte einer Aktions-Aufgabe → echte Unteraufgaben. An EINER Stelle, damit
@@ -809,7 +888,7 @@ function leseTerminBezug(v: unknown): TerminBezug | undefined {
 
 /** Bleibt außer dem Namen des Ziels etwas übrig? Eine Änderung ohne Feld ist Rauschen. */
 const aendertEtwas = (c: object): boolean =>
-  Object.entries(c).some(([k, v]) => !['handle', 'name', 'bezug', 'terminBezug', 'terminNeu'].includes(k) && v !== undefined);
+  Object.entries(c).some(([k, v]) => !['handle', 'name', 'bezug', 'terminBezug', 'terminNeu', 'nur_am', 'ab'].includes(k) && v !== undefined);
 
 function leseTerminAenderung(x: Record<string, unknown>): TerminAenderung[] {
   const handle = kuerzelAus(x.handle);
@@ -907,7 +986,64 @@ function leseListenAenderung(x: Record<string, unknown>): ListenAenderung[] {
 
 function lesePerson(x: Record<string, unknown>): PersonenEintrag[] {
   const name = inhalt(x.name);
-  return name ? [{ name, neuer_name: inhalt(x.neuer_name), telefon: inhalt(x.telefon), email: inhalt(x.email), notiz: absatz(x.notiz) }] : [];
+  const geburtstag = leseGeburtstag(inhalt(x.geburtstag) ?? '', toDateStr(new Date())) ?? undefined;
+  return name ? [{ name, neuer_name: inhalt(x.neuer_name), telefon: inhalt(x.telefon), email: inhalt(x.email), geburtstag, notiz: absatz(x.notiz) }] : [];
+}
+
+/** In Euro, auf den Cent. Modelle schreiben 12.5, „12,50“ und „12,50 €“. */
+function leseEuro(v: unknown): number | undefined {
+  if (typeof v === 'string') {
+    const cent = leseBetrag(v);
+    return cent === null ? undefined : cent / 100;
+  }
+  const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+  return n > 0 && n < 1e8 ? n : undefined;
+}
+const leseRichtung = (v: unknown): Richtung | undefined => (v === 'ausgabe' || v === 'einnahme' ? v : undefined);
+
+function leseEintrag(x: Record<string, unknown>): NeuerEintrag[] {
+  const titel = inhalt(x.titel)?.split('\n')[0];
+  const betrag = leseEuro(x.betrag);
+  if (!titel || betrag === undefined) return [];
+  const wiederholung = leseWiederholung(x.wiederholung);
+  return [{
+    titel,
+    betrag,
+    art: leseRichtung(x.art) ?? 'ausgabe',
+    datum: leseDatum(x.datum),
+    kategorie: inhalt(x.kategorie),
+    wiederholung,
+    wiederholung_bis: wiederholung && leseDatum(x.wiederholung_bis),
+    notiz: absatz(x.notiz),
+    person: inhalt(x.person),
+    liste: inhalt(x.liste),
+  }];
+}
+
+function leseBuchungAenderung(x: Record<string, unknown>): BuchungAenderung[] {
+  const handle = kuerzelAus(x.handle);
+  if (!handle) return [];
+  const oder = leser(x);
+  const b = objekte([x.bezug])[0];
+  const id = inhalt(b?.id);
+  const c: BuchungAenderung = {
+    handle,
+    bezug: id ? { id, titel: inhalt(b.titel) ?? 'Eintrag', ...(b.serie === true ? { serie: true } : {}) } : undefined,
+    nur_am: leseDatum(x.nur_am),
+    ab: leseDatum(x.ab),
+    titel: inhalt(x.titel)?.split('\n')[0],
+    betrag: leseEuro(x.betrag),
+    art: leseRichtung(x.art),
+    datum: leseDatum(x.datum),
+    kategorie: inhalt(x.kategorie),
+    wiederholung: oder('wiederholung', leseWiederholung(x.wiederholung)),
+    wiederholung_bis: oder('wiederholung_bis', leseDatum(x.wiederholung_bis)),
+    notiz: oder('notiz', absatz(x.notiz)),
+    person: oder('person', inhalt(x.person)),
+    liste: oder('liste', inhalt(x.liste)),
+    papierkorb: ja(x.papierkorb),
+  };
+  return aendertEtwas(c) ? [c] : [];
 }
 
 /** Texte, die sich bei zwei Änderungen am selben Eintrag aneinanderreihen. */
@@ -1023,6 +1159,10 @@ export function leseVorschlag(wert: unknown): AssistantAction | null {
     ordnerAenderungen: objekte(raw.ordnerAenderungen).flatMap(leseOrdnerAenderung),
     tagAenderungen: objekte(raw.tagAenderungen).flatMap(leseTagAenderung),
     notizen: Array.isArray(raw.notizen) ? raw.notizen.flatMap(leseNeueNotiz) : [],
+    buchungen: objekte(raw.buchungen).flatMap(leseEintrag),
+    // Mehrere Änderungen an einer Serie („im Jänner anders“, „ab März anders“) sind
+    // verschiedene; angewendet wird nacheinander, jede auf dem Stand der vorigen.
+    buchungAenderungen: objekte(raw.buchungAenderungen).flatMap(leseBuchungAenderung),
   };
   return Object.values(a).some((x) => x.length > 0) ? a : null;
 }
@@ -1040,6 +1180,7 @@ export type Bekannt = {
   gelesen?: Set<string>;
   /** Heute, YYYY-MM-DD — eine neue Frist davor ist ein Rechenfehler. */
   heute?: string;
+  haushalt?: HaushaltStand;
 };
 
 const istKuerzel = (h: string, art: 'T' | 'N') => h.toUpperCase().startsWith(`${art}-`);
@@ -1053,7 +1194,9 @@ const gleichenNamens = (name: string) => (x: { name: string }) => x.name.trim().
 export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen: Bekannt): string[] {
   const maengel: string[] = [];
   const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
-  if (!a) return ['Der Vorschlag ist leer oder unlesbar. Fülle mindestens ein Feld aus.'];
+  const geld = wissen.haushalt ? unlesbaresGeld(r) : [];
+  if (!a) return geld.length > 0 ? geld : ['Der Vorschlag ist leer oder unlesbar. Fülle mindestens ein Feld aus.'];
+  maengel.push(...geld);
   for (const t of objekte(r.termine)) {
     if (!leseDatum(t.datum)) maengel.push(`Termin „${inhalt(t.titel) ?? '?'}“ hat kein gültiges Datum (YYYY-MM-DD).`);
   }
@@ -1078,7 +1221,7 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
   }
 
   for (const n of a.notizen) pruefeTermin(n.termin);
-  maengel.push(...pruefeOrdner(a, wissen));
+  maengel.push(...pruefeOrdner(a, wissen), ...pruefeHaushalt(a, wissen));
   for (const c of a.aenderungen) {
     const t = resolveTaskHandle(c.handle, wissen.tasks);
     if (!t && istKuerzel(c.handle, 'T')) maengel.push(`„${c.handle}“ ist ein Termin — dafür ist „terminAenderungen“ da.`);
@@ -1123,7 +1266,7 @@ export function pruefeVorschlag(raw: unknown, a: AssistantAction | null, wissen:
   if (wissen.lists) {
     const vorhanden = wissen.lists.map((x) => x.name).join(', ');
     const namen = [...wissen.lists.map((l) => l.name), ...a.listen.map((l) => l.name), ...a.listenAenderungen.flatMap((l) => l.neuer_name ?? [])];
-    const fremd = [...a.aufgaben, ...a.aenderungen, ...a.notizen, ...a.notizAenderungen].map((x) => x.liste).filter((l): l is string => !!l && !namen.some((n) => gleichenNamens(l)({ name: n })));
+    const fremd = [...a.aufgaben, ...a.aenderungen, ...a.notizen, ...a.notizAenderungen, ...a.buchungen, ...a.buchungAenderungen].map((x) => x.liste).filter((l): l is string => !!l && !namen.some((n) => gleichenNamens(l)({ name: n })));
     for (const l of new Set(fremd))
       maengel.push(`Eine Liste „${l}“ gibt es nicht. Vorhanden: ${vorhanden}. Lass das Feld weg oder leg sie über „listen“ an.`);
     for (const c of a.listenAenderungen) {
@@ -1165,6 +1308,38 @@ function pruefeOrdner(a: AssistantAction, wissen: Bekannt): string[] {
   }
   const tags = alleTags(wissen.notes ?? [], wissen.tasks).map((t) => t.tag);
   for (const c of a.tagAenderungen) if (!tags.includes(c.tag)) maengel.push(`Den Tag #${c.tag} gibt es nicht. Vorhanden: ${tags.map((t) => `#${t}`).join(' ') || 'keine'}.`);
+  return maengel;
+}
+
+/** Bei Geld zählt jedes Feld: ein still weggefallener Betrag fiele nicht auf. */
+function unlesbaresGeld(r: Record<string, unknown>): string[] {
+  const maengel: string[] = [];
+  for (const x of [...objekte(r.buchungen).map((b) => ({ ...b, neu: true })), ...objekte(r.buchungAenderungen)] as Record<string, unknown>[]) {
+    const wer = inhalt(x.titel) ?? inhalt(x.handle) ?? '?';
+    if ((x.neu || x.betrag != null) && leseEuro(x.betrag) === undefined) maengel.push(`„${wer}“ hat keinen gültigen Betrag in Euro (Zahl über 0). Ist keiner genannt, frag nach.`);
+    for (const k of ['datum', 'ab', 'nur_am', 'wiederholung_bis']) if (inhalt(x[k]) && !leseDatum(x[k])) maengel.push(`„${String(x[k])}“ ist kein gültiger Wert für ${k} (YYYY-MM-DD).`);
+  }
+  return maengel;
+}
+
+function pruefeHaushalt(a: AssistantAction, wissen: Bekannt): string[] {
+  const stand = wissen.haushalt;
+  if (!stand) return [];
+  const maengel: string[] = [];
+  const pruefeKategorie = (name: string | undefined, art: Kategorie['art']) => {
+    if (name && !findeKategorie(name, art, stand.kategorien))
+      maengel.push(`Eine Kategorie „${name}“ gibt es für ${art === 'ein' ? 'Einnahmen' : 'Ausgaben'} nicht. Vorhanden: ${stand.kategorien.filter((k) => k.art === art).map((k) => k.name).join(', ')}.`);
+  };
+  for (const n of a.buchungen) pruefeKategorie(n.kategorie, n.art === 'einnahme' ? 'ein' : 'aus');
+  for (const c of a.buchungAenderungen) {
+    const b = findeBuchungKuerzel(c.handle, stand.buchungen);
+    if (!b) {
+      maengel.push(`Einen Eintrag „${c.handle}“ gibt es im Haushaltsbuch nicht. Such ihn mit haushalt_ansehen oder frag nach.`);
+      continue;
+    }
+    pruefeKategorie(c.kategorie, c.art ? (c.art === 'einnahme' ? 'ein' : 'aus') : b.art);
+    if (b.rrule && c.nur_am && malAm(b, c.nur_am, c.nur_am).length === 0) maengel.push(`„${b.titel}“ hat am ${c.nur_am} kein Mal. Sieh mit haushalt_ansehen nach, an welchem Tag es liegt.`);
+  }
   return maengel;
 }
 
@@ -1213,6 +1388,12 @@ export function mitBezug(a: AssistantAction, wissen: Bekannt): AssistantAction |
     }),
     // Nur ein Name, und den gibt es schon: da ändert sich nichts.
     personen: a.personen.filter((p) => aendertEtwas(p) || !(wissen.people ?? []).some((x) => normalizePersonName(x.name) === normalizePersonName(p.name))),
+    // Ist das Haushaltsbuch aus, gibt es keinen Ort dafür.
+    buchungen: wissen.haushalt ? a.buchungen.map((n) => mitKategorie(n, wissen.haushalt!)) : [],
+    buchungAenderungen: a.buchungAenderungen.flatMap((c) => {
+      const e = findeBuchungKuerzel(c.handle, wissen.haushalt?.buchungen ?? []);
+      return e && !(e.rrule && c.nur_am && malAm(e, c.nur_am, c.nur_am).length === 0) ? [{ ...c, bezug: { id: e.id, titel: e.titel, ...(e.rrule ? { serie: true } : {}) } }] : [];
+    }),
   };
   return Object.values(b).some((x) => x.length > 0) ? b : null;
 }
@@ -1251,6 +1432,8 @@ function kartenZeilen(a: AssistantAction): { titel: string; unter?: string; art:
     ...a.ordnerAenderungen.map((c) => ({ titel: c.name, unter: describeOrdnerAenderung(c), art: 'Ordner ändern' })),
     ...a.tagAenderungen.map((c) => ({ titel: `#${c.tag}`, unter: describeTagAenderung(c), art: 'Tag ändern' })),
     ...a.notizen.map((n) => ({ titel: noteTitle(n.text), unter: describeNeueNotiz(n, a.termine) || undefined, art: 'Notiz' })),
+    ...a.buchungen.map((n) => ({ titel: n.titel, unter: describeEintrag(n, (d) => d), art: 'Haushaltsbuch' })),
+    ...a.buchungAenderungen.map((c) => ({ titel: `[${c.handle}] ${c.bezug?.titel ?? ''}`.trim(), unter: describeBuchungAenderung(c, (d) => d), art: 'Haushaltsbuch ändern' })),
   ];
 }
 
@@ -1404,8 +1587,10 @@ export function buildAppContext(input: {
   calendarDenied?: boolean;
   /** Ordner für Notizen. */
   ordner?: NoteFolder[];
+  /** Fehlt, wenn das Haushaltsbuch ausgeschaltet ist. */
+  haushalt?: HaushaltStand;
 }): string {
-  const { events, tasks, lists, notes, people, today, calendarDenied, ordner = [], bis = addDays(today, UEBERBLICK_TAGE) } = input;
+  const { events, tasks, lists, notes, people, today, calendarDenied, ordner = [], haushalt, bis = addDays(today, UEBERBLICK_TAGE) } = input;
   // Der Wochentag steht dabei, weil Modelle ihn sonst gern falsch ausrechnen.
   const mitTag = (d: string) => `${WD[parseDateStr(d).getDay()]} ${d}`;
   const gekuerzt = (alle: number, max: number, werkzeug: string) => (alle > max ? [`- … und ${alle - max} weitere (${werkzeug})`] : []);
@@ -1500,12 +1685,18 @@ export function buildAppContext(input: {
     `Ordner für Notizen: ${ordnerZeilen.length ? ordnerZeilen.join(', ') : 'keine'}`,
     ...(tags.length ? [`Tags: ${tags.join(' ')}`] : []),
     '',
-    `Personen: ${(people ?? []).length ? (people ?? []).map((p) => p.name).join(', ') : 'keine'}`,
+    `Personen: ${(people ?? []).length ? (people ?? []).map((p) => `${p.name}${p.geburtstag ? ` (Geburtstag ${geburtstagText(p.geburtstag)})` : ''}`).join(', ') : 'keine'}`,
     '',
-    'Das ist ein Auszug: Erfinde nichts dazu. Die Kürzel in eckigen Klammern gehören zu Aufgaben, Terminen (T-…) und ' +
-      'Notizen (N-…). Sie sind nur für „vorschlagen“ da und haben im Antworttext nichts verloren.',
+    ...(haushalt ? [haushaltUeberblick(haushalt, today, namenAus(lists, people)), ''] : []),
+    'Das ist ein Auszug: Erfinde nichts dazu. Die Kürzel in eckigen Klammern gehören zu Aufgaben, Terminen (T-…), ' +
+      `Notizen (N-…)${haushalt ? ' und Einträgen im Haushaltsbuch (B-…)' : ''}. Sie sind nur für „vorschlagen“ da und haben im Antworttext nichts verloren.`,
   ].join('\n');
 }
+
+const namenAus = (lists: List[], people: Person[] = []) => ({
+  liste: (id: string) => (id === 'default' ? undefined : lists.find((l) => l.id === id)?.name),
+  person: (id: string) => people.find((p) => p.id === id)?.name,
+});
 
 /** „Reisen / Italien“, bei einem intelligenten Ordner samt seinen Regeln. */
 function ordnerZeile(f: NoteFolder, alle: NoteFolder[], lists: List[], people: Person[] = []): string {
@@ -1535,6 +1726,8 @@ export type ToolData = {
   termine?: (von: string, bis: string) => Promise<(TerminZeile & { notes?: string | null })[] | null>;
   /** Was dem Modell vorlag. Wächst beim Nachsehen mit; nur daraus darf es ändern. */
   gesehen?: { termine: SichtTermin[]; notizen: Set<string> };
+  /** Fehlt, wenn das Haushaltsbuch ausgeschaltet ist. */
+  haushalt?: HaushaltStand;
 };
 
 /** Wie viele Werkzeug-Runden höchstens, bevor eine Antwort kommen MUSS.
@@ -1596,6 +1789,23 @@ export const ASSISTANT_TOOLS = [
     parameters: alsGoogleSchema({ type: 'object', properties: { titel: wort('Kürzel (N-…) oder Titel der Notiz.') }, required: ['titel'] }),
   },
 ];
+
+const HAUSHALT_TOOL = {
+  name: 'haushalt_ansehen',
+  description: 'Haushaltsbuch eines Zeitraums: Summen (gesamt, je Kategorie, je Monat) und die einzelnen Einträge mit Kürzel. Alles eingrenzbar.',
+  parameters: alsGoogleSchema({
+    type: 'object',
+    properties: {
+      von: wort('Erster Tag, YYYY-MM-DD. Ohne Angabe: der laufende Monat.'),
+      bis: wort('Letzter Tag, YYYY-MM-DD.'),
+      text: wort('Suchwörter in Titel, Notiz oder Kategorie. Alle müssen vorkommen.'),
+      kategorie: wort('Nur diese Kategorie.'),
+      art: F_ART,
+      person: wort('Nur zu dieser Person.'),
+      liste: wort('Nur zu diesem Projekt.'),
+    },
+  }),
+};
 
 const argStr = (args: Record<string, unknown>, key: string): string =>
   typeof args[key] === 'string' ? (args[key] as string).trim().toLowerCase() : '';
@@ -1745,6 +1955,18 @@ export async function runAssistantTool(call: ToolCall, data: ToolData): Promise<
     return `${hinweis.join(' · ')}\n${ganz ? hit.body : `${hit.body.slice(0, NOTE_CONTEXT_LIMIT)}\n[gekürzt]`}`;
   }
 
+  if (call.name === HAUSHALT_TOOL.name) {
+    if (!data.haushalt) return 'Das Haushaltsbuch ist ausgeschaltet.';
+    const { args } = call;
+    return haushaltSuchen(
+      { von: leseDatum(args.von), bis: leseDatum(args.bis), text: inhalt(args.text), kategorie: inhalt(args.kategorie), art: leseRichtung(args.art), person: inhalt(args.person), liste: inhalt(args.liste) },
+      data.haushalt,
+      data.today,
+      namenAus(data.lists, data.people),
+      TOOL_RESULT_LIMIT,
+    );
+  }
+
   return `Unbekanntes Werkzeug „${call.name}".`;
 }
 
@@ -1825,6 +2047,8 @@ export type AnfrageTeile = {
   mitCheckliste?: boolean;
   /** Wurden die Vorschläge dieser Nachricht übernommen? */
   uebernommen?: (messageId: string) => boolean;
+  /** Kategorien des Haushaltsbuchs, wenn es eingeschaltet ist. */
+  kategorien?: Kategorie[];
 };
 
 /**
@@ -1842,9 +2066,10 @@ export function buildRequestBody({
   mode = 'voll',
   mitCheckliste = false,
   uebernommen,
+  kategorien,
 }: AnfrageTeile): Record<string, unknown> & { contents: { role: string; parts: Record<string, unknown>[] }[] } {
   const note = memory?.trim().slice(0, MEMORY_LIMIT) ?? '';
-  const system = systemPrompt(mode, nachsehen) + (note ? `\nMERKZETTEL des Nutzers — seine festen Vorgaben, immer beachten:\n${note}` : '');
+  const system = systemPrompt(mode, nachsehen, !!kategorien) + (note ? `\nMERKZETTEL des Nutzers — seine festen Vorgaben, immer beachten:\n${note}` : '');
 
   const contents: { role: string; parts: Record<string, unknown>[] }[] = [];
   let karte: string | null = null;
@@ -1878,7 +2103,7 @@ export function buildRequestBody({
     contents,
     ...(mode === 'voll'
       ? {
-          tools: [{ functionDeclarations: [vorschlagen(mitCheckliste), ...(nachsehen ? ASSISTANT_TOOLS : [])] }],
+          tools: [{ functionDeclarations: [vorschlagen(mitCheckliste, kategorien), ...(nachsehen ? ASSISTANT_TOOLS : []), ...(nachsehen && kategorien ? [HAUSHALT_TOOL] : [])] }],
           // VALIDATED hält Aufrufe an ihr Schema; mit AUTO kommen sie öfter kaputt an.
           toolConfig: { functionCallingConfig: { mode: 'VALIDATED' } },
         }
@@ -1887,7 +2112,7 @@ export function buildRequestBody({
       maxOutputTokens: AUSGABE_LIMIT,
       // Beim Erfassen ist die Antwort NUR die Karte: Google liefert dann
       // garantiert gültiges JSON in dieser Form.
-      ...(mode === 'erfassen' ? { responseMimeType: 'application/json', responseJsonSchema: S_ERFASSEN } : {}),
+      ...(mode === 'erfassen' ? { responseMimeType: 'application/json', responseJsonSchema: sErfassen(kategorien) } : {}),
     },
   };
 }
@@ -1908,6 +2133,8 @@ export type AskOptions = Pick<AnfrageTeile, 'images' | 'mode' | 'mitCheckliste' 
   denken?: Denkstufe;
   /** Die Antwort braucht einen Text, eine Karte allein genügt nicht. */
   textNoetig?: boolean;
+  /** Das Haushaltsbuch, wo es keinen Überblick gibt. Sonst kommt es aus `toolData`. */
+  haushalt?: HaushaltStand;
 };
 
 /**
@@ -1943,8 +2170,8 @@ export async function askAssistant(
   memory: string | null,
   opts: AskOptions = {},
 ): Promise<string> {
-  const { onDelta, onNeu, signal, toolData, aenderbar, images = [], mode = 'voll', mitCheckliste, uebernommen, denken = mode === 'erfassen' ? 'minimal' : 'low', textNoetig } = opts;
-  const basis = buildRequestBody({ messages, context, memory, nachsehen: !!toolData, images, mode, mitCheckliste, uebernommen });
+  const { onDelta, onNeu, signal, toolData, aenderbar, images = [], mode = 'voll', mitCheckliste, uebernommen, denken = mode === 'erfassen' ? 'minimal' : 'low', textNoetig, haushalt = toolData?.haushalt } = opts;
+  const basis = buildRequestBody({ messages, context, memory, nachsehen: !!toolData, images, mode, mitCheckliste, uebernommen, kategorien: haushalt?.kategorien });
   // Zusatz-Runden: der Zug des Modells und unsere Antwort darauf …
   let extra: unknown[] = [];
   // … und dasselbe als Text, falls ein anderes Modell die Runde übernimmt.
@@ -1989,7 +2216,7 @@ export async function askAssistant(
     const ergebnisse = new Map<ToolCall, string>();
 
     if (lesen.length === 0) {
-      const bekannt = wasBekannt(toolData, aenderbar);
+      const bekannt = { ...wasBekannt(toolData, aenderbar), haushalt };
       if (vorschlaege.length === 0 && mode === 'voll') {
         // Ein Modell ohne Werkzeuge hängt den Vorschlag als Block an den Text.
         const block = extractActions(text);
@@ -2086,7 +2313,7 @@ export async function erfasse(
   apiKey: string,
   wurf: string,
   memory: string | null,
-  opts: { listen: string[]; ordner?: NoteFolder[]; images?: AssistantImage[]; signal?: AbortSignal },
+  opts: { listen: string[]; ordner?: NoteFolder[]; images?: AssistantImage[]; signal?: AbortSignal; haushalt?: HaushaltStand },
 ): Promise<{ actions: AssistantAction | null; antwort: string }> {
   const msg: ChatMessage = { id: 'wurf', chatId: 'wurf', role: 'user', content: wurf, createdAt: new Date().toISOString() };
   const ordner = opts.ordner ?? [];
@@ -2097,13 +2324,14 @@ export async function erfasse(
       denken: streng ? 'low' : 'minimal',
       images: opts.images,
       signal: opts.signal,
+      haushalt: opts.haushalt,
     });
     const { actions } = extractActions(antwort);
     // Hier entsteht nur Neues: ohne Überblick zeigte jede Änderung ins Leere.
     if (actions && hasCapturableActions(actions)) {
-      const neu = { ...actions, aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], ordnerAenderungen: [], tagAenderungen: [] };
+      const neu = { ...actions, aenderungen: [], terminAenderungen: [], notizAenderungen: [], listenAenderungen: [], personen: [], ordnerAenderungen: [], tagAenderungen: [], buchungAenderungen: [] };
       // Nur Termine aus demselben Wurf sind hier bekannt — an die kann sich eine Aufgabe hängen.
-      return { actions: mitBezug(neu, { tasks: [], lists: null, ordner }), antwort: '' };
+      return { actions: mitBezug(neu, { tasks: [], lists: null, ordner, haushalt: opts.haushalt }), antwort: '' };
     }
   }
   return { actions: null, antwort: extractActions(antwort).clean };
