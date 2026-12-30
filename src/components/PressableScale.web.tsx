@@ -35,13 +35,13 @@ function schluckeLoslassen(): void {
     window.removeEventListener('click', halt, true);
     window.removeEventListener('touchend', ende, true);
     window.removeEventListener('touchcancel', ende, true);
-    window.removeEventListener('touchstart', weg, true);
+    window.removeEventListener('pointerdown', weg, true);
   };
   window.addEventListener('click', halt, true);
   window.addEventListener('touchend', ende, { capture: true, passive: false });
   window.addEventListener('touchcancel', ende, { capture: true, passive: false });
-  // Eine neue Berührung ist wieder eine eigene.
-  window.addEventListener('touchstart', weg, true);
+  // Was neu beginnt, ist wieder eine eigene Berührung — auch mit Maus oder Stift.
+  window.addEventListener('pointerdown', weg, true);
 }
 
 export function PressableScale({ pressedScale = 0.96, style, children, onPressIn, onLongPress, ...rest }: PressableScaleProps) {
@@ -59,8 +59,9 @@ export function PressableScale({ pressedScale = 0.96, style, children, onPressIn
       onLongPress={
         onLongPress &&
         ((e: GestureResponderEvent) => {
-          // Mit der Maus trifft das Loslassen nichts Neues.
-          if ((e.nativeEvent as { touches?: unknown[] }).touches?.length) schluckeLoslassen();
+          // Mit der Maus trifft das Loslassen nichts Neues. `touches` taugt dafür
+          // nicht: react-native-web füllt es auch bei der Maus.
+          if ((e.nativeEvent as { type?: string }).type?.startsWith('touch')) schluckeLoslassen();
           onLongPress(e);
         })
       }

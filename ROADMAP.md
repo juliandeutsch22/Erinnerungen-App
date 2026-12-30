@@ -325,6 +325,8 @@ Damit die Linie klar bleibt — diese Dinge wurden erwogen und verworfen:
 - ~~**Ordner für Notizen**~~ — in v1.72.0 verworfen, auf Wunsch des Nutzers vom
   29.12.2026 in v1.94.0 gebaut (UEBERGABE §8.99). Der Einwand bleibt beachtet: kein
   Ordner ist Pflicht, es gibt kein „Unsortiert“, und die Liste bleibt das Projekt.
+- **Bankanbindung, Fremdwährungen, Spar-Mahnungen** im Haushaltsbuch (v1.98.0) —
+  bräuchte Zugriff aufs Konto bzw. eine laufende Kursquelle, oder widerspricht „kein Druck“.
 - **Ein drittes Akzent-Hex, Alarm-Rot** — Design-Leitplanke (AGENTS.md).
 
 ## 8. Empfohlene Reihenfolge

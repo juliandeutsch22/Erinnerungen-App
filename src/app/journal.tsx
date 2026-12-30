@@ -360,8 +360,8 @@ export default function JournalScreen() {
                       <PressableScale
                         accessibilityLabel={
                           confirmPurge === e.id
-                            ? `Betrachtung vom ${e.date} endgültig löschen`
-                            : `Betrachtung vom ${e.date} endgültig löschen — bestätigen`
+                            ? `Betrachtung vom ${e.date} endgültig löschen — bestätigen`
+                            : `Betrachtung vom ${e.date} endgültig löschen`
                         }
                         onPress={() => {
                           if (confirmPurge !== e.id) {

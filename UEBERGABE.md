@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.97.0 (Build 142)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.98.0 (Build 143)**, Dezember 2026 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2616,6 +2616,38 @@ Segment, Kaestchen, Lot, Seitenleiste.
       unter „Vergangen“ mit „Galt bis …“.
     - **Nebenbei behoben:** Eine ältere App-Fassung löschte beim Abgleich Einstellungen, die sie
       nicht kannte (`einstellungenKonto.kenne`). Das gilt ab dieser Fassung.
+
+103. **Durchsicht der ganzen App, Haushaltsbuch, Geburtstage** (v1.98.0). Wunsch des Nutzers
+    vom 29.12.2026: Fehler und Lücken schließen, Bestehendes besser verknüpfen, und prüfen,
+    ob ein Haushaltsbuch passt.
+    - **Haushaltsbuch: ja, aber klein.** Es ist ein Nebenschauplatz, kein sechster Reiter: eine
+      Zeile unter „Listen“, sonst dort, wo das Geld anfällt. Die Eingabezeile erkennt
+      „12,50 € Billa“ und „800 € Miete jeden Monat“, Abhaken einer Aufgabe mit Euro-Betrag
+      bietet „Eintragen“ an, Person und Liste zeigen ihre Kosten, dazu Kalendertag, Suche und
+      Assistent. In den Einstellungen abschaltbar, dann ist es überall weg.
+    - **Logik in `lib/haushalt.ts`** (rein, getestet). Beträge in Cent. Eine Serie ist EINE
+      Buchung mit `rrule`, `bis` und `ausnahmen`; `vorkommen` rechnet die Male aus. „Ab jetzt“
+      teilt die Serie, „Rückgängig“ fügt sie zusammen. Was vergangen ist, ändert sich nur bei
+      „Alle“. Schreiben immer über `data/haushaltQueries.ts`.
+    - **Ohne Wertung:** kein Rot, keine Mahnung, kein Vergleich in Prozent. Ein Budget zeigt
+      sich als Messlatte, eine Mitteilung dazu gibt es nicht.
+    - **Assistent** (`lib/haushaltAssistent.ts`): trägt ein, ändert, sieht nach
+      (`haushalt_ansehen` rechnet die Summen selbst, das Modell soll nicht addieren).
+      Ausgeschaltet kommen Regel, Feld und Werkzeug gar nicht erst mit.
+    - **Grenzen:** keine Bankanbindung (bräuchte einen zugelassenen Kontodienst und Zugriff aufs
+      Konto), nur Euro (Kurse wären eine laufende fremde Quelle).
+    - **Geburtstage** an Personen (`lib/geburtstage.ts`), mit oder ohne Jahr (`--05-12`):
+      „Heute“, Kalender, Suche, Mitteilung, Assistent. Der 29.2. gilt sonst am 28.2.
+    - **Aufgabe als Termin eintragen** (langes Drücken): sie hängt danach am Termin. Nicht bei
+      Serien, die haben viele Tage.
+    - **Behoben:** Wiederholungen rutschten beim Verschieben auf Dauer auf einen anderen Tag, „am 31.“
+      nach dem Februar auf den 28.; „n Monate nach Erledigen“ zählte Tage; eine kopierte Liste
+      übernahm den Abschluss; eine gelöschte Person ließ sich nicht zurückholen.
+    - **Behoben:** Nach langem Drücken mit der MAUS war jeder weitere Klick tot (seit v1.96.0,
+      `schluckeLoslassen`): react-native-web füllt `touches` auch bei der Maus, gefragt wird
+      deshalb nach dem Ereignistyp.
+    - **Behoben:** Eine Einstellung ging verloren, wenn man sofort nach dem Umstellen schloss und
+      gerade ein großer Kalender lud. `einstellungenKonto` vermerkt sie jetzt sofort.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

@@ -187,7 +187,7 @@ export default function HaushaltScreen() {
               <ChevronRight size={20} color={colors.text2} strokeWidth={2} />
             </PressableScale>
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginTop: Spacing.sm }}>
+          <View style={{ gap: Spacing.sm, marginTop: Spacing.sm }}>
             <Zahl name="Einnahmen" wert={euro(ein)} />
             <Zahl name="Ausgaben" wert={euro(aus)} />
             <Zahl name={rest < 0 ? 'Mehr ausgegeben' : 'Übrig'} wert={euro(Math.abs(rest))} kraeftig />
@@ -352,11 +352,13 @@ export default function HaushaltScreen() {
   );
 }
 
+/** Zeile für Zeile statt nebeneinander: am Handy passten vierstellige Beträge
+ *  nicht in ein Drittel der Breite. */
 function Zahl({ name, wert, kraeftig = false }: { name: string; wert: string; kraeftig?: boolean }) {
   return (
-    <View style={{ flexGrow: 1, flexBasis: 90 }}>
-      <Type variant="caption" tone="text3">{name}</Type>
-      <Type variant="heading" tone={kraeftig ? 'teal' : 'text'} tabular numberOfLines={1}>{wert}</Type>
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: Spacing.md }}>
+      <Type variant="body" tone={kraeftig ? 'teal' : 'text2'}>{name}</Type>
+      <Type variant={kraeftig ? 'heading' : 'body'} tone={kraeftig ? 'teal' : 'text'} tabular>{wert}</Type>
     </View>
   );
 }

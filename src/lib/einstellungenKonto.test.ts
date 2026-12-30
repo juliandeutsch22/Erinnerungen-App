@@ -5,7 +5,8 @@ import { useSettings } from '@/theme/settings.store';
 
 import { einstellungenVerbinden } from './einstellungenKonto';
 
-jest.mock('@/data/kvStorage', () => ({ kvStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }));
+const mockFach = new Map<string, string>();
+jest.mock('@/data/kvStorage', () => ({ kvStorage: { getItem: (k: string) => mockFach.get(k) ?? null, setItem: (k: string, w: string) => void mockFach.set(k, w), removeItem: (k: string) => void mockFach.delete(k) } }));
 
 const eintrag = () => hole<Record<string, unknown>>('einstellungen', 'app');
 const ruhe = (ms = 40) => new Promise((r) => setTimeout(r, ms));
@@ -52,4 +53,27 @@ it('Erinnerungen an Termine reisen einzeln mit, und Unbekanntes bleibt stehen', 
   expect(await eintrag()).toMatchObject({ 'erinnerung:b': null, 'erinnerung:c': 120, ausDerZukunft: 1 });
   expect((await eintrag())?.['erinnerung:a']).toBeUndefined();
   ende();
+});
+
+it('umgestellt und sofort geschlossen: der nächste Start trägt es nach', async () => {
+  const OFFEN = 'stoa.einstellungen.offen';
+  await setzeKonto('schnell');
+  useSettings.setState({ summaryTime: '07:00', dayIntentions: { '2026-01-01': { text: 'Ruhe', done: false } } as never });
+  const ende = await einstellungenVerbinden();
+  useSettings.setState({ summaryTime: '09:00', dayIntentions: {} });
+  // Vermerkt, noch bevor irgendetwas gespeichert ist …
+  const vermerk = mockFach.get(OFFEN)!;
+  expect(JSON.parse(vermerk)).toEqual([['summaryTime', '09:00'], ['ausrichtung:2026-01-01']]);
+  await ruhe();
+  // … und danach wieder weg.
+  expect(mockFach.has(OFFEN)).toBe(false);
+  ende();
+
+  // Dasselbe, nur kam das Speichern nicht mehr dran.
+  await flicke('einstellungen', 'app', { summaryTime: '07:00', 'ausrichtung:2026-01-01': { text: 'Ruhe', done: false } } as never);
+  mockFach.set(OFFEN, vermerk);
+  (await einstellungenVerbinden())();
+  expect(useSettings.getState()).toMatchObject({ summaryTime: '09:00', dayIntentions: {} });
+  expect(await eintrag()).toMatchObject({ summaryTime: '09:00' });
+  expect(mockFach.has(OFFEN)).toBe(false);
 });

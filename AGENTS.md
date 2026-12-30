@@ -58,6 +58,11 @@ Kuppel-Blau und Oliv, Cormorant) ist abgelöst. Das neue Design gilt für iPhone
 - **Verknüpfungen** führen beim Antippen ans Ziel, gelöst wird nur über das ✕
   (`Verweise`); Termine immer über `terminWeg()`. Was man löscht, löst oder
   verwirft, bietet „Rückgängig“ an.
+- **Haushaltsbuch** bleibt ohne Wertung: kein Rot, keine Mahnung, keine Prozente.
+  Beträge in Cent, angezeigt über `euro()`/`mitVorzeichen()`, geschrieben über
+  `haushaltQueries`. Wo es auftaucht, hängt es an `settings.haushalt`.
+- **Fenster, die von überall aufgehen** (Buchung, Aufgabe als Termin), laufen über
+  `lib/fenster.ts`, nie über eigenen Zustand je Bildschirm.
 - **Sprache:** UI-Texte deutsch, ruhig, ohne Ausrufezeichen-Duktus;
   Feature-Namen bleiben (Abendbetrachtung, Braindump).
   **Personen heißen „Person", nie „Mensch"** (seit v1.76.0 durchgängig

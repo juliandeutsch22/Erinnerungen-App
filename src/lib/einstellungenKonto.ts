@@ -3,6 +3,7 @@
 // Führend bleibt der Settings-Store (er ist schon da, bevor irgendetwas
 // geladen ist). Hier wandert jede Änderung in EINEN Eintrag der Arbeitskopie
 // und kommt von dort zurück, wenn ein anderes Gerät etwas umgestellt hat.
+import { kvStorage } from '@/data/kvStorage';
 import { beiFremderAenderung, flicke, hole, schreibe } from '@/data/web/idb';
 import { gleich } from '@/data/web/zusammenfuehren';
 import { useSettings } from '@/theme/settings.store';
@@ -10,6 +11,10 @@ import { useSettings } from '@/theme/settings.store';
 const ID = 'app';
 const AUSRICHTUNG = 'ausrichtung:';
 const ERINNERUNG = 'erinnerung:';
+/** Was noch nicht in der Arbeitskopie steht. Die schreibt nebenher, und liest gerade
+ *  ein großer Kalender, dauert das: wer umstellt und sofort schließt, fände sonst
+ *  beim nächsten Öffnen den alten Stand. Das hier schreibt sofort. */
+const OFFEN = 'stoa.einstellungen.offen';
 
 // Nicht dabei: was nur dieses Gerät betrifft (Sperre, Datei-Sicherung, das
 // zuletzt erreichbare Modell) — und der Gemini-Schlüssel. Der ist ein
@@ -50,6 +55,15 @@ export function ausFeldern(f: Felder): Partial<Zustand> {
   return out as Partial<Zustand>;
 }
 
+function offenes(): Felder {
+  try {
+    // Ein Feld ohne Wert ist eines, das gelöscht wurde.
+    return Object.fromEntries((JSON.parse((kvStorage.getItem(OFFEN) as string | null) ?? '[]') as [string, unknown?][]).map(([k, w]) => [k, w]));
+  } catch {
+    return {};
+  }
+}
+
 /** Nach dem Öffnen des Kontos. Liefert das Ende der Verbindung. */
 export async function einstellungenVerbinden(): Promise<() => void> {
   let bekannt: Felder;
@@ -64,6 +78,9 @@ export async function einstellungenVerbinden(): Promise<() => void> {
     useSettings.setState(ausFeldern(felder));
     return true;
   };
+  const liegen = offenes();
+  if (Object.keys(liegen).length > 0 && (await hole('einstellungen', ID))) await flicke('einstellungen', ID, liegen);
+  kvStorage.removeItem(OFFEN);
   if (!(await uebernehmen())) {
     bekannt = zuFeldern(useSettings.getState());
     await schreibe('einstellungen', [{ id: ID, ...bekannt }]);
@@ -71,13 +88,24 @@ export async function einstellungenVerbinden(): Promise<() => void> {
 
   // Nacheinander: bei schnellem Tippen darf nichts Älteres zuletzt ankommen.
   let schlange = Promise.resolve();
+  let offen: Felder = {};
   const abmelden = useSettings.subscribe((s) => {
     const jetzt = zuFeldern(s);
     const patch: Felder = {};
     for (const k of new Set([...Object.keys(jetzt), ...Object.keys(bekannt).filter(kenne)])) if (!gleich(jetzt[k], bekannt[k])) patch[k] = jetzt[k];
     if (Object.keys(patch).length === 0) return;
     bekannt = { ...bekannt, ...patch };
-    schlange = schlange.then(() => flicke('einstellungen', ID, patch)).catch(() => {});
+    offen = { ...offen, ...patch };
+    const stand = offen;
+    kvStorage.setItem(OFFEN, JSON.stringify(Object.entries(offen).map(([k, w]) => (w === undefined ? [k] : [k, w]))));
+    schlange = schlange
+      .then(() => flicke('einstellungen', ID, patch))
+      .then(() => {
+        if (offen !== stand) return;
+        offen = {};
+        kvStorage.removeItem(OFFEN);
+      })
+      .catch(() => {});
   });
   const horchen = beiFremderAenderung(() => void schlange.then(uebernehmen).catch(() => {}));
   return () => {
