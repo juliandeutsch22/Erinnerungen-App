@@ -67,7 +67,7 @@ export function PhotoStrip({
 
   return (
     <View style={{ gap: Spacing.sm }}>
-      <Type variant="caption" tone="text3">{titel}</Type>
+      <Type variant="eyebrow" tone="text3">{titel}</Type>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

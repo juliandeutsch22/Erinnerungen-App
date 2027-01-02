@@ -23,6 +23,7 @@ import { PressableScale } from '@/components/PressableScale';
 import { TimeField } from '@/components/TimeField';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { Klapp } from '@/components/Zeile';
 import { useFolders } from '@/data/folderQueries';
 import type { List } from '@/data/types';
 import type { AssistantAction } from '@/lib/assistant';
@@ -200,11 +201,11 @@ export function ActionEditSheet({
                   {datum ? formatDueDate(datum, todayStr()) : 'Keins'}
                 </Type>
               </PressableScale>
-              {zeigeDatum && (
+              <Klapp offen={zeigeDatum}>
                 <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
                   <MiniCalendar selected={datum} onSelect={setDatum} />
                 </View>
-              )}
+              </Klapp>
             </View>
 
             {!buchung && <View style={{ gap: Spacing.xs }}>
@@ -222,7 +223,7 @@ export function ActionEditSheet({
                 <Type variant="body" style={{ flex: 1 }}>Uhrzeit</Type>
                 <SchalterBild an={zeit !== null} />
               </PressableScale>
-              {zeit !== null && <TimeField value={zeit} onChange={setZeit} accessibilityLabel="Uhrzeit wählen" />}
+              <Klapp offen={zeit !== null}><TimeField value={zeit ?? '09:00'} onChange={setZeit} accessibilityLabel="Uhrzeit wählen" /></Klapp>
             </View>}
           </>
         )}

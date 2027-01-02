@@ -8,6 +8,7 @@
 import { newId } from '../types';
 import type { EventDocument } from '../DocumentRepository';
 import type { EventPerson } from '../EventPersonRepository';
+import type { EventPhoto } from '../PhotoRepository';
 import { aendere, alle, ersetze, flicke, hole, loesche, nurHier, schreibe } from './idb';
 import { dateiLoeschen } from './dateien';
 
@@ -96,17 +97,17 @@ const ABFALL_RUHE_MS = 5 * 60_000;
 const abfall = async (): Promise<Abfall['uris']> => (await hole<Abfall>('meta', 'dateiabfall'))?.uris ?? [];
 const setzeAbfall = (uris: Abfall['uris']) => nurHier('meta', { id: 'dateiabfall', uris } as Abfall);
 
-async function merkeAbfall(uris: string[]): Promise<void> {
+export async function merkeAbfall(uris: string[]): Promise<void> {
   await setzeAbfall([...(await abfall()), ...uris.map((uri) => ({ uri, seit: Date.now() }))]);
 }
 
-/** Dateien gelöschter Termine entsorgen — außer denen, die wieder an einem
- *  Dokument hängen, weil das Löschen zurückgenommen wurde. */
+/** Dateien gelöschter Termine, Dokumente und Fotos entsorgen — außer denen, die
+ *  wieder irgendwo hängen, weil das Löschen zurückgenommen wurde. */
 export async function abfallEntsorgen(now = Date.now()): Promise<void> {
   const liste = await abfall();
   const reif = liste.filter((x) => now - x.seit >= ABFALL_RUHE_MS);
   if (reif.length === 0) return;
-  const gebraucht = new Set((await alle<EventDocument>('documents')).map((d) => d.uri));
+  const gebraucht = new Set([...(await alle<EventDocument>('documents')), ...(await alle<EventPhoto>('photos'))].map((d) => d.uri));
   for (const { uri } of reif) if (!gebraucht.has(uri)) await dateiLoeschen(uri);
   await setzeAbfall((await abfall()).filter((x) => !reif.some((r) => r.uri === x.uri)));
 }

@@ -1,5 +1,5 @@
 import { leseVorschlag } from './assistant';
-import { anzahlVorschlaege, nurGewaehlte, vorschlagZeilen } from './vorschlagZeilen';
+import { anzahlVorschlaege, nurAbgewaehlte, nurGewaehlte, vorschlagZeilen } from './vorschlagZeilen';
 
 const a = leseVorschlag({
   aufgaben: [{ titel: 'A' }, { titel: 'B' }],
@@ -25,6 +25,7 @@ it('jede Zeile hat einen eigenen Schlüssel, und abgewählt fällt genau sie weg
     const rest = nurGewaehlte(a, new Set([z.key]));
     expect(anzahlVorschlaege(rest)).toBe(zeilen.length - 1);
     expect(vorschlagZeilen(rest, [], '2026-07-27').map((x) => x.titel)).not.toContain(z.titel);
+    expect(vorschlagZeilen(nurAbgewaehlte(a, [z.key])!, [], '2026-07-27').map((x) => x.titel)).toEqual([z.titel]);
   }
 });
 

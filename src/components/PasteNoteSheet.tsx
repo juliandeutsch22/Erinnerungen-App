@@ -16,6 +16,7 @@ import { noteTitle } from '@/lib/noteLogic';
 import { ausMarkdown, schreibe } from '@/lib/notizForm';
 import { ausHtml, traegtForm } from '@/lib/notizHtml';
 import { webNoOutline } from '@/theme/layout';
+import { rememberUndo } from '@/lib/undo';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 
@@ -44,9 +45,9 @@ export function PasteNoteSheet({ onClose }: { onClose: () => void }) {
     return () => el?.removeEventListener('paste', einfuegen);
   }, []);
 
+  const body = (Platform.OS === 'web' ? text : ausMarkdown(text)).trim();
   const save = () => {
-    const body = (Platform.OS === 'web' ? text : ausMarkdown(text)).trim();
-    if (!body) return;
+    if (!body || createNote.isPending) return;
     createNote.mutate(
       { body },
       {
@@ -64,9 +65,12 @@ export function PasteNoteSheet({ onClose }: { onClose: () => void }) {
     <BottomSheet
       visible
       title="Notizen einfügen"
-      onClose={onClose}
+      onClose={() => {
+        if (body && !createNote.isPending) rememberUndo('Eingefügter Text verworfen', () => createNote.mutate({ body }));
+        onClose();
+      }}
       footer={
-        <GlassButton accessibilityLabel="Als Notiz speichern" onPress={save} disabled={text.trim().length === 0}>
+        <GlassButton accessibilityLabel="Als Notiz speichern" onPress={save} disabled={!body || createNote.isPending}>
           <ClipboardPaste size={17} color={colors.auf} strokeWidth={2.2} />
           <Type variant="label" tone="auf">Als Notiz speichern</Type>
         </GlassButton>

@@ -2,7 +2,7 @@
 // Farbe. Löschen zweistufig, Standardliste nie.
 import { CalendarClock, CalendarX2, CopyPlus, Trash2 } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
@@ -12,6 +12,7 @@ import { MiniCalendar } from '@/components/MiniCalendar';
 import { PressableScale } from '@/components/PressableScale';
 import { TextInput } from '@/components/TextInput';
 import { Type } from '@/components/Type';
+import { Klapp } from '@/components/Zeile';
 import { getListRepository, getTaskRepository } from '@/data';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
 import { queryKeys, useCreateList, useDeleteList, useTasks, useUpdateList } from '@/data/queries';
@@ -24,6 +25,7 @@ import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
+import { useEntwurf } from '@/lib/verlassen';
 
 export function ListEditorSheet({ list, onClose }: { list: List | null; onClose: () => void }) {
   const colors = useColors();
@@ -39,13 +41,18 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
   const [deadline, setDeadline] = useState<string | null>(list?.deadline ?? null);
   const [showCalendar, setShowCalendar] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const dupliziert = useRef(false);
   const qc = useQueryClient();
   const { data: allTasks } = useTasks();
 
   // Vorlagen-Duplikat: Kopie + frische Aufgaben in einem Rutsch anlegen.
   const duplicate = async () => {
-    if (!list) return;
-    const { list: copy, tasks: copiedTasks } = duplicateListWithTasks(list, allTasks ?? []);
+    if (!list || dupliziert.current) return; // ein zweiter Tipp legte sie zweimal an
+    dupliziert.current = true;
+    // Was hier schon geändert wurde, gilt für beide.
+    const stand = canSave ? { ...list, ...werte } : list;
+    if (canSave && entwurf.geaendert) sichern();
+    const { list: copy, tasks: copiedTasks } = duplicateListWithTasks(stand, allTasks ?? []);
     await getListRepository().create(copy);
     for (const t of copiedTasks) await getTaskRepository().create(t);
     await qc.invalidateQueries({ queryKey: queryKeys.lists });
@@ -59,16 +66,24 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
   const canDelete = isEdit && list.id !== DEFAULT_LIST_ID;
   const canSave = name.trim().length > 0;
 
+  const werte = { name: name.trim(), icon, color, goal: goal.trim() || null, deadline };
+  const entwurf = useEntwurf(werte);
+  const sichern = () => {
+    if (isEdit) updateList.mutate({ id: list.id, patch: werte });
+    else createList.mutate(werte);
+  };
   const save = () => {
     if (!canSave) return;
-    const goalValue = goal.trim().length > 0 ? goal.trim() : null;
-    if (isEdit) updateList.mutate({ id: list.id, patch: { name: name.trim(), icon, color, goal: goalValue, deadline } });
-    else createList.mutate({ name: name.trim(), icon, color, goal: goalValue, deadline });
+    sichern();
+    onClose();
+  };
+  const schliessen = () => {
+    if (canSave) entwurf.verworfen(isEdit ? 'Änderungen verworfen' : 'Neue Liste verworfen', sichern);
     onClose();
   };
 
   return (
-    <BottomSheet visible title={isEdit ? 'Liste bearbeiten' : 'Neue Liste'} onClose={onClose}>
+    <BottomSheet visible title={isEdit ? 'Liste bearbeiten' : 'Neue Liste'} onClose={schliessen}>
       <TextInput
         value={name}
         onChangeText={setName}
@@ -155,7 +170,7 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
       />
 
       <Type variant="label" tone="text2" style={{ marginBottom: Spacing.sm }}>Deadline (optional)</Type>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: showCalendar ? Spacing.md : Spacing.xl }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.md }}>
         <PressableScale
           accessibilityLabel="Deadline wählen"
           onPress={() => {
@@ -183,8 +198,8 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
           </PressableScale>
         )}
       </View>
-      {showCalendar && (
-        <View style={{ marginBottom: Spacing.xl }}>
+      <Klapp offen={showCalendar}>
+        <View style={{ marginBottom: Spacing.sm }}>
           <MiniCalendar
             selected={deadline}
             minDate={today}
@@ -194,8 +209,9 @@ export function ListEditorSheet({ list, onClose }: { list: List | null; onClose:
             }}
           />
         </View>
-      )}
+      </Klapp>
 
+      <View style={{ height: Spacing.sm }} />
       <GlassButton accessibilityLabel={isEdit ? 'Änderungen sichern' : 'Liste anlegen'} onPress={save} disabled={!canSave}>
         <Type variant="label" tone="auf">{isEdit ? 'Sichern' : 'Anlegen'}</Type>
       </GlassButton>

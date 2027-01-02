@@ -1411,8 +1411,8 @@ export function kartenText(vorschlaege: { titel: string; unter?: string; art: st
  * NUTZERS. Stünde es in der Antwort des Modells, schriebe es beim nächsten Mal
  * denselben Satz, statt die Funktion aufzurufen.
  */
-export const kartenHinweis = (karte: string, uebernommen = false): string =>
-  `[Deine Karte dazu: ${karte}. ${uebernommen ? 'Der Nutzer hat sie übernommen.' : 'Noch nicht übernommen.'}]`;
+export const kartenHinweis = (karte: string, uebernommen = false, abgewaehlt = ''): string =>
+  `[Deine Karte dazu: ${karte}. ${uebernommen ? `Der Nutzer hat sie übernommen${abgewaehlt ? `, aber ohne: ${abgewaehlt}. Das wollte er nicht` : ''}.` : 'Noch nicht übernommen.'}]`;
 
 function kartenZeilen(a: AssistantAction): { titel: string; unter?: string; art: string }[] {
   return [
@@ -2047,6 +2047,8 @@ export type AnfrageTeile = {
   mitCheckliste?: boolean;
   /** Wurden die Vorschläge dieser Nachricht übernommen? */
   uebernommen?: (messageId: string) => boolean;
+  /** Was er davon abgewählt hat. */
+  abgewaehlt?: (messageId: string, a: AssistantAction) => AssistantAction | null;
   /** Kategorien des Haushaltsbuchs, wenn es eingeschaltet ist. */
   kategorien?: Kategorie[];
 };
@@ -2066,6 +2068,7 @@ export function buildRequestBody({
   mode = 'voll',
   mitCheckliste = false,
   uebernommen,
+  abgewaehlt,
   kategorien,
 }: AnfrageTeile): Record<string, unknown> & { contents: { role: string; parts: Record<string, unknown>[] }[] } {
   const note = memory?.trim().slice(0, MEMORY_LIMIT) ?? '';
@@ -2076,7 +2079,8 @@ export function buildRequestBody({
   for (const m of messages.slice(-HISTORY_LIMIT)) {
     if (m.role === 'assistant') {
       const { clean, actions } = extractActions(m.content);
-      karte = actions ? kartenHinweis(kartenText(kartenZeilen(actions)), uebernommen?.(m.id)) : null;
+      const ohne = actions && abgewaehlt?.(m.id, actions);
+      karte = actions ? kartenHinweis(kartenText(kartenZeilen(actions)), uebernommen?.(m.id), ohne ? kartenText(kartenZeilen(ohne)) : '') : null;
       contents.push({ role: 'model', parts: [{ text: clean || 'Hier ist mein Vorschlag.' }] });
     } else {
       contents.push({ role: 'user', parts: [...(karte ? [{ text: karte }] : []), { text: m.content }] });
@@ -2118,7 +2122,7 @@ export function buildRequestBody({
 }
 
 /** Alles Optionale einer Anfrage an EINER Stelle. */
-export type AskOptions = Pick<AnfrageTeile, 'images' | 'mode' | 'mitCheckliste' | 'uebernommen'> & {
+export type AskOptions = Pick<AnfrageTeile, 'images' | 'mode' | 'mitCheckliste' | 'uebernommen' | 'abgewaehlt'> & {
   /** Jedes Textstück, sobald es eintrifft. */
   onDelta?: (delta: string) => void;
   /** Das bisher Gelieferte gilt nicht mehr (nachgesehen oder neu gefragt). */
@@ -2170,8 +2174,8 @@ export async function askAssistant(
   memory: string | null,
   opts: AskOptions = {},
 ): Promise<string> {
-  const { onDelta, onNeu, signal, toolData, aenderbar, images = [], mode = 'voll', mitCheckliste, uebernommen, denken = mode === 'erfassen' ? 'minimal' : 'low', textNoetig, haushalt = toolData?.haushalt } = opts;
-  const basis = buildRequestBody({ messages, context, memory, nachsehen: !!toolData, images, mode, mitCheckliste, uebernommen, kategorien: haushalt?.kategorien });
+  const { onDelta, onNeu, signal, toolData, aenderbar, images = [], mode = 'voll', mitCheckliste, uebernommen, abgewaehlt, denken = mode === 'erfassen' ? 'minimal' : 'low', textNoetig, haushalt = toolData?.haushalt } = opts;
+  const basis = buildRequestBody({ messages, context, memory, nachsehen: !!toolData, images, mode, mitCheckliste, uebernommen, abgewaehlt, kategorien: haushalt?.kategorien });
   // Zusatz-Runden: der Zug des Modells und unsere Antwort darauf …
   let extra: unknown[] = [];
   // … und dasselbe als Text, falls ein anderes Modell die Runde übernimmt.

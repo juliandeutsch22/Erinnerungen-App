@@ -47,8 +47,11 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
   }, [entries, todayEntry]);
 
   const gesichert = useRef<string | null>(null);
+  /** Wann hier zuletzt gesichert wurde — ein älterer Stand aus dem Bestand gilt dann nicht mehr. */
+  const gesichertAt = useRef('');
   const sichereText = (t: string) => {
     gesichert.current = t;
+    gesichertAt.current = new Date().toISOString();
     save.mutate({ date: today, text: t });
   };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -72,6 +75,7 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
     if (t === null) return;
     rettungMerken('abend', d, t);
     gesichert.current = t;
+    gesichertAt.current = new Date().toISOString();
     s.mutate({ date: d, text: t });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,6 +93,23 @@ export function JournalCard({ today, onFocusInput }: { today: string; onFocusInp
         setText((da) => (timer.current && da ? beideTexte(da, e.text, basis) : e.text));
       });
   });
+
+  // Auf der Seite „Alle Betrachtungen“ geändert, gelöscht oder zurückgeholt: diese
+  // Karte liegt darunter und schriebe beim nächsten Tippen den alten Text darüber.
+  const [warEintrag, setWarEintrag] = useState(false);
+  useEffect(() => {
+    if (entries === undefined || timer.current) return;
+    if (todayEntry) {
+      setWarEintrag(true);
+      if (todayEntry.updatedAt < gesichertAt.current || todayEntry.text === gesichert.current) return;
+      gesichert.current = todayEntry.text;
+      setText(todayEntry.text);
+    } else if (warEintrag) {
+      setWarEintrag(false);
+      gesichert.current = '';
+      setText('');
+    }
+  }, [entries, todayEntry, warEintrag]);
 
   // Nur bei aktivem Feld nachscrollen — sonst würde schon der Seitenaufbau
   // (initiale Größenmessung) die Heute-Seite ans Ende ziehen.

@@ -2,6 +2,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
+import { merkeAbfall } from '@/lib/dateiabfall';
+import { rememberUndo } from '@/lib/undo';
+
 import { EventDocument, makeDocument } from './DocumentRepository';
 import { getDocumentRepository } from './index';
 
@@ -34,7 +37,14 @@ export function useAddDocument() {
 export function useRemoveDocument() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => getDocumentRepository().remove(id),
+    mutationFn: async (doc: EventDocument) => {
+      await getDocumentRepository().remove(doc.id);
+      await merkeAbfall(doc.uri);
+      rememberUndo(`„${doc.name}“ gelöscht`, async () => {
+        await getDocumentRepository().add(doc);
+        void qc.invalidateQueries({ queryKey: docsKey });
+      });
+    },
     onSuccess: () => void qc.invalidateQueries({ queryKey: docsKey }),
   });
 }

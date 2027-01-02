@@ -20,7 +20,7 @@ function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
 function minToHHMM(min: number): string {
-  const m = Math.max(0, Math.min(1439, min));
+  const m = Math.max(0, Math.min(1440, min)); // 24:00 = bis Mitternacht
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
 function hhmmToMin(t: string): number {
@@ -47,6 +47,34 @@ export function buildDayTimeline(events: DeviceEvent[], tasks: Task[], day: stri
   }
   // Nach Startzeit; bei Gleichstand Termine vor Aufgaben.
   out.sort((a, b) => a.sortMin - b.sortMin || (a.kind === b.kind ? 0 : a.kind === 'event' ? -1 : 1));
+  return out;
+}
+
+/** So viele Minuten nimmt ein Eintrag auf der Stundenachse mindestens ein: kürzer
+ *  gezeichnet wäre er nicht mehr zu lesen. */
+export const MIND_MINUTEN = 33;
+
+/** Wer liegt neben wem? Was sich zeitlich überschneidet, teilt sich die Breite, statt
+ *  übereinander zu liegen. `von` ist die Zahl der Spalten in diesem Pulk. */
+export function spalten(entries: TimelineEntry[]): Map<string, { spalte: number; von: number }> {
+  const out = new Map<string, { spalte: number; von: number }>();
+  let pulk: string[] = [];
+  let enden: number[] = [];
+  const schliesse = () => {
+    for (const k of pulk) out.get(k)!.von = enden.length;
+    pulk = [];
+    enden = [];
+  };
+  for (const e of [...entries].sort((a, b) => a.sortMin - b.sortMin)) {
+    const ende = Math.max(e.end ? hhmmToMin(e.end) : 0, e.sortMin + MIND_MINUTEN);
+    if (enden.length > 0 && enden.every((x) => x <= e.sortMin)) schliesse();
+    let spalte = enden.findIndex((x) => x <= e.sortMin);
+    if (spalte < 0) spalte = enden.length;
+    enden[spalte] = ende;
+    pulk.push(e.key);
+    out.set(e.key, { spalte, von: 1 });
+  }
+  schliesse();
   return out;
 }
 

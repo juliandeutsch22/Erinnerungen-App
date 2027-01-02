@@ -108,8 +108,8 @@ type SettingsState = ErinnerungsWahl & {
   /** Ersetzt alle Tages-Sätze am Stück — nur für die Wiederherstellung. */
   setDayIntentions: (dayIntentions: Record<string, { text: string; done: boolean }>) => void;
   /** Was mit einer Antwort des Assistenten schon geschah (Schlüssel: Nachricht). */
-  antwortStand: Record<string, { uebernommen?: boolean; notizId?: string }>;
-  merkeAntwort: (id: string, stand: { uebernommen?: boolean; notizId?: string }) => void;
+  antwortStand: Record<string, { uebernommen?: boolean; /** Abgewählte Zeilen der Karte. */ ohne?: string[]; notizId?: string }>;
+  merkeAntwort: (id: string, stand: { uebernommen?: boolean; ohne?: string[]; notizId?: string }) => void;
   updateSavedFilter: (id: string, patch: Partial<Omit<SavedFilter, 'id'>>) => void;
   setAssistantMemory: (v: string) => void;
   setAssistantModel: (model: string) => void;

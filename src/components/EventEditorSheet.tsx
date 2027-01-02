@@ -43,6 +43,7 @@ import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
+import { rememberUndo } from '@/lib/undo';
 import { useToday } from '@/lib/useToday';
 
 function hm(d: Date): string {
@@ -213,8 +214,12 @@ export function EventEditorSheet({
       // `useCreateEvent`.
       createEvent.mutate({ calendarId, draft, personIds: neuePersonen, erinnerung: eigene, taskId });
     }
-    if (isEdit && aufgabe.trim()) createTask.mutate({ listId: DEFAULT_LIST_ID, title: aufgabe.trim(), eventId: event.id, dueDate: startDay });
+    sichereAufgabe();
     onSaved?.();
+  };
+  /** Die angefangene Aufgabe hängt sich auch an einen Termin, der selbst nur zu lesen ist. */
+  const sichereAufgabe = () => {
+    if (isEdit && aufgabe.trim()) createTask.mutate({ listId: DEFAULT_LIST_ID, title: aufgabe.trim(), eventId: event.id, dueDate: startDay });
   };
   const save = () => {
     if (!canSave) return;
@@ -223,11 +228,13 @@ export function EventEditorSheet({
   };
   const schliessen = () => {
     if (canSave) entwurf.verworfen(isEdit ? 'Änderungen verworfen' : 'Termin verworfen', sichern);
+    else if (nurLesen && aufgabe.trim()) entwurf.verworfen('Aufgabe verworfen', sichereAufgabe);
     onClose();
   };
   /** Einer Verknüpfung folgen: Getipptes wird vorher gesichert. */
   const verlassen = () => {
     if (canSave && entwurf.geaendert) sichern();
+    else if (nurLesen) sichereAufgabe();
     onClose();
   };
 
@@ -417,11 +424,11 @@ export function EventEditorSheet({
         <ErinnerungsZeile wert={gilt} ganztags={allDay} onWahl={waehleErinnerung} offen={section === 'erinnerung'} onOeffnen={() => toggleSection('erinnerung')} hinweis={erinnerungHinweis} statt={event?.klingeltSelbst ? 'Vom iPhone' : undefined} />
       </Group>
 
-      {multiDay && (
+      <Klapp offen={multiDay}>
         <Type variant="caption" tone="text3" style={{ marginTop: Spacing.sm }}>
           {endDay === addDays(startDay, 1) && !allDay && endTime <= startTime ? 'Geht über Nacht.' : 'Erstreckt sich über mehrere Tage.'}
         </Type>
-      )}
+      </Klapp>
 
       {/* Aufgaben zum Termin — macht den Termin zum kleinen Projekt
           (Vorbereiten, Mitbringen …). Erst für gespeicherte Termine. */}
@@ -577,6 +584,7 @@ function EventTasks({
                 onPress={() => {
                   hapticSelect();
                   updateTask.mutate({ id: t.id, patch: { eventId: null } });
+                  rememberUndo(`„${t.title}“ vom Termin gelöst`, () => updateTask.mutate({ id: t.id, patch: { eventId } }));
                 }}
                 style={{ padding: Spacing.xs }}
               >
@@ -653,12 +661,12 @@ function WhenRowView({
       </PressableScale>
       <Klapp offen={expanded}><Expanded>
           <View style={{ gap: Spacing.md }}>
-            {!allDay && (
+            <Klapp offen={!allDay}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Type variant="caption" tone="text3">Uhrzeit</Type>
                 <TimeField value={time} onChange={onChangeTime} accessibilityLabel={`${label} Uhrzeit wählen`} />
               </View>
-            )}
+            </Klapp>
             <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
               <MiniCalendar
                 selected={day}

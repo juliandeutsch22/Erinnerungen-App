@@ -2,6 +2,7 @@
 // Weg zurück. Fünf Bildschirme (Zeile, Braindump, Woche, Sprechen, Chat) hatten
 // dieselbe Verdrahtung je für sich, und nur einer davon konnte zurücknehmen.
 import { useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 
 import { LIST_COLORS } from '@/components/listMeta';
 import { DEFAULT_LIST_ID } from '@/data/ListRepository';
@@ -97,7 +98,7 @@ export function useUebernehmen() {
       trashList: (id) => deleteList.mutateAsync(id),
     });
 
-  return async (a: AssistantAction, her: Herkunft = {}) => {
+  const uebernehmen = async (a: AssistantAction, her: Herkunft) => {
     // Eine Liste, die es nicht mehr gibt, ist kein Ort — dann der Eingang.
     const listId = (lists ?? []).some((l) => l.id === her.listId) ? her.listId : null;
     const res = await applyAssistantActions(a, {
@@ -192,5 +193,17 @@ export function useUebernehmen() {
           }
         : undefined,
     };
+  };
+
+  // Ein zweiter Tipp, während der erste noch schreibt, legte alles doppelt an.
+  const laeuft = useRef<{ was: string; ergebnis: ReturnType<typeof uebernehmen> } | null>(null);
+  return (a: AssistantAction, her: Herkunft = {}) => {
+    const was = JSON.stringify(a);
+    if (laeuft.current?.was === was) return laeuft.current.ergebnis;
+    const ergebnis = uebernehmen(a, her).finally(() => {
+      if (laeuft.current?.was === was) laeuft.current = null;
+    });
+    laeuft.current = { was, ergebnis };
+    return ergebnis;
   };
 }

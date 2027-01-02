@@ -9,9 +9,10 @@
 //
 // Warum Zuordnung statt Ordner: siehe `Note.listId` in data/types.ts.
 import { Check } from 'lucide-react-native';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { AuswahlRest, AuswahlSuche, useAuswahlSuche } from '@/components/AuswahlSuche';
 import { BottomSheet } from '@/components/BottomSheet';
 import { PressableScale } from '@/components/PressableScale';
 import { Group, RowDivider } from '@/components/SheetParts';
@@ -24,9 +25,6 @@ import { useSettings } from '@/theme/settings.store';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing } from '@/theme/theme.tokens';
 
-/** So viele stehen zur Auswahl — genug für den Alltag, kurz genug fürs Sheet. */
-const MAX = 30;
-
 export function ProjektAnheftenSheet({ listId, onClose }: { listId: string; onClose: () => void }) {
   const colors = useColors();
   const { data: notes } = useNotes();
@@ -35,77 +33,85 @@ export function ProjektAnheftenSheet({ listId, onClose }: { listId: string; onCl
   const updateChat = useUpdateChat();
   const hasKey = useSettings((s) => s.geminiApiKey.length > 0);
 
-  // Zuerst, was schon dazugehört — sonst müsste man zum Lösen erst suchen.
-  const auswahlNotizen = useMemo(() => {
+  // Zuerst, was schon dazugehört — sonst müsste man zum Lösen erst suchen. Gemeint ist
+  // der Stand beim Öffnen: sonst spränge jede Zeile beim Antippen unter dem Finger weg.
+  const [dran] = useState(() => new Set([...(notes ?? []), ...(chats ?? [])].filter((x) => x.listId === listId).map((x) => x.id)));
+  const suche = useAuswahlSuche();
+  const sortierteNotizen = useMemo(() => {
     const aktiv = (notes ?? []).filter((n) => n.deletedAt === null);
-    return [...aktiv].sort((a, b) => Number(b.listId === listId) - Number(a.listId === listId)).slice(0, MAX);
-  }, [notes, listId]);
+    return [...aktiv].sort((a, b) => Number(dran.has(b.id)) - Number(dran.has(a.id)));
+  }, [notes, dran]);
 
-  const auswahlChats = useMemo(() => {
+  const sortierteChats = useMemo(() => {
     const aktiv = (chats ?? []).filter((c) => c.deletedAt === null);
-    return [...aktiv].sort((a, b) => Number(b.listId === listId) - Number(a.listId === listId)).slice(0, MAX);
-  }, [chats, listId]);
+    return [...aktiv].sort((a, b) => Number(dran.has(b.id)) - Number(dran.has(a.id)));
+  }, [chats, dran]);
+  const { zeige: auswahlNotizen, mehr: mehrNotizen } = suche.kuerze(sortierteNotizen, (n) => n.body);
+  const { zeige: auswahlChats, mehr: mehrChats } = suche.kuerze(sortierteChats, (c) => c.title);
 
   return (
     <BottomSheet visible title="Anheften" onClose={onClose}>
+      <AuswahlSuche text={suche.text} setText={suche.setText} platzhalter={hasKey ? 'Notiz oder Chat suchen' : 'Notiz suchen'} />
       <Type variant="eyebrow" tone="text3" style={{ marginBottom: Spacing.xs }}>Notizen</Type>
       {auswahlNotizen.length === 0 ? (
-        <Type variant="caption" tone="text3">Noch keine Notizen.</Type>
+        <Type variant="caption" tone="text3">{suche.sucht ? 'Keine passende Notiz.' : 'Noch keine Notizen.'}</Type>
       ) : (
         <Group>
           {auswahlNotizen.map((n, i) => {
-            const dran = n.listId === listId;
+            const da = n.listId === listId;
             return (
               <React.Fragment key={n.id}>
                 {i > 0 && <RowDivider />}
                 <PressableScale
-                  accessibilityLabel={`Notiz „${noteTitle(n.body)}" ${dran ? 'lösen' : 'anheften'}`}
+                  accessibilityLabel={`Notiz „${noteTitle(n.body)}" ${da ? 'lösen' : 'anheften'}`}
                   onPress={() => {
                     hapticSelect();
-                    updateNote.mutate({ id: n.id, patch: { listId: dran ? null : listId } });
+                    updateNote.mutate({ id: n.id, patch: { listId: da ? null : listId } });
                   }}
                   pressedScale={0.99}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2, paddingHorizontal: Spacing.md }}
                 >
                   <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{noteTitle(n.body)}</Type>
-                  {dran && <Check size={18} color={colors.teal} strokeWidth={2.4} />}
+                  {da && <Check size={18} color={colors.teal} strokeWidth={2.4} />}
                 </PressableScale>
               </React.Fragment>
             );
           })}
         </Group>
       )}
+      <AuswahlRest mehr={mehrNotizen} />
 
       {/* Chats nur mit Schlüssel — ohne Assistent gibt es sie schlicht nicht. */}
       {hasKey && (
         <>
           <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Chats</Type>
           {auswahlChats.length === 0 ? (
-            <Type variant="caption" tone="text3">Noch keine Chats.</Type>
+            <Type variant="caption" tone="text3">{suche.sucht ? 'Kein passender Chat.' : 'Noch keine Chats.'}</Type>
           ) : (
             <Group>
               {auswahlChats.map((c, i) => {
-                const dran = c.listId === listId;
+                const da = c.listId === listId;
                 return (
                   <React.Fragment key={c.id}>
                     {i > 0 && <RowDivider />}
                     <PressableScale
-                      accessibilityLabel={`Chat „${c.title}" ${dran ? 'lösen' : 'anheften'}`}
+                      accessibilityLabel={`Chat „${c.title}" ${da ? 'lösen' : 'anheften'}`}
                       onPress={() => {
                         hapticSelect();
-                        updateChat.mutate({ id: c.id, patch: { listId: dran ? null : listId } });
+                        updateChat.mutate({ id: c.id, patch: { listId: da ? null : listId } });
                       }}
                       pressedScale={0.99}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm + 2, paddingHorizontal: Spacing.md }}
                     >
                       <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{c.title}</Type>
-                      {dran && <Check size={18} color={colors.teal} strokeWidth={2.4} />}
+                      {da && <Check size={18} color={colors.teal} strokeWidth={2.4} />}
                     </PressableScale>
                   </React.Fragment>
                 );
               })}
             </Group>
           )}
+          <AuswahlRest mehr={mehrChats} />
         </>
       )}
 

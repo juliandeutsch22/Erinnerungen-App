@@ -1,6 +1,6 @@
 # ÜBERGABE-PROTOKOLL — Stoa
 
-Stand: **v1.98.1 (Build 144)**, Dezember 2026 · Branch-Modell siehe §3.
+Stand: **v1.99.0 (Build 145)**, Jänner 2027 · Branch-Modell siehe §3.
 
 > ⚠️ **Native-Falle (gekostet: mehrere Fehl-Releases):** `Easing` für Reanimated
 > **immer** aus `react-native-reanimated` importieren, NIE aus `react-native`.
@@ -2653,6 +2653,27 @@ Segment, Kaestchen, Lot, Seitenleiste.
     30.12.2026. Gespeicherte Schritte waren seit jeher nur abzuhaken oder zu löschen. Jetzt ist
     ihr Text selbst das Feld, auch bei erledigten. Enter schließt ab, leer geräumt fällt der
     Schritt weg (beim Verlassen des Felds und in `stand()` beim Sichern).
+
+105. **Bewegungen, Fenster und Fehlersuche** (v1.99.0). Auftrag des Nutzers vom Jänner 2027:
+    alle Animationen und Fenster durchgehen, danach allgemein nach Fehlern und Lücken suchen.
+    - **Die Meldung „Rückgängig“ steht auch im offenen Fenster** (`UndoBar imFenster`). Vorher lag
+      sie dahinter: ein im Fenster gelöschtes Foto oder Dokument war nicht zurückzuholen. Die
+      Dateien selbst räumt erst `lib/dateiabfall.ts` weg, wenn das Angebot verfallen ist.
+    - **Fotos in der Großansicht** folgen im Browser dem Finger (`PhotoViewer.web.tsx`); gelöscht
+      wird immer das gezeigte Foto.
+    - **Entwürfe** von Liste und Ordner gehen beim Schließen nicht verloren, sie lassen sich wie
+      bei Aufgabe und Termin zurückholen.
+    - **Verknüpfen-Fenster** haben eine Suche (`AuswahlSuche`, `lib/auswahl.ts`) und zeigen
+      Ausgewähltes immer. Vorher endete die Liste still.
+    - **Wochenansicht:** Termine, die sich überschneiden, stehen nebeneinander (`dayTimeline.ts`).
+    - **Backup, ernst:** Der Stand vor dem Wiederherstellen trug nur das Datum. Ein zweites
+      Wiederherstellen am selben Tag überschrieb die Rettungskopie des ersten. Jetzt trägt er die
+      Uhrzeit, die letzten zwei bleiben neben den Wochenständen (`autoBackup.ts`). Eine falsche
+      Datei wird vorher abgewiesen (`leseBackup`), und ohne Schutz-Stand braucht es einen zweiten Tipp.
+    - **Assistent:** erfährt, was auf einer Karte abgewählt wurde, und hält es nicht mehr für
+      angelegt. Scheitert nur die Checkliste, legt ein zweiter Tipp nicht alles doppelt an.
+    - **Abendbetrachtung:** die Karte auf „Heute“ zieht nach, was unter `/journal` geändert,
+      gelöscht oder zurückgeholt wurde. Vorher schrieb sie den alten Text wieder darüber.
 
 ## 9. Fokus der nächsten Session: Design + neue Ideen + Features
 

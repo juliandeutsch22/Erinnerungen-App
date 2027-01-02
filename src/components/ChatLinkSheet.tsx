@@ -9,6 +9,7 @@ import { Check } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { AuswahlRest, AuswahlSuche, useAuswahlSuche } from '@/components/AuswahlSuche';
 import { BottomSheet } from '@/components/BottomSheet';
 import { PersonWahl } from '@/components/PersonWahl';
 import { PressableScale } from '@/components/PressableScale';
@@ -41,11 +42,18 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
 
   const chat = (chats ?? []).find((c) => c.id === chatId);
 
+  // Was beim Öffnen verknüpft war, bleibt in der Auswahl, auch wenn man es löst:
+  // ein Tipp daneben ließe sich sonst nicht zurücknehmen.
+  const [zuerst, setZuerst] = useState(chat);
+  if (!zuerst && chat) setZuerst(chat);
+
   const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
-  const { data: events } = useDeviceEvents(today, addDays(today, 14), calGranted);
+  const suche = useAuswahlSuche();
+  // Wer sucht, meint auch einen Termin in drei Monaten.
+  const { data: events } = useDeviceEvents(today, addDays(today, suche.sucht ? 365 : 14), calGranted);
 
   const openTasks = useMemo(
     () =>
@@ -55,17 +63,14 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
           const ad = a.dueDate ?? '9999';
           const bd = b.dueDate ?? '9999';
           return ad === bd ? byTimeThenCreation(a, b) : ad < bd ? -1 : 1;
-        })
-        .slice(0, 30),
+        }),
     [tasks],
   );
   // Was schon verknüpft ist, steht immer da — auch erledigt oder weiter hinten.
-  const verknuepft = (tasks ?? []).find((t) => t.id === chat?.taskId);
-  const aufgaben = verknuepft && !openTasks.includes(verknuepft) ? [verknuepft, ...openTasks] : openTasks;
-  const activeNotes = useMemo(
-    () => (notes ?? []).filter((n) => n.deletedAt === null).slice(0, 30),
-    [notes],
-  );
+  const verknuepft = (tasks ?? []).find((t) => t.id === (chat?.taskId ?? zuerst?.taskId));
+  const { zeige: naechste, mehr: mehrAufgaben } = suche.kuerze(openTasks, (t) => t.title);
+  const aufgaben = !suche.sucht && verknuepft && !naechste.includes(verknuepft) ? [verknuepft, ...naechste] : naechste;
+  const { zeige: activeNotes, mehr: mehrNotizen } = suche.kuerze((notes ?? []).filter((n) => n.deletedAt === null), (n) => n.body);
   const upcomingEvents = useMemo(() => {
     const seen = new Set<string>();
     return (events ?? []).filter((e) => {
@@ -75,8 +80,9 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
     });
   }, [events]);
 
-  const termin = useTermin(chat?.eventId).data;
-  const termine = termin && !upcomingEvents.some((e) => e.id === termin.id) ? [termin, ...upcomingEvents] : upcomingEvents;
+  const termin = useTermin(chat?.eventId ?? zuerst?.eventId).data;
+  const { zeige: baldige, mehr: mehrTermine } = suche.kuerze(upcomingEvents, (e) => `${e.title} ${e.location ?? ''}`);
+  const termine = !suche.sucht && termin && !baldige.some((e) => e.id === termin.id) ? [termin, ...baldige] : baldige;
 
   if (!chat) return null;
 
@@ -86,8 +92,8 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
   };
 
   const notizen = (() => {
-    const n = (notes ?? []).find((x) => x.id === chat.noteId && !x.deletedAt);
-    return n && !activeNotes.includes(n) ? [n, ...activeNotes] : activeNotes;
+    const n = (notes ?? []).find((x) => x.id === (chat.noteId ?? zuerst?.noteId) && !x.deletedAt);
+    return !suche.sucht && n && !activeNotes.includes(n) ? [n, ...activeNotes] : activeNotes;
   })();
 
   return (
@@ -117,8 +123,10 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Person</Type>
       <PersonWahl selected={chat.personId ?? null} onSelect={(personId) => toggle({ personId })} />
 
-      <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Notizen</Type>
-      {notizen.length === 0 && <Type variant="caption" tone="text3">Keine Notizen.</Type>}
+      <View style={{ height: Spacing.lg }} />
+      <AuswahlSuche text={suche.text} setText={suche.setText} platzhalter="Notiz, Aufgabe oder Termin suchen" />
+      <Type variant="eyebrow" tone="text3" style={{ marginBottom: Spacing.xs }}>Notizen</Type>
+      {notizen.length === 0 && <Type variant="caption" tone="text3">{suche.sucht ? 'Keine passende Notiz.' : 'Keine Notizen.'}</Type>}
       {notizen.length > 0 && (
         <Group>
           {notizen.map((n, i) => (
@@ -136,9 +144,10 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
           ))}
         </Group>
       )}
+      <AuswahlRest mehr={mehrNotizen} />
 
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Aufgaben</Type>
-      {aufgaben.length === 0 && <Type variant="caption" tone="text3">Keine offenen Aufgaben.</Type>}
+      {aufgaben.length === 0 && <Type variant="caption" tone="text3">{suche.sucht ? 'Keine passende Aufgabe.' : 'Keine offenen Aufgaben.'}</Type>}
       {aufgaben.length > 0 && (
         <Group>
           {aufgaben.map((t, i) => (
@@ -159,11 +168,12 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
           ))}
         </Group>
       )}
+      <AuswahlRest mehr={mehrAufgaben} />
 
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Termine</Type>
       {termine.length === 0 && (
         <Type variant="caption" tone="text3">
-          {calGranted ? 'Keine Termine in den nächsten 14 Tagen.' : 'Kalender-Zugriff nicht erteilt.'}
+          {calGranted ? (suche.sucht ? 'Kein passender Termin in den nächsten zwölf Monaten.' : 'Keine Termine in den nächsten 14 Tagen.') : 'Kalender-Zugriff nicht erteilt.'}
         </Type>
       )}
       {termine.length > 0 && (
@@ -194,6 +204,7 @@ export function ChatLinkSheet({ chatId, onClose }: { chatId: string; onClose: ()
           ))}
         </Group>
       )}
+      <AuswahlRest mehr={mehrTermine} />
     </BottomSheet>
   );
 }

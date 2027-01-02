@@ -144,7 +144,7 @@ export function RescheduleSheet({ task, onClose }: { task: Task; onClose: () => 
                           <PressableScale
                             key={s.start}
                             accessibilityLabel={`${d.label} ${s.start} bis ${s.end} einplanen`}
-                            onPress={() => apply({ dueDate: d.key, dueTime: s.start })}
+                            onPress={() => apply({ dueDate: d.key, dueTime: s.start, evening: false })}
                             style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, minHeight: 40, borderRadius: R.md, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border2 }}
                           >
                             <Clock size={13} color={colors.teal} strokeWidth={2} />

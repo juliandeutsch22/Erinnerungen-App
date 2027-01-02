@@ -8,12 +8,13 @@ import { View } from 'react-native';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
 import type { DeviceCalendar } from '@/lib/deviceCalendar';
-import type { TimelineEntry } from '@/lib/dayTimeline';
+import { MIND_MINUTEN, spalten, type TimelineEntry } from '@/lib/dayTimeline';
 import { useColors } from '@/theme/ThemeProvider';
 import { useListenTon } from '@/theme/useListenTon';
 import { R, Spacing, T } from '@/theme/theme.tokens';
 
 const PX_PER_MIN = 0.8; // 48 px pro Stunde
+const FUGE = 4; // zwischen zwei Einträgen nebeneinander
 const AXIS_LEFT = 44; // Platz für Stunden-Labels
 
 function hhmmToMin(t: string): number {
@@ -40,9 +41,16 @@ export function DayTimeAxis({
   let endMin = 20 * 60;
   for (const e of entries) {
     startMin = Math.min(startMin, Math.floor(e.sortMin / 60) * 60);
-    const end = e.kind === 'event' && e.end ? hhmmToMin(e.end) : e.sortMin + 30;
+    const end = Math.min(24 * 60, Math.max(e.end ? hhmmToMin(e.end) : 0, e.sortMin + MIND_MINUTEN));
     endMin = Math.max(endMin, Math.ceil(end / 60) * 60);
   }
+  const neben = spalten(entries);
+  /** Linker Rand und Breite in der Fläche neben den Stunden. */
+  const platz = (key: string) => {
+    const { spalte, von } = neben.get(key)!;
+    return { left: `${(100 * spalte) / von}%`, width: `${100 / von}%`, paddingRight: spalte < von - 1 ? FUGE : 0 } as const;
+  };
+  const allein = (key: string) => neben.get(key)!.von === 1;
   const height = (endMin - startMin) * PX_PER_MIN;
   const hours: number[] = [];
   for (let h = startMin / 60; h <= endMin / 60; h += 1) hours.push(h);
@@ -61,26 +69,24 @@ export function DayTimeAxis({
         </View>
       ))}
 
+      {/* Alles mit Uhrzeit, was sich überschneidet nebeneinander. */}
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, bottom: 0, left: AXIS_LEFT + Spacing.sm, right: 0 }}>
       {/* Terminblöcke */}
       {entries.map((e) => {
         if (e.kind !== 'event') return null;
         const s = e.sortMin;
         const end = e.end ? hhmmToMin(e.end) : s + 30;
         const top = (s - startMin) * PX_PER_MIN + 7;
-        const blockHeight = Math.max((end - s) * PX_PER_MIN, 26);
+        const blockHeight = Math.max((end - s) * PX_PER_MIN, MIND_MINUTEN * PX_PER_MIN);
         const cal = calendarById.get(e.event.calendarId);
         const color = ton(cal?.color ?? colors.teal);
         return (
+          <View key={e.key} style={{ position: 'absolute', top, height: blockHeight, ...platz(e.key) }}>
           <PressableScale
-            key={e.key}
             accessibilityLabel={`Termin ${e.event.title} bearbeiten`}
             onPress={() => onPressEvent(e)}
             pressedScale={0.99}
             style={{
-              position: 'absolute',
-              left: AXIS_LEFT + Spacing.sm,
-              right: 0,
-              top,
               height: blockHeight,
               borderRadius: R.sm,
               backgroundColor: colors.auswahl,
@@ -96,9 +102,10 @@ export function DayTimeAxis({
               <Type variant="label" numberOfLines={1} style={{ flex: 1 }}>{e.event.title}</Type>
             </View>
             {blockHeight >= 40 && (
-              <Type variant="caption" tone="text3" tabular>{e.time}{e.end ? `–${e.end}` : ''}</Type>
+              <Type variant="caption" tone="text3" tabular numberOfLines={1}>{e.time}{e.end && allein(e.key) ? `–${e.end}` : ''}</Type>
             )}
           </PressableScale>
+          </View>
         );
       })}
 
@@ -107,16 +114,13 @@ export function DayTimeAxis({
         if (e.kind !== 'task') return null;
         const top = (e.sortMin - startMin) * PX_PER_MIN + 7;
         return (
+          <View key={e.key} pointerEvents="box-none" style={{ position: 'absolute', top, ...platz(e.key) }}>
           <PressableScale
-            key={e.key}
             accessibilityLabel={`${e.task.title} bearbeiten`}
             onPress={() => onPressTask(e)}
             pressedScale={0.99}
             style={{
-              position: 'absolute',
-              left: AXIS_LEFT + Spacing.sm,
-              right: Spacing.xl,
-              top,
+              maxWidth: '100%',
               flexDirection: 'row',
               alignItems: 'center',
               gap: Spacing.xs,
@@ -133,8 +137,10 @@ export function DayTimeAxis({
             <Type variant="caption" numberOfLines={1} style={{ flexShrink: 1 }}>{e.task.title}</Type>
             <Type variant="caption" tone="text3" tabular>{e.time}</Type>
           </PressableScale>
+          </View>
         );
       })}
+      </View>
     </View>
   );
 }

@@ -40,7 +40,7 @@ import { useTasks } from '@/data/queries';
 import type { Chat, ChatMessage, Task } from '@/data/types';
 import { melde, rememberUndo } from '@/lib/undo';
 import { useUebernehmen } from '@/lib/useUebernehmen';
-import { anzahlVorschlaege, nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
+import { anzahlVorschlaege, nurAbgewaehlte, nurGewaehlte, vorschlagZeilen } from '@/lib/vorschlagZeilen';
 import { askAssistant, type AssistantAction, buildEventContext, buildNoteContext, buildTaskContext, type ChatLink, extractActions, generateChatTitle, mitlesen, promptChips } from '@/lib/assistant';
 import { runKeyForChat, starteLauf, useAssistantRuns } from '@/lib/assistantRun';
 import { formatDueDate, toDateStr } from '@/lib/dates';
@@ -121,6 +121,7 @@ function ThinkingDots() {
 function ActionCard({
   actions,
   applied,
+  ohne,
   today,
   tasks,
   hasLinkedNote,
@@ -128,17 +129,19 @@ function ActionCard({
 }: {
   actions: AssistantAction;
   applied: boolean;
+  /** Was beim Übernehmen abgewählt war — danach nicht als übernommen zeigen. */
+  ohne?: string[];
   today: string;
   /** Aktuelle Aufgaben — nur zum Auflösen der Handles in „aenderungen". */
   tasks: Task[];
   /** Ob der Chat an eine Notiz gehängt ist — sonst wird die Checkliste eine neue Notiz. */
   hasLinkedNote: boolean;
-  onApply: (selected: AssistantAction) => void;
+  onApply: (selected: AssistantAction, ohne: string[]) => void;
 }) {
   const colors = useColors();
   const router = useRouter();
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const included = (key: string) => !excluded.has(key);
+  const included = (key: string) => !(applied ? (ohne ?? []).includes(key) : excluded.has(key));
   const toggle = (key: string) => {
     hapticSelect();
     setExcluded((prev) => {
@@ -164,7 +167,7 @@ function ActionCard({
         style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, paddingVertical: 4 }}
       >
         <View style={{ marginTop: 1 }}><Kaestchen an={on} /></View>
-        <View style={{ flex: 1, opacity: on || applied ? 1 : 0.45 }}>
+        <View style={{ flex: 1, opacity: on ? 1 : 0.45 }}>
           <Type variant="body" style={{ fontSize: T.sm, lineHeight: T.sm * 1.4 }}>{label}</Type>
           {sub && (
             <Type variant="caption" tone="text3" style={{ marginTop: 1 }}>{sub}</Type>
@@ -212,7 +215,7 @@ function ActionCard({
         <GlassButton
           accessibilityLabel="Ausgewählte Vorschläge übernehmen"
           size="sm"
-          onPress={() => onApply(selected)}
+          onPress={() => onApply(selected, [...excluded])}
           disabled={count === 0}
           style={{ marginTop: Spacing.sm }}
         >
@@ -357,12 +360,6 @@ function ChatInhalt() {
   const streamText = pending && run.stream.length > 0 ? run.stream : null;
   // Sobald der Nutzer selbst umbenennt, hält der Auto-Titel für immer still.
   const userRenamedRef = useRef(false);
-  const clearOnMessageId = useRef<string | null>(null);
-  useEffect(() => {
-    if (clearOnMessageId.current && (messages ?? []).some((m) => m.id === clearOnMessageId.current)) {
-      clearOnMessageId.current = null;
-    }
-  }, [messages]);
 
   // Die „Löschen?"-Rückfrage verfällt still nach ein paar Sekunden.
   useEffect(() => {
@@ -375,7 +372,17 @@ function ChatInhalt() {
    *  Notiz hängen — oder, wenn keine verknüpft ist, als NEUE Notiz-Checkliste
    *  anlegen (nichts geht verloren). */
   const bezug = { taskId: chat?.taskId ?? null, eventId: chat?.eventId ?? null, listId: chat?.listId ?? null, personId: chat?.personId ?? null };
-  const applyActions = async (m: ChatMessage, selected: AssistantAction) => {
+  const uebernimmt = useRef(false);
+  const applyActions = async (m: ChatMessage, selected: AssistantAction, ohne: string[]) => {
+    if (uebernimmt.current) return; // ein zweiter Tipp hängte die Checkliste doppelt an
+    uebernimmt.current = true;
+    try {
+      await wendeAn(m, selected, ohne);
+    } finally {
+      uebernimmt.current = false;
+    }
+  };
+  const wendeAn = async (m: ChatMessage, selected: AssistantAction, ohne: string[]) => {
     hapticSuccess();
     // Anwenden liegt zentral in lib/applyActions — dieselbe Reihenfolge
     // (Projekte → Änderungen → Neues) und dieselben Schutzregeln wie im
@@ -395,7 +402,7 @@ function ChatInhalt() {
     // Die Checkliste bleibt hier: sie braucht die verknüpfte Notiz und gibt es
     // nur im Chat — Braindump und Sprach-Sheet kennen sie gar nicht.
     let checklisteZurueck: (() => Promise<unknown>) | null = null;
-    if (selected.checkliste.length > 0) {
+    if (selected.checkliste.length > 0) try {
       const lines = selected.checkliste.map((c) => `- [ ] ${c}`).join('\n');
       if (linkedNote) {
         const { id: noteId, body } = linkedNote;
@@ -412,13 +419,18 @@ function ChatInhalt() {
         const neu = await createNote.mutateAsync({ body: `Checkliste\n${lines}`, ...bezug });
         checklisteZurueck = () => updateNote.mutateAsync({ id: neu.id, patch: { deletedAt: new Date().toISOString() } });
       }
+    } catch {
+      // Der Rest ist schon übernommen: gälte die Karte weiter als offen, legte der
+      // nächste Tipp alles ein zweites Mal an.
+      setError('Die Checkliste ließ sich nicht anhängen.');
+      if (!res.zurueck) return;
     }
     if (!res.zurueck && !checklisteZurueck) {
       // Nichts davon gibt es noch — die Karte bleibt stehen und sagt es.
       setError(res.quittung);
       return;
     }
-    merkeAntwort(m.id, { uebernommen: true });
+    merkeAntwort(m.id, { uebernommen: true, ohne });
     rememberUndo(['Vorschläge übernommen', ...res.uebersprungen].join('. '), async () => {
       // Erst die Checkliste: sie kam zuletzt an die Notiz.
       await checklisteZurueck?.();
@@ -451,6 +463,7 @@ function ChatInhalt() {
         },
         mitCheckliste: !!linkedNote,
         uebernommen: (mid) => !!antworten[mid]?.uebernommen,
+        abgewaehlt: (mid, a) => (antworten[mid]?.uebernommen ? nurAbgewaehlte(a, antworten[mid]?.ohne ?? []) : null),
         denken: 'medium',
         signal: lauf.signal,
         onNeu: lauf.neu,
@@ -482,8 +495,7 @@ function ChatInhalt() {
   const sichere = async (content: string) => {
     sichert.current = true;
     try {
-      const saved = await appendMessage.mutateAsync({ chatId: id, role: 'assistant', content });
-      clearOnMessageId.current = saved.id;
+      await appendMessage.mutateAsync({ chatId: id, role: 'assistant', content });
       clearRun(runKey);
     } finally {
       sichert.current = false;
@@ -513,11 +525,17 @@ function ChatInhalt() {
   };
 
   const copyMessage = async (content: string) => {
-    await Clipboard.setStringAsync(content);
-    hapticSelect();
+    try {
+      await Clipboard.setStringAsync(content);
+      hapticSelect();
+      melde('Kopiert');
+    } catch {
+      melde('Der Browser erlaubt das Kopieren hier nicht');
+    }
   };
 
   const saveAsNote = (m: ChatMessage) => {
+    if (createNote.isPending) return;
     hapticSuccess();
     createNote.mutate(
       { body: ausMarkdown(extractActions(m.content).clean), folderId: linkedNote?.folderId ?? null, ...bezug },
@@ -783,7 +801,8 @@ function ChatInhalt() {
                           today={today}
                           tasks={tasks ?? []}
                           hasLinkedNote={!!linkedNote}
-                          onApply={(selected) => void applyActions(m, selected)}
+                          ohne={antworten[m.id]?.ohne}
+                          onApply={(selected, ohne) => void applyActions(m, selected, ohne)}
                         />
                       </Appear>
                     )}

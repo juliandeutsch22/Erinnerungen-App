@@ -1,5 +1,6 @@
 // PhotoViewer.tsx — Vollbild-Ansicht eines Fotos mit horizontalem Blättern
 // durch die Momente eines Termins. Tippen schließt; Löschen zweistufig.
+// Im Browser: PhotoViewer.web.tsx.
 import { CalendarDays, Trash2, X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
@@ -15,20 +16,16 @@ import { hapticSelect } from '@/lib/haptics';
 import { useSheetTor } from '@/lib/sheetPresence';
 import { darkColors, R, Spacing } from '@/theme/theme.tokens';
 
-export function PhotoViewer({
-  photos,
-  index,
-  onClose,
-  onDelete,
-  onTermin,
-}: {
+export type PhotoViewerProps = {
   photos: EventPhoto[];
   index: number;
   onClose: () => void;
   onDelete?: (photo: EventPhoto) => void;
   /** Der Weg zum Termin — nur dort, wo man nicht schon in ihm steht. */
   onTermin?: (photo: EventPhoto) => void;
-}) {
+};
+
+export function PhotoViewer({ photos, index, onClose, onDelete, onTermin }: PhotoViewerProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // Der Viewer wird nur gerendert, wenn er offen ist — deshalb fest `true`.
@@ -36,9 +33,12 @@ export function PhotoViewer({
   // entlassen wird (sheetPresence.ts).
   const darfZeigen = useSheetTor(true);
   const [current, setCurrent] = useState(index);
-  const [confirm, setConfirm] = useState(false);
+  // Gemerkt wird, WELCHES Foto gemeint ist: beim Weiterblättern gilt die Frage nicht mehr.
+  const [fragt, setFragt] = useState<string | null>(null);
 
-  const photo = photos[current];
+  const stelle = Math.max(0, Math.min(current, photos.length - 1));
+  const photo = photos[stelle];
+  const confirm = photo !== undefined && fragt === photo.id;
 
   // Nach unten wischen schließt (nur klar vertikal → bricht das horizontale
   // Blättern nicht). Backdrop dimmt mit der Distanz.
@@ -53,8 +53,10 @@ export function PhotoViewer({
     })
     .onEnd((e) => {
       if (dragY.value > 140 || e.velocityY > 800) {
-        dragY.value = withTiming(height, { duration: 180 });
-        runOnJS(onClose)();
+        // Erst hinaus, dann zu: sonst wäre die Fahrt nie zu sehen.
+        dragY.value = withTiming(height, { duration: 180 }, (fertig) => {
+          if (fertig) runOnJS(onClose)();
+        });
       } else {
         dragY.value = withSpring(0, { damping: 36, stiffness: 320 });
       }
@@ -76,7 +78,11 @@ export function PhotoViewer({
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           contentOffset={{ x: index * width, y: 0 }}
-          onMomentumScrollEnd={(e) => setCurrent(Math.round(e.nativeEvent.contentOffset.x / width))}
+          onMomentumScrollEnd={(e) => {
+            const neu = Math.round(e.nativeEvent.contentOffset.x / width);
+            if (neu !== current) setFragt(null);
+            setCurrent(neu);
+          }}
         >
           {photos.map((p) => (
             <ZoomableImage key={p.id} uri={p.uri} width={width} height={height} onPress={onClose} />
@@ -108,7 +114,7 @@ export function PhotoViewer({
         {photos.length > 1 && (
           <View style={{ position: 'absolute', top: insets.top + Spacing.sm, left: 0, right: 0, alignItems: 'center' }}>
             <Type variant="label" style={{ color: 'rgba(255,255,255,0.85)' }} tabular>
-              {current + 1} / {photos.length}
+              {stelle + 1} / {photos.length}
             </Type>
           </View>
         )}
@@ -120,14 +126,12 @@ export function PhotoViewer({
             onPress={() => {
               if (!confirm) {
                 hapticSelect();
-                setConfirm(true);
+                setFragt(photo.id);
                 return;
               }
+              setFragt(null);
               onDelete(photo);
-              const remaining = photos.length - 1;
-              setConfirm(false);
-              if (remaining <= 0) onClose();
-              else setCurrent((c) => Math.max(0, c - (c === photos.length - 1 ? 1 : 0)));
+              if (photos.length <= 1) onClose();
             }}
             style={{
               position: 'absolute',

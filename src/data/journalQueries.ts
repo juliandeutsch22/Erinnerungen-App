@@ -11,6 +11,7 @@ import { useMemo } from 'react';
 import { getJournalRepository } from './index';
 import type { JournalEntry } from './JournalRepository';
 import { newId } from './types';
+import { rememberUndo } from '@/lib/undo';
 
 const journalKey = ['journal'] as const;
 
@@ -46,7 +47,13 @@ export function useTrashJournal() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => getJournalRepository().setDeletedAt(id, new Date().toISOString()),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: journalKey }),
+    onSuccess: (_, id) => {
+      void qc.invalidateQueries({ queryKey: journalKey });
+      rememberUndo('Abend in den Papierkorb gelegt', async () => {
+        await getJournalRepository().setDeletedAt(id, null);
+        await qc.invalidateQueries({ queryKey: journalKey });
+      });
+    },
   });
 }
 

@@ -13,6 +13,7 @@ import {
 import { notizKuerzel, nurErinnerung, terminKuerzel } from './aenderungen';
 import { MODEL_CHAIN, setzeFetch, vergissModelle } from './gemini';
 import { google, ruf, text } from './geminiAttrappe';
+import { nurAbgewaehlte } from './vorschlagZeilen';
 
 const SYSTEM_PROMPT = systemPrompt('voll');
 /** Alles, was zu den Feldern mitgeht: was ein Feld bedeutet, steht im Schema. */
@@ -65,6 +66,17 @@ describe('buildRequestBody', () => {
     expect(JSON.stringify(fuer(true))).not.toContain('```stoa-aktionen\\n');
     expect(fuer(true).contents[2].parts[1].text).toBe('[Deine Karte dazu: Aufgabe „Reifen“ (2026-07-22). Der Nutzer hat sie übernommen.]');
     expect(fuer(false).contents[2].parts[1].text).toContain('Noch nicht übernommen');
+  });
+
+  it('was abgewählt wurde, steht dabei — sonst hielte das Modell es für angelegt', () => {
+    const block = 'Mache ich.\n\n```stoa-aktionen\n{"aufgaben":[{"titel":"Reifen"},{"titel":"Öl"}]}\n```';
+    const koerper = buildRequestBody({
+      messages: [msg('user', 'Auto', '1'), msg('assistant', block, '2'), msg('user', 'danke', '3')],
+      context: null,
+      uebernommen: () => true,
+      abgewaehlt: (_, a) => nurAbgewaehlte(a, ['a1']),
+    });
+    expect(koerper.contents[2].parts[1].text).toBe('[Deine Karte dazu: Aufgabe „Reifen“; Aufgabe „Öl“. Der Nutzer hat sie übernommen, aber ohne: Aufgabe „Öl“. Das wollte er nicht.]');
   });
 
   it('der Merkzettel steht bei den Regeln, gedeckelt, und fehlt, wenn er leer ist', () => {

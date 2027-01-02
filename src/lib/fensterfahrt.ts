@@ -22,6 +22,8 @@ export function stelleAbbild(huelle: HTMLElement): HTMLElement | null {
     f.value = f.type === 'file' ? '' : felder[i].value;
     f.autofocus = false;
   });
+  // Die Meldung steht an der Wurzel weiter; im Abbild stünde sie doppelt da.
+  abbild.querySelectorAll('[data-meldung]').forEach((m) => Object.assign((m as HTMLElement).style, { visibility: 'hidden' }));
   abbild.inert = true;
   abbild.setAttribute('aria-hidden', 'true');
   abbild.dataset.abbild = '';
@@ -32,6 +34,7 @@ export function stelleAbbild(huelle: HTMLElement): HTMLElement | null {
   const vorher = huelle.querySelectorAll('*');
   abbild.querySelectorAll('*').forEach((el, i) => {
     if (vorher[i].scrollTop > 0) el.scrollTop = vorher[i].scrollTop;
+    if (vorher[i].scrollLeft > 0) el.scrollLeft = vorher[i].scrollLeft;
   });
   return abbild;
 }

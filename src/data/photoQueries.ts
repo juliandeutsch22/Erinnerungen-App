@@ -2,7 +2,8 @@
 // Kopieren/Löschen der Dateien im App-Container.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { deleteStoredPhoto } from '@/lib/photos';
+import { merkeAbfall } from '@/lib/dateiabfall';
+import { rememberUndo } from '@/lib/undo';
 import { getPhotoRepository } from './index';
 import type { EventPhoto } from './PhotoRepository';
 
@@ -51,7 +52,11 @@ export function useRemovePhoto() {
   return useMutation({
     mutationFn: async (photo: EventPhoto) => {
       await getPhotoRepository().remove(photo.id);
-      deleteStoredPhoto(photo.uri);
+      await merkeAbfall(photo.uri);
+      rememberUndo('Foto gelöscht', async () => {
+        await getPhotoRepository().restore([photo]);
+        invalidate();
+      });
     },
     onSuccess: invalidate,
   });

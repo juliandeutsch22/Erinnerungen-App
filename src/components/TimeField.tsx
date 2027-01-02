@@ -7,6 +7,7 @@ import { Platform, View } from 'react-native';
 
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { Klapp } from '@/components/Zeile';
 import { hapticSelect } from '@/lib/haptics';
 import { Schrift } from '@/theme/schrift';
 import { useColors, useScheme } from '@/theme/ThemeProvider';
@@ -100,10 +101,10 @@ export function TimeField({
   const DateTimePicker = require('@react-native-community/datetimepicker').default;
 
   return (
-    <View style={{ gap: Spacing.sm }}>
+    <View>
       {pill(open)}
-      {open && (
-        <View style={{ alignItems: 'center', borderRadius: R.lg, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border }}>
+      <Klapp offen={open}>
+        <View style={{ marginTop: Spacing.sm, alignItems: 'center', borderRadius: R.lg, backgroundColor: colors.bg2, borderWidth: 1, borderColor: colors.border }}>
           <DateTimePicker
             value={parse(value)}
             mode="time"
@@ -117,7 +118,7 @@ export function TimeField({
             }}
           />
         </View>
-      )}
+      </Klapp>
     </View>
   );
 }

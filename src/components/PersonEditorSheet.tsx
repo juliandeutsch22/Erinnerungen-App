@@ -32,13 +32,10 @@ import { R, Spacing, T } from '@/theme/theme.tokens';
 export function PersonEditorSheet({
   person,
   onClose,
-  onSaved,
 }: {
   /** null = neuer Person. */
   person: Person | null;
   onClose: () => void;
-  /** Bekommt die angelegte/gesicherte Person — für „gleich zuordnen". */
-  onSaved?: (p: Person) => void;
 }) {
   const colors = useColors();
   const createPerson = useCreatePerson();
@@ -95,10 +92,9 @@ export function PersonEditorSheet({
   const sichern = () => {
     if (isEdit) {
       updatePerson.mutate({ id: person.id, patch: werte });
-      onSaved?.({ ...person, ...werte });
     } else {
       hapticSuccess();
-      createPerson.mutate(werte, { onSuccess: (p) => onSaved?.(p) });
+      createPerson.mutate(werte);
     }
   };
   // Daneben getippt, mitten im Schreiben: nichts fragen, aber den Weg zurück zeigen.

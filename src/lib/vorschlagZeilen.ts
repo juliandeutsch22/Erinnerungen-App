@@ -48,6 +48,15 @@ export function nurGewaehlte(a: AssistantAction, abgewaehlt: Set<string>): Assis
   ) as AssistantAction;
 }
 
+/** Das Gegenstück: nur die abgewählten Zeilen, oder null, wenn es keine gibt. */
+export function nurAbgewaehlte(a: AssistantAction, abgewaehlt: readonly string[]): AssistantAction | null {
+  const weg = new Set(abgewaehlt);
+  const b = Object.fromEntries(
+    (Object.keys(BUCHSTABE) as (keyof AssistantAction)[]).map((feld) => [feld, a[feld].filter((_, i) => weg.has(`${BUCHSTABE[feld]}${i}`))]),
+  ) as AssistantAction;
+  return anzahlVorschlaege(b) > 0 ? b : null;
+}
+
 export const anzahlVorschlaege = (a: AssistantAction): number =>
   (Object.keys(BUCHSTABE) as (keyof AssistantAction)[]).reduce((n, feld) => n + a[feld].length, 0);
 

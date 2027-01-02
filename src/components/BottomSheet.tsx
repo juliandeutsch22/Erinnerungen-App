@@ -19,7 +19,7 @@
 // Titelfeld rutschte unter die Kopfzeile). Stattdessen hebt die gemessene
 // Tastaturhöhe das ganze Sheet über die Tastatur; der Inhalt scrollt im Rest.
 import { X } from 'lucide-react-native';
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass } from '@/components/Glass';
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { UndoBar } from '@/components/UndoBar';
 import { hapticSelect } from '@/lib/haptics';
 import { useSheetTor } from '@/lib/sheetPresence';
 import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
@@ -80,6 +81,11 @@ export function BottomSheet({
 
   // Zieh-Offset des Sheets (0 = Ruhelage). Nur nach unten wirksam.
   const translateY = useSharedValue(0);
+  // Nach dem Zuziehen steht es unter dem Schirm. Wer dauerhaft eingebaut ist und
+  // nur `visible` wechselt, käme sonst unsichtbar wieder und sperrte alles.
+  useLayoutEffect(() => {
+    if (darfZeigen) translateY.value = 0;
+  }, [darfZeigen, translateY]);
 
   const close = () => {
     // Tastatur zuerst schließen, damit das Sheet nicht kurz nachspringt.
@@ -194,6 +200,8 @@ export function BottomSheet({
                 >
                   {children}
                 </ScrollView>
+                {/* Ohne eigene Höhe: die Meldung liegt über dem Inhalt, nie über dem Fuß. */}
+                <View pointerEvents="box-none" style={{ zIndex: 2 }}><UndoBar imFenster /></View>
                 {footer && <View style={{ paddingTop: Spacing.md }}>{footer}</View>}
               </Glass>
             </Animated.View>

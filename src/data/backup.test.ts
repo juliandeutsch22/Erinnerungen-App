@@ -500,8 +500,8 @@ describe('Backup', () => {
   });
 
   it('lehnt fremdes/ungültiges JSON ab', async () => {
-    await expect(importBackup('kein json')).rejects.toThrow('Kein gültiges JSON.');
-    await expect(importBackup('{"app":"cairn","schemaVersion":1}')).rejects.toThrow('Kein Erinnerungen-Backup');
+    await expect(importBackup('kein json')).rejects.toThrow('Das ist kein Backup von Stoa.');
+    await expect(importBackup('{"app":"cairn","schemaVersion":1}')).rejects.toThrow('Das ist kein Backup von Stoa');
   });
 });
 

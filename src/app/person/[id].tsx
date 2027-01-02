@@ -185,7 +185,7 @@ export default function PersonScreen() {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>
           <UserRound size={26} color={colors.teal} strokeWidth={2.2} />
-          <Type variant="title">{person.name}</Type>
+          <Type variant="title" style={{ flexShrink: 1 }}>{person.name}</Type>
         </View>
         {person.note && <Type variant="body" tone="text2" style={{ marginTop: Spacing.xs }}>{person.note}</Type>}
 

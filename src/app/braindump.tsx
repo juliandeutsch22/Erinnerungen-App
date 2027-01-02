@@ -44,6 +44,10 @@ import { R, Spacing, T } from '@/theme/theme.tokens';
 import { useToday } from '@/lib/useToday';
 import { zurueck } from '@/lib/zurueck';
 
+/** Was im Feld steht, überlebt das Weggehen — ein Blick in den Kalender soll keinen
+ *  halben Wurf kosten. */
+let entwurf = '';
+
 export default function BraindumpScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -59,13 +63,16 @@ export default function BraindumpScreen() {
   // Geteilter Text (iOS-Kurzbefehl → stille://braindump?text=…) füllt das Feld
   // einmalig vor — der Nutzer prüft und lässt sortieren.
   const { text: sharedText } = useLocalSearchParams<{ text?: string }>();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(entwurf);
+  useEffect(() => {
+    entwurf = text;
+  }, [text]);
   const seeded = useRef(false);
   const scrollRef = useRef<ScrollView>(null);
   useEffect(() => {
     if (!seeded.current && typeof sharedText === 'string' && sharedText.trim().length > 0) {
       seeded.current = true;
-      setText(sharedText);
+      setText((da) => (da.trim() && !da.includes(sharedText) ? `${da.trimEnd()}\n${sharedText}` : sharedText));
       // Punkt 6: nach dem Teilen direkt zum Sortier-Knopf rücken.
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 250);
     }
@@ -79,7 +86,7 @@ export default function BraindumpScreen() {
     if (wiederhergestellt.current || seeded.current) return;
     wiederhergestellt.current = true;
     const offen = useAssistantRuns.getState().runs[RUN_BRAINDUMP];
-    if (offen && offen.status !== 'done' && offen.input.length > 0) setText(offen.input);
+    if (!entwurf && offen && offen.status !== 'done' && offen.input.length > 0) setText(offen.input);
   }, []);
   // Bilder leben nur bis zum nächsten Sortieren — sie werden nirgends abgelegt.
   const [images, setImages] = useState<AssistantImage[]>([]);

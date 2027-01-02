@@ -1,6 +1,6 @@
 // DocumentStrip.tsx — Dokumente eines Termins (Tickets, PDFs, Buchungen):
 // Zeilenliste mit Dateiname, Tap öffnet die iOS-Vorschau (QuickLook),
-// ✕ löst das Dokument und löscht die Kopie im App-Container.
+// ✕ löscht es, mit dem Weg zurück.
 import { FileText, Paperclip, X } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -10,7 +10,7 @@ import { Type } from '@/components/Type';
 import { Zeile } from '@/components/Zeile';
 import { useAddDocument, useDocuments, useRemoveDocument } from '@/data/documentQueries';
 import { DateiZuGross } from '@/data/web/dateien';
-import { deleteStoredDocument, documentsAvailable, openDocument, pickAndStoreDocument } from '@/lib/documents';
+import { documentsAvailable, openDocument, pickAndStoreDocument } from '@/lib/documents';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { useColors } from '@/theme/ThemeProvider';
 import { R, Spacing } from '@/theme/theme.tokens';
@@ -21,7 +21,7 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
   const addDocument = useAddDocument();
   const removeDocument = useRemoveDocument();
   const [picking, setPicking] = useState(false);
-  // Zweistufig wie bei Fotos: die Datei ist danach wirklich weg.
+  // Zweistufig wie bei Fotos: das ✕ sitzt dicht neben dem Öffnen.
   const [fragt, setFragt] = useState<string | null>(null);
   const [hinweis, setHinweis] = useState<string | null>(null);
 
@@ -48,7 +48,7 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
 
   return (
     <View style={{ gap: Spacing.sm }}>
-      <Type variant="caption" tone="text3">Dokumente</Type>
+      <Type variant="eyebrow" tone="text3">Dokumente</Type>
       {list.map((d) => (
         <Zeile key={d.id}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
@@ -81,8 +81,8 @@ export function DocumentStrip({ eventId }: { eventId: string }) {
                   setFragt(d.id);
                   return;
                 }
-                // Erst der Eintrag, dann die Datei — scheitert das Erste, bleibt beides.
-                void removeDocument.mutateAsync(d.id).then(() => deleteStoredDocument(d.uri), () => {});
+                setFragt(null);
+                removeDocument.mutate(d);
               }}
             >
               {fragt === d.id ? <Type variant="label" tone="danger">Löschen?</Type> : <X size={16} color={colors.text3} strokeWidth={2} />}

@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { Bell, ChevronLeft, ClipboardPaste, CloudDownload, Download, FolderOpen, Upload } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { Chip } from '@/components/Chip';
@@ -31,7 +31,7 @@ import { TextInput } from '@/components/TextInput';
 import { TerminMeldungen } from '@/components/TerminMeldungen';
 import { Type } from '@/components/Type';
 import { Klapp } from '@/components/Zeile';
-import { type BackupBundle, describeSummary, exportToJsonString, importBackup, shareBackup, summarizeBundle } from '@/data/backup';
+import { type BackupBundle, describeSummary, exportToJsonString, importBackup, leseBackup, shareBackup, summarizeBundle } from '@/data/backup';
 import { getDocumentRepository, getPhotoRepository } from '@/data/index';
 import { dateiLoeschen } from '@/data/web/dateien';
 import { MEMORY_LIMIT } from '@/lib/assistant';
@@ -155,6 +155,21 @@ export default function EinstellungenScreen() {
     ? 'Automatisches Backup: noch keins — läuft beim nächsten Start.'
     : `Automatisches Backup: ${vorTagen(lastAutoBackupAt)} · wöchentlich ${ablage}.`;
 
+  // Sichern und Wiederherstellen dauern mit vielen Fotos. Währenddessen steht da,
+  // was geschieht, und ein zweiter Tipp startet nichts daneben.
+  const beschaeftigt = useRef(false);
+  const einzeln = async (meldung: string, tun: () => Promise<void>) => {
+    if (beschaeftigt.current) return;
+    beschaeftigt.current = true;
+    setFeedback(meldung);
+    try {
+      await tun();
+    } finally {
+      beschaeftigt.current = false;
+      setFeedback((f) => (f === meldung ? null : f));
+    }
+  };
+
   const doAutoBackupNow = async () => {
     const name = await runAutoBackup(backupSlice());
     if (name) {
@@ -197,7 +212,10 @@ export default function EinstellungenScreen() {
   // Gemeinsame Wiederherstellung — aus Datei, Stand oder eingefügtem Text.
   // Vorher wird der AKTUELLE Bestand als Schutz-Backup weggeschrieben:
   // ein Restore ist damit selbst risikofrei rückgängig machbar.
-  const runImport = async (json: string) => {
+  const runImport = (json: string) => einzeln('Wird wiederhergestellt …', () => importieren(json));
+  // Ohne Schutz-Backup gäbe es kein Zurück: das braucht einen zweiten Tipp.
+  const auchOhneSchutz = useRef(false);
+  const importieren = async (json: string) => {
     const neueDateien: string[] = [];
     const merken = async (uri: Promise<string | null>) => {
       const u = await uri;
@@ -205,8 +223,15 @@ export default function EinstellungenScreen() {
       return u;
     };
     try {
-      const name = await runAutoBackup(backupSlice());
-      if (name) setLastAutoBackupAt(new Date().toISOString());
+      // Erst lesen: eine falsche Datei soll keinen Schutz-Stand verdrängen.
+      leseBackup(json);
+      const name = await runAutoBackup(backupSlice(), new Date(), true);
+      if (!name && !auchOhneSchutz.current) {
+        auchOhneSchutz.current = true;
+        setFeedback('Dein jetziger Bestand ließ sich vorher nicht sichern, vielleicht fehlt die Verbindung oder der Platz. Es wurde nichts ersetzt. Startest du das Wiederherstellen noch einmal, geschieht es ohne diese Sicherung.');
+        return;
+      }
+      auchOhneSchutz.current = false;
       void ladeStaende();
       // Im Browser belegten die alten Fotos und Dokumente sonst weiter Platz,
       // ohne dass noch etwas auf sie zeigt.
@@ -501,7 +526,7 @@ export default function EinstellungenScreen() {
               : 'wichtig vor dem Nachsignieren (7-Tage-Zyklus) oder einer Neuinstallation.'}{' '}
             {!web && 'Dokumente über 10 MB liegen nur als Verknüpfung im Backup.'}
           </Type>
-          <PressableScale accessibilityLabel="Backup jetzt ausführen" onPress={() => void doAutoBackupNow()}>
+          <PressableScale accessibilityLabel="Backup jetzt ausführen" onPress={() => void einzeln('Das Backup wird gespeichert …', doAutoBackupNow)}>
               <Type variant="caption" tone="teal" style={{ marginTop: Spacing.sm }}>
                 {autoBackupLabel} Tippen sichert sofort.
               </Type>
@@ -514,7 +539,7 @@ export default function EinstellungenScreen() {
           <GlassButton
             size="sm"
             accessibilityLabel="Backup exportieren"
-            onPress={() => void doExport()}
+            onPress={() => void einzeln('Die Datei wird zusammengestellt …', doExport)}
             style={{ marginTop: Spacing.md, alignSelf: 'flex-start' }}
           >
             <Download size={15} color={colors.auf} strokeWidth={2.2} />

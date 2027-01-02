@@ -130,7 +130,8 @@ export function BuchungSheet({
     listId,
     taskId,
   });
-  const entwurf = useEntwurf([cent, art, titel.trim(), gewaehlt, datum, rrule, bis, notiz.trim(), personId, listId, taskId]);
+  // Der Umfang allein ändert noch nichts: Betrag und Tag zählen gegen seinen Ausgangswert.
+  const entwurf = useEntwurf([betrag === start(umfang).betrag ? null : cent, art, titel.trim(), gewaehlt, datum === start(umfang).datum ? null : datum, rrule, bis, notiz.trim(), personId, listId, taskId]);
 
   const sichern = () => {
     if (cent === null) return;
@@ -240,7 +241,7 @@ export function BuchungSheet({
             />
             <Type variant="heading" tone="text3">€</Type>
           </View>
-          {betrag.trim() !== '' && cent === null && <Type variant="caption" tone="warning">Das ist kein Betrag. So geht es: 12,50</Type>}
+          <Klapp offen={betrag.trim() !== '' && cent === null}><Type variant="caption" tone="warning">Das ist kein Betrag. So geht es: 12,50</Type></Klapp>
           <TextInput
             value={titel}
             onChangeText={setTitel}
@@ -289,8 +290,7 @@ export function BuchungSheet({
           </Expanded></Klapp>
 
           {/* „Nur dieses Mal“ hat keinen Takt. */}
-          {!(serie && umfang === 'mal') && (
-            <>
+          <Klapp offen={!(serie && umfang === 'mal')}>
               <RowDivider />
               <DetailRow
                 icon={Repeat}
@@ -314,8 +314,7 @@ export function BuchungSheet({
                   }}
                 />
               </Expanded></Klapp>
-            </>
-          )}
+          </Klapp>
           <RowDivider />
 
           <DetailRow icon={UserRound} iconColor={person ? colors.teal : colors.text3} label="Person" value={person?.name ?? 'Niemand'} valueTone={person ? 'teal' : 'text3'} expanded={fach === 'person'} onPress={() => klappe('person')} />
@@ -340,25 +339,23 @@ export function BuchungSheet({
             </>
           )}
 
-          {aufgabe && (
-            <>
+          <Klapp offen={!!aufgabe}>
               <RowDivider />
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <PressableScale
-                  accessibilityLabel={`Aufgabe „${aufgabe.title}“ öffnen`}
-                  onPress={() => geheZu(`/aufgabe/${aufgabe.id}`)}
+                  accessibilityLabel={`Aufgabe „${aufgabe?.title ?? ''}“ öffnen`}
+                  onPress={() => aufgabe && geheZu(`/aufgabe/${aufgabe.id}`)}
                   pressedScale={0.99}
                   style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md }}
                 >
                   <ListTodo size={18} color={colors.teal} strokeWidth={2} />
-                  <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{aufgabe.title}</Type>
+                  <Type variant="body" numberOfLines={1} style={{ flex: 1 }}>{aufgabe?.title}</Type>
                 </PressableScale>
                 <PressableScale accessibilityLabel="Aufgabe lösen" onPress={() => setTaskId(null)} style={{ padding: Spacing.md }}>
                   <X size={15} color={colors.text3} strokeWidth={2} />
                 </PressableScale>
               </View>
-            </>
-          )}
+          </Klapp>
         </Group>
 
         {/* Erst wenn es den Eintrag gibt — davor hingen die Fotos an nichts. */}

@@ -380,6 +380,19 @@ export type ImportSinks = {
 
 export type ImportResult = { lists: number; tasks: number; notes: number; filters: number; photos: number; chats: number; documents: number; journal: number; buchungen: number; termine: number; /** Fotos und Dokumente, deren Datei im Backup fehlte. */ ohneInhalt: number };
 
+/** Ist das überhaupt ein Backup? Wirft mit dem Satz für den Nutzer. */
+export function leseBackup(json: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error('Das ist kein Backup von Stoa. Es wurde nichts ersetzt.');
+  }
+  if (!isRecord(parsed) || parsed.app !== 'stille') throw new Error('Das ist kein Backup von Stoa. Es wurde nichts ersetzt.');
+  if (![1, 2, 3].includes(parsed.schemaVersion as number)) throw new Error('Dieses Backup kann diese Fassung von Stoa nicht lesen. Es wurde nichts ersetzt.');
+  return parsed;
+}
+
 /**
  * Validiert + importiert ein Backup. Ersetzt den kompletten Bestand
  * (Wiederherstellung, kein Merge). Akzeptiert schemaVersion 1 (Listen/Aufgaben),
@@ -387,15 +400,7 @@ export type ImportResult = { lists: number; tasks: number; notes: number; filter
  * ungültigem Format.
  */
 export async function importBackup(json: string, sinks: ImportSinks = {}): Promise<ImportResult> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(json);
-  } catch {
-    throw new Error('Kein gültiges JSON.');
-  }
-  if (!isRecord(parsed) || parsed.app !== 'stille' || ![1, 2, 3].includes(parsed.schemaVersion as number)) {
-    throw new Error('Kein Erinnerungen-Backup (app/schemaVersion fehlt).');
-  }
+  const parsed = leseBackup(json);
   const rawLists = Array.isArray(parsed.lists) ? parsed.lists : [];
   const rawTasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
   const rawPhotos = Array.isArray(parsed.photos) ? parsed.photos : [];
@@ -552,6 +557,7 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
   }
 
   // Chats: Titel/Verlauf tolerant übernehmen (ältere Backups haben keine).
+  const noteIds = new Set(notes.map((n) => n.id));
   const chats: Chat[] = [];
   for (const c of rawChats) {
     if (!isRecord(c) || !str(c.id) || !str(c.title)) continue;
@@ -559,8 +565,8 @@ export async function importBackup(json: string, sinks: ImportSinks = {}): Promi
       id: c.id,
       title: c.title,
       eventId: str(c.eventId) ? c.eventId : null,
-      taskId: str(c.taskId) ? c.taskId : null,
-      noteId: str(c.noteId) ? c.noteId : null,
+      taskId: str(c.taskId) && taskIds.has(c.taskId) ? c.taskId : null,
+      noteId: str(c.noteId) && noteIds.has(c.noteId) ? c.noteId : null,
       listId: str(c.listId) && listIds.has(c.listId) ? c.listId : null,
       personId: str(c.personId) && personIds.has(c.personId) ? c.personId : null,
       context: str(c.context) ? c.context : null,

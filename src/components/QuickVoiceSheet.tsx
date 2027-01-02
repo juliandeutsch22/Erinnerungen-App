@@ -509,8 +509,19 @@ export function QuickVoiceSheet({ visible, onClose, apiKey }: { visible: boolean
     clearRun(RUN_QUICKVOICE);
     setPhase('done');
     // Mit Terminen bleibt das „Erledigt" stehen (Tipp „Im Kalender ansehen"); sonst schnell weiter.
-    if (res.termine === 0) setTimeout(schliessen, 1100);
   };
+
+  // Ohne Termine geht das Fenster nach „Erledigt“ von selbst zu. Der Wecker hängt
+  // am Zustand: wer vorher schließt und neu öffnet, bekommt das Neue nicht zugeklappt.
+  const weiter = useRef(schliessen);
+  useEffect(() => {
+    weiter.current = schliessen;
+  });
+  useEffect(() => {
+    if (!visible || phase !== 'done' || createdEvents > 0) return undefined;
+    const t = setTimeout(() => weiter.current(), 1100);
+    return () => clearTimeout(t);
+  }, [visible, phase, createdEvents]);
 
   const title =
     phase === 'listening' && denied

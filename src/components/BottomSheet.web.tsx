@@ -16,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { PressableScale } from '@/components/PressableScale';
 import { Type } from '@/components/Type';
+import { UndoBar } from '@/components/UndoBar';
 import { blattLoesen } from '@/lib/blatthoehe';
 import { fahreHerein, fahreHinaus, stelleAbbild } from '@/lib/fensterfahrt';
 import { gleite, istReduziert, KURVE } from '@/lib/gleiten';
@@ -168,6 +169,8 @@ function Blatt({ onClose, title, children, footer }: Props) {
           {/* Eigene Hülle: in der Spalte darüber schrumpften die Zeilen, statt zu rollen. */}
           <div style={{ flex: 'none', display: 'flex', flexDirection: 'column' }}>{children}</div>
         </div>
+        {/* Ohne eigene Höhe: die Meldung liegt über dem Inhalt, nie über dem Fuß. */}
+        <div style={{ flex: 'none', position: 'relative', margin: `0 ${Spacing.lg}px` }}><UndoBar imFenster /></div>
         {footer && (
           <div ref={fuss} style={{ flex: 'none', position: 'relative', display: 'flex', flexDirection: 'column', backgroundColor: colors.bg2, padding: `${Spacing.sm + 4}px ${Spacing.lg}px 0` }}>
             {footer}

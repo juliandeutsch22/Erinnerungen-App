@@ -33,7 +33,7 @@ import { useListenTon } from '@/theme/useListenTon';
 import { Spacing } from '@/theme/theme.tokens';
 import { useQueryClient } from '@tanstack/react-query';
 
-type Phase = 'loading' | 'denied' | 'ready' | 'importing' | 'done';
+type Phase = 'loading' | 'denied' | 'fehler' | 'ready' | 'importing' | 'done';
 type Bucket = { list: ReminderList; reminders: RawReminder[] };
 
 export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
@@ -64,7 +64,7 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
       setBuckets(fresh);
       setSelected(new Set(fresh.map((b) => b.list.id)));
       setPhase('ready');
-    })();
+    })().catch(() => setPhase('fehler'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -84,6 +84,21 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
   const runImport = async () => {
     if (phase !== 'ready' || total === 0) return;
     setPhase('importing');
+    // Auch wenn es mittendrin scheitert: was schon da ist, kommt kein zweites Mal.
+    const doneIds: string[] = [];
+    try {
+      await importiere(doneIds);
+    } catch {
+      setPhase('fehler');
+    } finally {
+      addImportedReminderIds(doneIds);
+      await qc.invalidateQueries({ queryKey: queryKeys.tasks });
+      await qc.invalidateQueries({ queryKey: queryKeys.lists });
+      requestReschedule();
+    }
+  };
+
+  const importiere = async (doneIds: string[]) => {
     const listRepo = getListRepository();
     const taskRepo = getTaskRepository();
     const byName = new Map((appLists ?? []).map((l) => [l.name.trim().toLowerCase(), l]));
@@ -91,7 +106,6 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
     let createdLists = 0;
     let createdTasks = 0;
     let lossy = 0;
-    const doneIds: string[] = [];
 
     for (const bucket of buckets) {
       if (!selected.has(bucket.list.id)) continue;
@@ -138,10 +152,6 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
       }
     }
 
-    addImportedReminderIds(doneIds);
-    await qc.invalidateQueries({ queryKey: queryKeys.tasks });
-    await qc.invalidateQueries({ queryKey: queryKeys.lists });
-    requestReschedule();
     hapticSuccess();
     setSummary(
       `${createdTasks} ${createdTasks === 1 ? 'Erinnerung' : 'Erinnerungen'} importiert` +
@@ -168,6 +178,11 @@ export function ImportRemindersSheet({ onClose }: { onClose: () => void }) {
       )}
       {phase === 'loading' && <LoadingState label="Erinnerungen werden gelesen…" />}
       {phase === 'importing' && <LoadingState label="Import läuft…" />}
+      {phase === 'fehler' && (
+        <Type variant="body" tone="text2">
+          Das hat nicht geklappt. Öffne den Import noch einmal: was schon übernommen ist, kommt nicht doppelt.
+        </Type>
+      )}
       {phase === 'denied' && (
         <Type variant="body" tone="text2">
           Kein Zugriff auf Apple Erinnerungen. Erlaube ihn unter iOS-Einstellungen → Stoa → Erinnerungen

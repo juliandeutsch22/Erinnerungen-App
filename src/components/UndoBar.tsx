@@ -20,32 +20,44 @@ import { MAX_CONTENT_WIDTH, useFussraum } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { Shadow, Spacing } from '@/theme/theme.tokens';
 
-export function UndoBar() {
+/**
+ * `imFenster`: dieselbe Meldung über dem Fuß eines Fensters. Ein Fenster deckt die
+ * Seite zu — was darin geschieht, böte sein „Rückgängig“ sonst hinter ihm an. Sie
+ * sitzt auf der Unterkante ihres Platzes und zeigt nur, was seit dem Öffnen war.
+ */
+export function UndoBar({ imFenster = false }: { imFenster?: boolean }) {
   const colors = useColors();
   const unten = useFussraum({ insel: true, zeile: true }) - Spacing.lg;
-  const entry = useUndo((s) => s.entry);
+  const [seit] = useState(() => (imFenster ? Date.now() : 0));
+  const entry = useUndo((s) => (s.entry && s.entry.at >= seit ? s.entry : null));
   const clear = useUndo((s) => s.clear);
-  // Der Zeitstempel im Key sorgt dafür, dass ein NEUER Schritt die Leiste neu
-  // auftreten lässt, statt den alten Text stillschweigend zu ersetzen.
-  const [tick, setTick] = useState(0);
-
   useEffect(() => {
-    if (!entry) return undefined;
-    setTick((t) => t + 1);
+    if (!entry || imFenster) return undefined; // die eine an der Wurzel zählt
     const timer = setTimeout(clear, UNDO_MS);
     return () => clearTimeout(timer);
-  }, [entry, clear]);
+  }, [entry, clear, imFenster]);
 
   // Beim Gehen steht der Text noch, bis die Meldung ausgeblendet ist.
   const [gezeigt, setGezeigt] = useState(entry);
-  if (entry && entry !== gezeigt) setGezeigt(entry);
+  // Ein NEUER Schritt lässt die Leiste neu auftreten, statt den alten Text still
+  // zu ersetzen. Gezählt wird mit dem Text zusammen: einen Schritt später träte
+  // sie zweimal auf.
+  const [tick, setTick] = useState(0);
+  if (entry && entry !== gezeigt) {
+    setGezeigt(entry);
+    setTick(tick + 1);
+  }
   if (!gezeigt) return null;
 
   return (
     <View
       {...({ dataSet: { meldung: '' } } as object)}
       pointerEvents="box-none"
-      style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingBottom: unten }]}
+      style={
+        imFenster
+          ? { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2, alignItems: 'center', paddingBottom: Spacing.sm }
+          : [StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: Spacing.lg, paddingBottom: unten }]
+      }
     >
       <PopIn key={tick} von={0.96} ty={14} feder="gentle" sichtbar={!!entry} onWeg={() => setGezeigt(null)}>
         <Glass

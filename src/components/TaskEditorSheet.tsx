@@ -262,12 +262,12 @@ export function TaskEditorSheet({
     router.push(ziel);
   };
 
-  const zeigeZeitraum = mehr || startDate !== null || expiresOn !== null;
-  const zeigeWarten = mehr || waiting;
-  const zeigeWiederholung = mehr || rrule !== null;
-  const zeigeFlagge = mehr || flagged;
+  // Was gerade offen ist, bleibt auch: sonst klappte es beim Leeren unter dem Finger weg.
+  const hatZeitraum = startDate !== null || expiresOn !== null || section === 'span';
+  const hatWarten = waiting || section === 'waiting';
+  const hatWiederholung = rrule !== null || section === 'repeat';
   /** Ist ohnehin alles zu sehen, braucht es den Aufklapper nicht. */
-  const alleWeiteren = zeigeZeitraum && zeigeWarten && zeigeWiederholung && zeigeFlagge;
+  const alleWeiteren = hatZeitraum && hatWarten && hatWiederholung && flagged;
 
   const footer = (
     <View>
@@ -440,11 +440,11 @@ export function TaskEditorSheet({
                   <Type variant="body" style={{ flex: 1 }}>Uhrzeit</Type>
                   <SchalterBild an={dueTime !== null} />
                 </PressableScale>
-                {dueTime !== null && (
-                  <TimeField value={dueTime} onChange={setDueTime} accessibilityLabel="Uhrzeit wählen" />
-                )}
+                <Klapp offen={dueTime !== null}>
+                  <TimeField value={dueTime ?? defaultDueTime} onChange={setDueTime} accessibilityLabel="Uhrzeit wählen" />
+                </Klapp>
                 {/* Ohne Uhrzeit: gehört es in den Tag oder in den Abend? */}
-                {dueTime === null && (
+                <Klapp offen={dueTime === null}>
                   <PressableScale
                     accessibilityRole="switch"
                     accessibilityState={{ checked: evening }}
@@ -460,11 +460,11 @@ export function TaskEditorSheet({
                     <Type variant="body" style={{ flex: 1 }}>Abends</Type>
                     <SchalterBild an={evening} />
                   </PressableScale>
-                )}
+                </Klapp>
               </View>
 
               {/* Datum wieder entfernen (dezenter Text-Link statt Chip). */}
-              {dueDate && (
+              <Klapp offen={dueDate !== null}>
                 <PressableScale
                   accessibilityLabel="Datum entfernen"
                   onPress={() => {
@@ -479,18 +479,17 @@ export function TaskEditorSheet({
                   <CalendarX2 size={15} color={colors.text3} strokeWidth={2} />
                   <Type variant="label" tone="text3">Datum entfernen</Type>
                 </PressableScale>
-              )}
+              </Klapp>
             </View>
           </Expanded></Klapp>
         <RowDivider />
 
         {/* Zu welchem Termin gehört das? Nur da, wenn es einen gibt. */}
-        {eventId && (
-          <>
+        <Klapp offen={eventId !== null}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <PressableScale
                 accessibilityLabel={`Termin „${termin?.title ?? 'Termin'}“ öffnen`}
-                onPress={() => geheZu(terminWeg(eventId))}
+                onPress={() => eventId && geheZu(terminWeg(eventId))}
                 pressedScale={0.99}
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, paddingLeft: Spacing.md }}
               >
@@ -512,8 +511,7 @@ export function TaskEditorSheet({
               </PressableScale>
             </View>
             <RowDivider />
-          </>
-        )}
+        </Klapp>
 
         {/* An wem hängt das? Steht VOR „Warten auf", weil das Warten meistens
             auf genau diese Person zeigt — und weil sie auch ohne
@@ -549,6 +547,8 @@ export function TaskEditorSheet({
               accessibilityLabel={mehr ? 'Weniger Felder' : 'Mehr Felder'}
               onPress={() => {
                 hapticSelect();
+                // „Weniger“ räumt auch das leere Fach weg, das gerade offen ist.
+                if (mehr && (section === 'span' || section === 'waiting' || section === 'repeat')) setSection(null);
                 setMehr((v) => !v);
               }}
               pressedScale={0.99}
@@ -561,7 +561,7 @@ export function TaskEditorSheet({
           </>
         )}
 
-        <Klapp offen={zeigeZeitraum}>
+        <Klapp offen={mehr || hatZeitraum}>
             <RowDivider />
           {/* Lebensspanne — ab wann sie auftaucht, bis wann sie Sinn hat.
               Zusammen in EINER Zeile: es sind die zwei Enden derselben Sache,
@@ -585,7 +585,7 @@ export function TaskEditorSheet({
                   <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
                     <MiniCalendar selected={startDate} onSelect={waehleStart} />
                   </View>
-                  {startDate && (
+                  <Klapp offen={startDate !== null}>
                     <PressableScale
                       accessibilityLabel="Startdatum entfernen"
                       onPress={() => {
@@ -596,7 +596,7 @@ export function TaskEditorSheet({
                     >
                       <Type variant="label" tone="text3">Startdatum entfernen</Type>
                     </PressableScale>
-                  )}
+                  </Klapp>
                 </View>
 
                 <Seam />
@@ -610,7 +610,7 @@ export function TaskEditorSheet({
                   <View style={{ borderRadius: R.lg, borderWidth: 1, borderColor: colors.chipBorder, backgroundColor: colors.bg2, padding: Spacing.sm }}>
                     <MiniCalendar selected={expiresOn} onSelect={waehleVerfall} />
                   </View>
-                  {expiresOn && (
+                  <Klapp offen={expiresOn !== null}>
                     <PressableScale
                       accessibilityLabel="Verfallsdatum entfernen"
                       onPress={() => {
@@ -621,13 +621,13 @@ export function TaskEditorSheet({
                     >
                       <Type variant="label" tone="text3">Verfallsdatum entfernen</Type>
                     </PressableScale>
-                  )}
+                  </Klapp>
                 </View>
               </View>
             </Expanded></Klapp>
         </Klapp>
 
-        <Klapp offen={zeigeWarten}>
+        <Klapp offen={mehr || hatWarten}>
             <RowDivider />
           {/* Warten auf — die Aufgabe liegt bei jemand anderem. */}
           <DetailRow
@@ -661,7 +661,7 @@ export function TaskEditorSheet({
                   <Type variant="body" style={{ flex: 1 }}>Ich warte darauf</Type>
                   <SchalterBild an={waiting} />
                 </PressableScale>
-                {waiting && (
+                <Klapp offen={waiting}>
                   <TextInput
                     accessibilityLabel="Worauf gewartet wird"
                     value={waitingFor}
@@ -673,12 +673,12 @@ export function TaskEditorSheet({
                       webNoOutline,
                     ]}
                   />
-                )}
+                </Klapp>
               </View>
             </Expanded></Klapp>
         </Klapp>
 
-        <Klapp offen={zeigeWiederholung}>
+        <Klapp offen={mehr || hatWiederholung}>
             <RowDivider />
           {/* Wiederholung */}
           <DetailRow
@@ -704,7 +704,7 @@ export function TaskEditorSheet({
             </Expanded></Klapp>
         </Klapp>
 
-        <Klapp offen={zeigeFlagge}>
+        <Klapp offen={mehr || flagged}>
             <RowDivider />
           {/* Flagge: direkter Schalter, kein Aufklappen nötig. */}
           <PressableScale

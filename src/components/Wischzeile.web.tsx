@@ -59,7 +59,7 @@ export function Wischzeile({ nachRechts, nachLinks, children }: WischzeileProps)
       stelle(0);
       if (istReduziert()) return;
       z.animate([{ transform: von }, { transform: 'translateX(0)' }], { duration: ZURUECK_MS, easing: KURVE });
-      el?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZURUECK_MS, easing: 'ease-in' });
+      el?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ZURUECK_MS, easing: 'linear' });
     };
     const hinaus = (aktion: WischAktion) => {
       const ziel = Math.sign(x) * (r.offsetWidth + 2 * Spacing.lg);

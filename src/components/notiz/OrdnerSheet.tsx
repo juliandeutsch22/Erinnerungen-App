@@ -25,6 +25,7 @@ import { hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { darunter, moeglicheOrte, notizenIn, passtRegeln, regelnLeer } from '@/lib/ordnerLogic';
 import { alleTags } from '@/lib/tags';
 import { useToday } from '@/lib/useToday';
+import { useEntwurf } from '@/lib/verlassen';
 import { webNoOutline } from '@/theme/layout';
 import { useColors } from '@/theme/ThemeProvider';
 import { Spacing, T } from '@/theme/theme.tokens';
@@ -51,14 +52,12 @@ export function OrdnerSheet({
   ordner,
   parentId = null,
   onClose,
-  onAngelegt,
   onGeloescht,
 }: {
   /** null: ein neuer. */
   ordner: NoteFolder | null;
   parentId?: string | null;
   onClose: () => void;
-  onAngelegt?: (f: NoteFolder) => void;
   onGeloescht?: () => void;
 }) {
   const colors = useColors();
@@ -97,9 +96,17 @@ export function OrdnerSheet({
   const sichern = () => {
     if (!kann) return;
     hapticSuccess();
-    const werte = { name: name.trim(), parentId: ort, smart: smart ? regeln : null };
+    lege();
+    onClose();
+  };
+  const werte = { name: name.trim(), parentId: ort, smart: smart ? regeln : null };
+  const entwurf = useEntwurf(werte);
+  const lege = () => {
     if (ordner) update.mutate({ id: ordner.id, patch: werte });
-    else create.mutate(werte, { onSuccess: (f) => onAngelegt?.(f) });
+    else create.mutate(werte);
+  };
+  const schliessen = () => {
+    if (kann) entwurf.verworfen(ordner ? 'Änderungen verworfen' : 'Neuer Ordner verworfen', lege);
     onClose();
   };
 
@@ -124,7 +131,7 @@ export function OrdnerSheet({
     <BottomSheet
       visible
       title={ordner ? 'Ordner bearbeiten' : 'Neuer Ordner'}
-      onClose={onClose}
+      onClose={schliessen}
       footer={
         <GlassButton accessibilityLabel={ordner ? 'Ordner sichern' : 'Ordner anlegen'} onPress={sichern} disabled={!kann}>
           <Type variant="label" tone="auf">{ordner ? 'Sichern' : 'Anlegen'}</Type>
@@ -203,11 +210,12 @@ export function OrdnerSheet({
           )}
 
           <Type variant="eyebrow" tone="text3" style={abstand}>Person</Type>
-          {offen === 'person' ? (
-            <PersonWahl selected={regeln.personId ?? null} onSelect={(personId) => setze({ personId })} />
-          ) : (
+          <Klapp offen={offen !== 'person'}>
             <Chip label="Person wählen" onPress={() => setOffen('person')} style={{ alignSelf: 'flex-start' }} />
-          )}
+          </Klapp>
+          <Klapp offen={offen === 'person'}>
+            <PersonWahl selected={regeln.personId ?? null} onSelect={(personId) => setze({ personId })} />
+          </Klapp>
 
           <Type variant="caption" tone="text2" tabular style={{ marginTop: Spacing.md }}>
             {regelnLeer(regeln) ? 'Wähle mindestens eine Regel.' : passend === 1 ? 'Gerade passt 1 Notiz.' : `Gerade passen ${passend} Notizen.`}
@@ -224,7 +232,7 @@ export function OrdnerSheet({
 
       {ordner && (
         <View style={{ marginTop: Spacing.lg }}>
-          {weg ? (
+          <Klapp offen={weg}>
             <Aktionen>
               <AktionsZeile
                 Icon={Trash2}
@@ -241,7 +249,8 @@ export function OrdnerSheet({
                 />
               )}
             </Aktionen>
-          ) : (
+          </Klapp>
+          <Klapp offen={!weg}>
             <PressableScale
               accessibilityLabel="Ordner löschen"
               onPress={() => {
@@ -255,7 +264,7 @@ export function OrdnerSheet({
               <Trash2 size={16} color={colors.danger} strokeWidth={2} />
               <Type variant="label" tone="danger">Ordner löschen</Type>
             </PressableScale>
-          )}
+          </Klapp>
         </View>
       )}
     </BottomSheet>

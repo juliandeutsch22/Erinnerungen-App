@@ -7,6 +7,7 @@ import { Check } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { AuswahlRest, AuswahlSuche, useAuswahlSuche } from '@/components/AuswahlSuche';
 import { BottomSheet } from '@/components/BottomSheet';
 import { OrdnerWahl } from '@/components/notiz/OrdnerWahl';
 import { PressableScale } from '@/components/PressableScale';
@@ -37,11 +38,18 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
 
   const note: Note | undefined = (notes ?? []).find((n) => n.id === noteId);
 
+  // Was beim Öffnen verknüpft war, bleibt in der Auswahl, auch wenn man es löst:
+  // ein Tipp daneben ließe sich sonst nicht zurücknehmen.
+  const [zuerst, setZuerst] = useState(note);
+  if (!zuerst && note) setZuerst(note);
+
   const [calGranted, setCalGranted] = useState(kalenderOhneFrage);
   useEffect(() => {
     void hasCalendarPermission().then(setCalGranted);
   }, []);
-  const { data: events } = useDeviceEvents(today, addDays(today, 14), calGranted);
+  const suche = useAuswahlSuche();
+  // Wer sucht, meint auch einen Termin in drei Monaten.
+  const { data: events } = useDeviceEvents(today, addDays(today, suche.sucht ? 365 : 14), calGranted);
 
   // Offene Erinnerungen: fällige zuerst, dann nach Uhrzeit/Anlage.
   const openTasks = useMemo(
@@ -52,13 +60,13 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
           const ad = a.dueDate ?? '9999';
           const bd = b.dueDate ?? '9999';
           return ad === bd ? byTimeThenCreation(a, b) : ad < bd ? -1 : 1;
-        })
-        .slice(0, 30),
+        }),
     [tasks],
   );
   // Was schon verknüpft ist, steht immer da — auch erledigt oder weiter hinten.
-  const verknuepft = (tasks ?? []).find((t) => t.id === note?.taskId);
-  const aufgaben = verknuepft && !openTasks.includes(verknuepft) ? [verknuepft, ...openTasks] : openTasks;
+  const verknuepft = (tasks ?? []).find((t) => t.id === (note?.taskId ?? zuerst?.taskId));
+  const { zeige: naechste, mehr: mehrAufgaben } = suche.kuerze(openTasks, (t) => t.title);
+  const aufgaben = !suche.sucht && verknuepft && !naechste.includes(verknuepft) ? [verknuepft, ...naechste] : naechste;
 
   // Termine der nächsten 14 Tage — Serien-Instanzen auf die erste reduziert.
   const upcomingEvents = useMemo(() => {
@@ -70,8 +78,9 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
     });
   }, [events]);
 
-  const termin = useTermin(note?.eventId).data;
-  const termine = termin && !upcomingEvents.some((e) => e.id === termin.id) ? [termin, ...upcomingEvents] : upcomingEvents;
+  const termin = useTermin(note?.eventId ?? zuerst?.eventId).data;
+  const { zeige: baldige, mehr: mehrTermine } = suche.kuerze(upcomingEvents, (e) => `${e.title} ${e.location ?? ''}`);
+  const termine = !suche.sucht && termin && !baldige.some((e) => e.id === termin.id) ? [termin, ...baldige] : baldige;
 
   if (!note) return null;
 
@@ -130,9 +139,11 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Person</Type>
       <PersonWahl selected={note.personId ?? null} onSelect={setPerson} />
 
-      <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Aufgaben</Type>
+      <View style={{ height: Spacing.lg }} />
+      <AuswahlSuche text={suche.text} setText={suche.setText} platzhalter="Aufgabe oder Termin suchen" />
+      <Type variant="eyebrow" tone="text3" style={{ marginBottom: Spacing.xs }}>Aufgaben</Type>
       {aufgaben.length === 0 ? (
-        <Type variant="caption" tone="text3">Keine offenen Aufgaben.</Type>
+        <Type variant="caption" tone="text3">{suche.sucht ? 'Keine passende Aufgabe.' : 'Keine offenen Aufgaben.'}</Type>
       ) : (
         <Group>
           {aufgaben.map((t, i) => (
@@ -159,12 +170,13 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
           ))}
         </Group>
       )}
+      <AuswahlRest mehr={mehrAufgaben} />
 
       <Type variant="eyebrow" tone="text3" style={{ marginTop: Spacing.lg, marginBottom: Spacing.xs }}>Termine</Type>
       {!calGranted ? (
         <Type variant="caption" tone="text3">Kalender-Zugriff nicht erteilt.</Type>
       ) : termine.length === 0 ? (
-        <Type variant="caption" tone="text3">Keine Termine in den nächsten zwei Wochen.</Type>
+        <Type variant="caption" tone="text3">{suche.sucht ? 'Kein passender Termin in den nächsten zwölf Monaten.' : 'Keine Termine in den nächsten zwei Wochen.'}</Type>
       ) : (
         <Group>
           {termine.map((ev, i) => (
@@ -189,6 +201,7 @@ export function NoteLinkSheet({ noteId, onClose }: { noteId: string; onClose: ()
           ))}
         </Group>
       )}
+      {calGranted && <AuswahlRest mehr={mehrTermine} />}
     </BottomSheet>
   );
 }

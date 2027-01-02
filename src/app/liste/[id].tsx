@@ -202,7 +202,7 @@ function ListenInhalt() {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs }}>
           {list && <ListenIcon icon={list.icon} color={ton(list.color)} />}
-          <Type variant="title">{title}</Type>
+          <Type variant="title" style={{ flexShrink: 1 }}>{title}</Type>
         </View>
         <Type variant="caption" tone="text3" style={{ marginTop: 2 }} tabular>
           {open.length === 1 ? '1 offene Aufgabe' : `${open.length} offene Aufgaben`}

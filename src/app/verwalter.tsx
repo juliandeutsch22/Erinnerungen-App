@@ -158,7 +158,7 @@ export default function VerwalterScreen() {
         </PressableScale>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
           <CalendarDays size={24} color={colors.teal} strokeWidth={2} />
-          <Type variant="hero">Die Woche</Type>
+          <Type variant="title">Die Woche</Type>
         </View>
         <Type variant="caption" tone="text3" style={{ marginTop: Spacing.xs }}>{label}</Type>
       </View>

@@ -61,7 +61,9 @@ export default function HaushaltScreen() {
     setLetzterTag(today);
     if (anker === monatVon(letzterTag).von) setAnker(monatVon(today).von);
   }
-  const [filter, setFilter] = useState<string | null>(null);
+  const [gewaehlt, setFilter] = useState<string | null>(null);
+  // Gibt es die Kategorie nicht mehr, gibt es auch keinen Filter: sonst bliebe die Liste leer.
+  const filter = kategorien.some((k) => k.id === gewaehlt) ? gewaehlt : null;
   const [regelOffen, setRegelOffen] = useState(false);
   const [sheet, setSheet] = useState(false);
 

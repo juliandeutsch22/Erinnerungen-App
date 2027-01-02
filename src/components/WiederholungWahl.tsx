@@ -152,8 +152,7 @@ export function WiederholungWahl({
         />
       </ChipWrap>
 
-      {rrule && (
-        <>
+      <Klapp offen={rrule !== null}>
           <Type variant="eyebrow" tone="text3" style={ueber}>Endet</Type>
           <ChipWrap>
             <Chip label="Ohne Ende" active={until === null} onPress={() => { setTagOffen(false); onWahl(rrule, null); }} />
@@ -173,8 +172,7 @@ export function WiederholungWahl({
               <MiniCalendar selected={until} minDate={ab} onSelect={(tag) => onWahl(rrule, tag)} />
             </View>
           </Klapp>
-        </>
-      )}
+      </Klapp>
     </>
   );
 }
